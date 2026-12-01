@@ -29,7 +29,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "crunchyroll-watch-party-bridge@localhost",
+      "id": "{a786002f-4fd4-4fbf-915d-9131a840d2bb}",
       "strict_min_version": "140.0",
       "update_url": "https://raw.githubusercontent.com/Bukaii/crunchyroll-watch-party-poc/main/extension/updates.json",
       "data_collection_permissions": {
