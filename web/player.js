@@ -581,7 +581,7 @@
       setFlow('extension', 'done', result.connected ? 'Complemento y sesión disponibles' : 'Complemento activo; sesión por capturar');
       diagnosticState.textContent = result.connected ? 'Extensión conectada' : 'Extensión lista';
     } catch (error) {
-      status(`No respondió el content script a la prueba PING. Esta página no parece tener el complemento inyectado.\nAbre la URL en Firefox (no en el navegador integrado), recarga el complemento en about:debugging y haz una recarga forzada de esta pestaña.\nDetalle: ${error.message}`);
+      status(`No respondió el puente local en ${location.origin}. La sesión visible en el popup no confirma que el content script de esta pestaña acepte el puerto.\nEl puente admite 8080 y 8081 desde la versión 0.1.13 del complemento. Recárgalo una vez en about:debugging y después recarga esta pestaña en Firefox.\nDetalle: ${error.message}`);
       setFlow('extension', 'error', 'Sin respuesta del complemento');
     }
   });

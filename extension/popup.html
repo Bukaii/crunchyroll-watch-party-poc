@@ -7,16 +7,19 @@
   body { width: 300px; margin: 0; padding: 16px; color: #f3f3f5; background: #15161c; font: 14px system-ui, sans-serif; }
   h1 { margin: 0 0 10px; font-size: 17px; }
   p { line-height: 1.45; color: #c7c8cf; }
+  #version { margin: -3px 0 10px; color: #aeb0ba; font-size: 12px; }
   #status { padding: 10px; border: 1px solid #3a3b45; border-radius: 8px; white-space: pre-wrap; }
   button, a { display: inline-block; margin: 8px 8px 0 0; padding: 9px 11px; border: 0; border-radius: 6px; color: #111; background: #f47521; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
   button.secondary { color: #fff; background: #444653; }
 </style>
 <body>
   <h1>Puente Crunchyroll → POC</h1>
+  <p id="version"></p>
   <p>Proyecto independiente y no oficial; sin afiliación, autorización ni respaldo de Crunchyroll.</p>
   <p id="status">Consultando estado…</p>
   <a href="https://www.crunchyroll.com/" target="_blank" rel="noreferrer">Conectar / renovar sesión</a>
-  <a href="http://localhost:8080/web/player.html" target="_blank" rel="noreferrer">Abrir reproductor local</a>
+  <a href="http://localhost:8081/web/player.html" target="_blank" rel="noreferrer">Reproductor 8081</a>
+  <a href="http://localhost:8080/web/player.html" target="_blank" rel="noreferrer">Reproductor 8080</a>
   <button id="forget" class="secondary" type="button">Olvidar sesión</button>
   <script src="popup.js"></script>
 </body>

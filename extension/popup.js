@@ -1,6 +1,7 @@
 "use strict";
 
 const statusBox = document.querySelector("#status");
+document.querySelector("#version").textContent = `Versión ${browser.runtime.getManifest().version} · localhost 8080 y 8081`;
 
 async function renderStatus() {
   try {

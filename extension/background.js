@@ -15,7 +15,10 @@ const SUBTITLE_CATALOG_TTL_MS = 30 * 60 * 1000;
 const MAX_RESOURCE_BYTES = 12 * 1024 * 1024;
 const LICENSE_URL = "https://cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine";
 const TOKEN_URL = "https://www.crunchyroll.com/auth/v1/token";
-const LOCAL_ORIGINS = new Set(["http://localhost:8080", "http://127.0.0.1:8080"]);
+const LOCAL_ORIGINS = new Set([
+  "http://localhost:8080", "http://127.0.0.1:8080",
+  "http://localhost:8081", "http://127.0.0.1:8081",
+]);
 let authRefreshInFlight = null;
 let directRefreshInFlight = null;
 let lastAuthRefreshFailureAt = 0;

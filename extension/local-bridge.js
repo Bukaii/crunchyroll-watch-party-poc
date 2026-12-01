@@ -1,6 +1,9 @@
 "use strict";
 
-const ALLOWED_ORIGINS = new Set(["http://localhost:8080", "http://127.0.0.1:8080"]);
+const ALLOWED_ORIGINS = new Set([
+  "http://localhost:8080", "http://127.0.0.1:8080",
+  "http://localhost:8081", "http://127.0.0.1:8081",
+]);
 const ALLOWED_TYPES = new Set([
   "CR_LOCAL_BRIDGE_PING",
   "CR_LOCAL_BRIDGE_STATUS",
@@ -12,7 +15,7 @@ const ALLOWED_TYPES = new Set([
 ]);
 
 window.addEventListener("message", async (event) => {
-  if (window.location.port !== "8080" ||
+  if (!ALLOWED_ORIGINS.has(window.location.origin) ||
       window.location.pathname !== "/web/player.html") return;
   if (event.source !== window || event.origin !== window.location.origin ||
       !ALLOWED_ORIGINS.has(event.origin) || !event.data || typeof event.data !== "object" ||

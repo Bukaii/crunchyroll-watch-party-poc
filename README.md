@@ -31,6 +31,7 @@ El código original y la documentación de este repositorio se publican bajo la 
 | `web/player.html`, `player.css`, `player.js`, `player-controls.js` | Reproductor Shaka, controles integrados y puente de mensajes. |
 | `extension/` | Complemento temporal: captura de sesión, playback, recursos, licencia y subtítulos. |
 | `extension/tests/auth-refresh.cjs` | Pruebas con red simulada de renovación y control de 429. |
+| `extension/tests/local-origin.cjs` | Comprueba los orígenes y rutas permitidos por el puente. |
 | `diagnostics/` | Pruebas anteriores aisladas; no forman parte del flujo principal. |
 | `docs/RESULTADOS_POC.md` | Registro histórico de pruebas, fallos y resultados observados. |
 
@@ -56,7 +57,7 @@ flowchart LR
   P --> E[CDM Widevine de Firefox]
 ```
 
-- La página envía al content script mensajes para playback, recursos y licencia. El content script solo acepta `http://localhost:8080/web/player.html` o `http://127.0.0.1:8080/web/player.html`; el background comprueba de nuevo origen y ruta.
+- La página envía al content script mensajes para playback, recursos y licencia. Firefox no restringe el puerto en el patrón `content_scripts`; por eso el script y el background comprueban explícitamente `/web/player.html` en `localhost` o `127.0.0.1`, puertos `8080` y `8081`.
 - El background solicita playback con el bearer. Conserva en `storage.session` el `video_token` para la licencia y el token de playback para liberar la sesión anterior al cambiar de episodio. Devuelve a la página metadatos sin esos tokens y una clave de sesión aleatoria. El manifiesto y sus URLs firmadas sí pueden llegar a la página porque Shaka las necesita; no se guardan en disco.
 - Shaka redirige el manifiesto y los segmentos al esquema interno `crbridge://resource`. La extensión adjunta el bearer únicamente a recursos del host principal y acepta hosts CDN solo si aparecen en el manifiesto de esa sesión. No adjunta el bearer a segmentos CDN.
 - Shaka genera el desafío Widevine mediante EME. `crbridge://license` envía el desafío opaco al background, que agrega bearer, ID del episodio y `video_token` a la solicitud oficial de licencia. Devuelve la respuesta al CDM sin extraer claves ni descifrar el video fuera de Widevine.
@@ -76,7 +77,7 @@ Desde la raíz del repositorio, inicia un servidor estático en loopback:
 python -m http.server 8080 --bind 127.0.0.1
 ```
 
-En Firefox, carga temporalmente `extension/manifest.json` desde `about:debugging#/runtime/this-firefox`, inicia sesión en Crunchyroll en ese perfil y abre `http://localhost:8080/web/player.html`. La extensión temporal desaparece al cerrar Firefox. Cambiar el código del complemento durante desarrollo requiere recargarlo una vez en `about:debugging`.
+En Firefox, carga temporalmente `extension/manifest.json` desde `about:debugging#/runtime/this-firefox`, inicia sesión en Crunchyroll en ese perfil y abre `http://localhost:8080/web/player.html`. Si el servidor local está en `8081`, usa `http://localhost:8081/web/player.html`; el puente acepta ambos puertos. La extensión temporal desaparece al cerrar Firefox. Cambiar el código del complemento durante desarrollo requiere recargarlo una vez en `about:debugging` y recargar la pestaña del reproductor.
 
 Pruebas locales sin contactar a Crunchyroll:
 
@@ -86,6 +87,7 @@ node --check web/player-controls.js
 node --check extension/background.js
 node --check extension/local-bridge.js
 node extension/tests/auth-refresh.cjs
+node extension/tests/local-origin.cjs
 ```
 
 No pegues tokens, cookies, licencias, archivos HAR ni URLs firmadas en issues o commits. Los artefactos de sesión y medios están excluidos en `.gitignore`.

@@ -1,7 +1,7 @@
 # Instrucciones del proyecto
 
 - Mantén la POC de reproducción en `web/`, el complemento Firefox en `extension/`, las pruebas de desarrollo aisladas en `diagnostics/` y la evidencia histórica en `docs/`.
-- El contrato local del puente es `http://localhost:8080/web/player.html` (también `127.0.0.1`). Si cambia esa ruta, actualiza juntos `extension/manifest.json`, `local-bridge.js`, `background.js`, `popup.html` y el README.
+- El puente acepta solo `/web/player.html` en `localhost` o `127.0.0.1`, puertos `8080` y `8081`. Si cambia ese contrato, actualiza juntos `extension/manifest.json`, `local-bridge.js`, `background.js`, `popup.html` y el README.
 - Nunca agregues bearer, cookies, secretos Basic, respuestas de licencia, claves DRM, archivos HAR, manifiestos firmados ni segmentos al repositorio. Los tokens observados permanecen solo en `browser.storage.session`.
 - No afirmes que la renovación directa funciona en Firefox real hasta registrar una prueba de sesión que lo confirme. Distingue pruebas simuladas, resultados del usuario y comprobaciones de red observadas.
 - Mantén los destinos de red y tipos de mensaje limitados a los necesarios para playback, manifiesto, CDN, licencia y subtítulos. No amplíes permisos del complemento sin justificar su función.
