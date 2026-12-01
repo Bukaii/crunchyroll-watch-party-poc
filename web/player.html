@@ -10,17 +10,7 @@
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <div class="site-identity">
-        <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
-        <div>
-          <h1 class="brand-name">WATCH<span>PARTY</span></h1>
-          <p class="brand-caption">Ver juntos, en tu espacio</p>
-        </div>
-      </div>
-      <div class="header-context">
-        <span class="context-kicker">ESPACIO PRIVADO</span>
-        <span class="context-title">Reproductor local</span>
-      </div>
+      <h1 class="brand-name">watchparty<span>.</span></h1>
     </div>
   </header>
   <div class="app-shell">
@@ -86,10 +76,6 @@
           </div>
         </div>
         <div class="playback-context">
-          <div>
-            <p class="eyebrow">Reproducción</p>
-            <h2>Tu episodio</h2>
-          </div>
           <p id="playback-state" class="playback-state" role="status" aria-live="polite">Preparado para reproducir</p>
         </div>
       </section>
@@ -116,48 +102,47 @@
 
       <details id="diagnostics" class="diagnostics">
         <summary>
-          <span class="diagnostics-heading"><span class="diagnostics-icon" aria-hidden="true">↗</span> Estado de conexión</span>
+          <span class="diagnostics-heading">Estado de conexión</span>
           <span class="diagnostics-summary-state" id="diagnostic-state" role="status" aria-live="polite">Sin comprobar</span>
         </summary>
         <div class="diagnostics-content">
-          <div class="flow-heading">
-            <div>
-              <p class="eyebrow">SECUENCIA DE CARGA</p>
-              <h2>Qué está pasando</h2>
-            </div>
-            <p>Cada paso se actualiza cuando el reproductor recibe una respuesta.</p>
-          </div>
+          <h2 class="flow-heading">Proceso de carga</h2>
           <ol class="flow-list" aria-label="Progreso de la reproducción">
             <li class="flow-step" data-flow-stage="extension" data-state="pending">
               <span class="flow-index" aria-hidden="true">01</span>
-              <div class="flow-copy"><strong>Extensión</strong><span class="flow-detail">Esperando comprobación</span></div>
+              <strong>Extensión</strong>
+              <span class="flow-detail">Esperando comprobación</span>
               <span class="flow-state">Pendiente</span>
             </li>
             <li class="flow-step" data-flow-stage="access" data-state="pending">
               <span class="flow-index" aria-hidden="true">02</span>
-              <div class="flow-copy"><strong>Acceso al episodio</strong><span class="flow-detail">Aún no solicitado</span></div>
+              <strong>Acceso al episodio</strong>
+              <span class="flow-detail">Aún no solicitado</span>
               <span class="flow-state">Pendiente</span>
             </li>
             <li class="flow-step" data-flow-stage="media" data-state="pending">
               <span class="flow-index" aria-hidden="true">03</span>
-              <div class="flow-copy"><strong>Manifiesto y medios</strong><span class="flow-detail">Aún no cargados</span></div>
+              <strong>Manifiesto y medios</strong>
+              <span class="flow-detail">Aún no cargados</span>
               <span class="flow-state">Pendiente</span>
             </li>
             <li class="flow-step" data-flow-stage="license" data-state="pending">
               <span class="flow-index" aria-hidden="true">04</span>
-              <div class="flow-copy"><strong>Licencia Widevine</strong><span class="flow-detail">Aún no solicitada</span></div>
+              <strong>Licencia Widevine</strong>
+              <span class="flow-detail">Aún no solicitada</span>
               <span class="flow-state">Pendiente</span>
             </li>
             <li class="flow-step" data-flow-stage="render" data-state="pending">
               <span class="flow-index" aria-hidden="true">05</span>
-              <div class="flow-copy"><strong>Reproducción</strong><span class="flow-detail">Esperando los pasos anteriores</span></div>
+              <strong>Reproducción</strong>
+              <span class="flow-detail">Esperando los pasos anteriores</span>
               <span class="flow-state">Pendiente</span>
             </li>
           </ol>
           <div class="diagnostic-bottom">
             <div class="diagnostic-actions">
               <div>
-                <p class="eyebrow">SESIÓN LOCAL</p>
+                <h3>Sesión local</h3>
                 <p>La extensión conserva las credenciales temporales dentro de Firefox.</p>
               </div>
               <div class="secondary-actions">
@@ -166,7 +151,7 @@
               </div>
             </div>
             <div class="technical-metadata">
-              <span>Video</span>
+              <h3>Video</h3>
               <p id="quality-status">Resolución y variantes aparecerán al cargar el episodio.</p>
             </div>
             <details class="log-panel">
@@ -180,11 +165,7 @@
   </div>
   <footer class="site-footer">
     <div class="footer-inner">
-      <span class="footer-signature">WATCH<span>PARTY</span></span>
-      <div class="footer-legal">
-        <span>AVISO</span>
-        <p>Proyecto independiente y no oficial. Sin afiliación, autorización ni respaldo de Crunchyroll. Su marca y contenido pertenecen a sus titulares.</p>
-      </div>
+      <p>Proyecto independiente y no oficial. Sin afiliación, autorización ni respaldo de Crunchyroll. Su marca y contenido pertenecen a sus titulares.</p>
     </div>
   </footer>
   <script src="player.js"></script>
