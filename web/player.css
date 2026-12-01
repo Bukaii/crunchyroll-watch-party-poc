@@ -136,19 +136,17 @@ select {
 .diagnostics[open] .diagnostics-heading::before { content: '−'; }
 .diagnostics-summary-state { color: var(--muted); font-size: .8125rem; }
 .diagnostics[open] > summary { border-bottom: 1px solid var(--border); }
-.diagnostics-content { padding: 24px 0 26px; }
-.flow-heading { margin: 0 0 12px; font-size: .875rem; font-weight: 650; }
-.flow-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
-.flow-step { display: grid; grid-template-columns: 46px minmax(150px, .9fr) minmax(0, 1.5fr) 100px; align-items: center; gap: 12px; min-height: 47px; padding: 8px 0; border-bottom: 1px solid var(--border); }
-.flow-index { color: var(--muted); font: 500 .7rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
-.flow-step strong { font-size: .8125rem; font-weight: 600; }
-.flow-detail { color: var(--muted); font-size: .78rem; line-height: 1.35; overflow-wrap: anywhere; }
-.flow-state { color: var(--muted); font-size: .68rem; font-weight: 650; text-align: right; text-transform: uppercase; letter-spacing: .05em; }
-.flow-step[data-state="active"] .flow-index { color: var(--accent); }
+.diagnostics-content { padding: 16px 0 22px; }
+.flow-list { display: flex; margin: 0 0 14px; padding: 0 0 14px; list-style: none; border-bottom: 1px solid var(--border); }
+.flow-step { display: flex; flex: 1 1 0; align-items: center; gap: 9px; min-width: 0; min-height: 32px; padding: 3px 16px; border-right: 1px solid var(--border); }
+.flow-step:first-child { padding-left: 0; }
+.flow-step:last-child { padding-right: 0; border-right: 0; }
+.flow-step strong { min-width: 0; font-size: .8125rem; font-weight: 600; white-space: nowrap; }
+.flow-state { order: -1; flex: 0 0 15px; color: var(--muted); font: 700 .9rem/1 system-ui, sans-serif; text-align: center; }
 .flow-step[data-state="active"] .flow-state { color: var(--accent); }
 .flow-step[data-state="done"] .flow-state { color: var(--success); }
 .flow-step[data-state="error"] .flow-state { color: var(--error); }
-.log-panel { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 14px; }
+.log-panel { margin-top: 0; }
 .log-panel > summary { width: fit-content; color: var(--muted); cursor: pointer; font-size: .8rem; font-weight: 650; list-style: none; }
 .log-panel > summary::before { content: '＋'; margin-right: 8px; color: var(--accent); }
 .log-panel[open] > summary::before { content: '−'; }

@@ -110,37 +110,26 @@
           <span class="diagnostics-summary-state" id="diagnostic-state" role="status" aria-live="polite">Sin comprobar</span>
         </summary>
         <div class="diagnostics-content">
-          <h2 class="flow-heading">Proceso de carga</h2>
           <ol class="flow-list" aria-label="Progreso de la reproducción">
-            <li class="flow-step" data-flow-stage="extension" data-state="pending">
-              <span class="flow-index" aria-hidden="true">01</span>
+            <li class="flow-step" data-flow-stage="extension" data-state="pending" aria-label="Extensión: pendiente">
               <strong>Extensión</strong>
-              <span class="flow-detail">Esperando comprobación</span>
-              <span class="flow-state">Pendiente</span>
+              <span class="flow-state" aria-hidden="true">○</span>
             </li>
-            <li class="flow-step" data-flow-stage="access" data-state="pending">
-              <span class="flow-index" aria-hidden="true">02</span>
-              <strong>Acceso al episodio</strong>
-              <span class="flow-detail">Aún no solicitado</span>
-              <span class="flow-state">Pendiente</span>
+            <li class="flow-step" data-flow-stage="access" data-state="pending" aria-label="Episodio: pendiente">
+              <strong>Episodio</strong>
+              <span class="flow-state" aria-hidden="true">○</span>
             </li>
-            <li class="flow-step" data-flow-stage="media" data-state="pending">
-              <span class="flow-index" aria-hidden="true">03</span>
-              <strong>Manifiesto y medios</strong>
-              <span class="flow-detail">Aún no cargados</span>
-              <span class="flow-state">Pendiente</span>
+            <li class="flow-step" data-flow-stage="media" data-state="pending" aria-label="Video y audio: pendiente">
+              <strong>Video y audio</strong>
+              <span class="flow-state" aria-hidden="true">○</span>
             </li>
-            <li class="flow-step" data-flow-stage="license" data-state="pending">
-              <span class="flow-index" aria-hidden="true">04</span>
-              <strong>Licencia Widevine</strong>
-              <span class="flow-detail">Aún no solicitada</span>
-              <span class="flow-state">Pendiente</span>
+            <li class="flow-step" data-flow-stage="license" data-state="pending" aria-label="Licencia: pendiente">
+              <strong>Licencia</strong>
+              <span class="flow-state" aria-hidden="true">○</span>
             </li>
-            <li class="flow-step" data-flow-stage="render" data-state="pending">
-              <span class="flow-index" aria-hidden="true">05</span>
+            <li class="flow-step" data-flow-stage="render" data-state="pending" aria-label="Reproducción: pendiente">
               <strong>Reproducción</strong>
-              <span class="flow-detail">Esperando los pasos anteriores</span>
-              <span class="flow-state">Pendiente</span>
+              <span class="flow-state" aria-hidden="true">○</span>
             </li>
           </ol>
           <details class="log-panel">

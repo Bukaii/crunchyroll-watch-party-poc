@@ -34,10 +34,12 @@
     const element = flowStages.get(stage);
     if (!element) return;
     element.dataset.state = state;
-    element.querySelector('.flow-detail').textContent = detail;
     element.querySelector('.flow-state').textContent = {
-      pending: 'Pendiente', active: 'En curso', done: 'Completo', error: 'Error',
+      pending: '○', active: '…', done: '✓', error: '!',
     }[state];
+    const stageName = element.querySelector('strong').textContent;
+    const stateName = { pending: 'pendiente', active: 'en curso', done: 'completo', error: 'error' }[state];
+    element.setAttribute('aria-label', `${stageName}: ${stateName}${state === 'error' && detail ? `. ${detail}` : ''}`);
     diagnosticState.textContent = state === 'error' ? `Error en ${element.querySelector('strong').textContent.toLowerCase()}`
       : state === 'active' ? `En curso: ${element.querySelector('strong').textContent.toLowerCase()}`
       : stage === 'render' && state === 'done' ? 'Reproduciendo' : diagnosticState.textContent;
@@ -597,7 +599,7 @@
     try {
       const ping = await bridge('PING', {}, 2500);
       if (!ping.ready) {
-        status('La extensión no encontró el puente local. Abre esta misma URL en Firefox y recarga la pestaña después de cargar el complemento.');
+        status('No se pudo conectar con la extensión desde esta página. Abre el reproductor en Firefox y recarga la pestaña después de cargar el complemento.');
         setFlow('extension', 'error', 'El puente local no está disponible');
         return;
       }
@@ -605,19 +607,19 @@
       try {
         result = await bridge('STATUS', {}, 5000);
       } catch {
-        status('El puente sí está inyectado, pero el proceso de fondo no respondió. En about:debugging, revisa si el complemento muestra un error y pulsa Recargar; luego recarga esta página.');
+        status('No respondió el proceso de fondo de la extensión. Recarga el complemento en about:debugging y después recarga esta pestaña.');
         setFlow('extension', 'error', 'El proceso de fondo no respondió');
         return;
       }
       status(result.connected
-        ? `Extensión conectada. Bearer observado hace ${result.ageSeconds} s; vigencia local restante: ${result.expiresInSeconds} s (${result.expirySource === 'jwt' ? 'exp del JWT' : 'límite conservador'}).${result.directRefreshPrepared ? ' Cliente web observado; renovación directa disponible para probar.' : ''}${result.lastRefreshMethod ? ` Última renovación: ${result.lastRefreshMethod === 'direct' ? 'directa' : 'sesión oficial'}.` : ''}`
+        ? `Extensión conectada. La sesión temporal se capturó hace ${result.ageSeconds} s y le quedan ${result.expiresInSeconds} s de vigencia local.${result.directRefreshPrepared ? ' La extensión tiene datos para intentar renovarla sin abrir otra pestaña.' : ''}${result.lastRefreshMethod ? ` Última renovación: ${result.lastRefreshMethod === 'direct' ? 'directa' : 'desde la sesión oficial'}.` : ''}`
         : result.reason === 'stale'
           ? 'La sesión capturada caducó. Al pulsar Reproducir, la extensión intentará renovarla automáticamente.'
           : 'La extensión aún no observó la sesión. Si ya iniciaste sesión en Crunchyroll, pulsa Reproducir para capturarla automáticamente.');
       setFlow('extension', 'done', result.connected ? 'Complemento y sesión disponibles' : 'Complemento activo; sesión por capturar');
       diagnosticState.textContent = result.connected ? 'Extensión conectada' : 'Extensión lista';
     } catch (error) {
-      status(`No respondió el puente local en ${location.origin}. La sesión visible en el popup no confirma que el content script de esta pestaña acepte el puerto.\nEl puente admite 8080 y 8081 desde la versión 0.1.13 del complemento. Recárgalo una vez en about:debugging y después recarga esta pestaña en Firefox.\nDetalle: ${error.message}`);
+      status(`No respondió la extensión en esta pestaña de Firefox. Recarga el complemento en about:debugging y después recarga esta página.\nDetalle técnico: ${error.message}`);
       setFlow('extension', 'error', 'Sin respuesta del complemento');
     }
   }
@@ -637,7 +639,7 @@
     try {
       resetPlaybackFlow();
       setFlow('access', 'active', 'Solicitando acceso al episodio');
-      status('Solicitando playback a la extensión…');
+      status('Solicitando acceso al episodio mediante la extensión…');
       const playback = await bridge('PLAYBACK', {
         episodeId,
         locale: document.querySelector('#locale').value,
@@ -656,7 +658,7 @@
             ? '\nLa renovación automática falló recientemente. La extensión volverá a intentarla después de dos minutos.'
             : playback.reason === 'direct_refresh_rate_limited'
               ? '\nCrunchyroll limitó la renovación directa. La extensión no enviará más solicitudes de renovación durante 15 minutos.' : '';
-        status(`Playback falló. HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? ` · x-cr-error-code ${playback.upstreamCode}` : ''}${playback.upstreamMessage ? ` · ${playback.upstreamMessage}` : ''}\nCausa: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}`);
+        status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}).${playback.upstreamMessage ? ` ${playback.upstreamMessage}.` : ''}\nMotivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}`);
         setFlow('access', 'error', `HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? ` · código ${playback.upstreamCode}` : ''}`);
         return;
       }
@@ -666,7 +668,7 @@
       subtitleCatalog = playback.subtitles || [];
       cleanupExternalTracks();
       const manifest = findManifest(playback.data);
-      status(`Playback HTTP ${playback.status}. Manifiesto: ${manifest ? 'encontrado' : 'no encontrado'}. Versiones de audio: ${audioVersions.length}. Subtítulos externos: ${subtitleCatalog.length}. Token de vídeo: retenido por la extensión.${playback.refreshMethod ? ` Última renovación: ${playback.refreshMethod === 'direct' ? 'directa' : 'sesión oficial'}.` : ''}\nNo se muestran URLs firmadas.`);
+      status(`Crunchyroll respondió HTTP ${playback.status} y ${manifest ? 'entregó' : 'no entregó'} el manifiesto del video.\nOpciones encontradas: ${audioVersions.length} versiones de audio y ${subtitleCatalog.length} pistas externas de subtítulos. La extensión conserva el token necesario para la licencia.${playback.refreshMethod ? ` La sesión se renovó ${playback.refreshMethod === 'direct' ? 'directamente' : 'desde la página oficial'}.` : ''}`);
       setFlow('access', 'done', `Playback HTTP ${playback.status}`);
       if (!manifest) {
         setFlow('media', 'error', 'No se recibió un manifiesto');
@@ -742,18 +744,18 @@
       });
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
       setFlow('media', 'active', 'Cargando manifiesto y segmentos');
-      status(statusBox.textContent + '\nCargando manifiesto y segmentos…');
+      status(statusBox.textContent + '\nCargando los primeros fragmentos de video y audio…');
       await player.load(manifest);
       restoreQualityAfterLoad();
       setFlow('media', 'done', 'Manifiesto listo; flujo activo');
       refreshTrackControls();
       qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
-      status(statusBox.textContent + '\nManifiesto cargado. Pulsa reproducir si Firefox requiere una acción del usuario.');
+      status(statusBox.textContent + '\nManifiesto cargado. El video está preparado; pulsa reproducir si Firefox pide una acción.');
       currentPhase = 'inicio de reproducción / EME / licencia';
       setFlow('render', 'active', 'Iniciando el video');
       await video.play();
       refreshQualityControls();
-      status(statusBox.textContent + `\nReproducción iniciada. Resolución inicial: ${video.videoWidth}×${video.videoHeight}. Licencias recibidas: ${licenseResponses}.\n${qualityStatus.textContent}`);
+      status(statusBox.textContent + `\nReproducción iniciada.${video.videoWidth && video.videoHeight ? ` Imagen actual: ${video.videoWidth}×${video.videoHeight}.` : ''}${licenseResponses ? ' La licencia Widevine respondió correctamente.' : ''}`);
       setFlow('render', 'done', `${video.videoWidth}×${video.videoHeight}`);
     } catch (error) {
       const hasShakaRequest = Number.isFinite(error?.code) || Array.isArray(error?.data);
