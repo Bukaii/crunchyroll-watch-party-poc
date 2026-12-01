@@ -199,6 +199,8 @@ select {
 .site-footer { border-top: 1px solid var(--border); }
 .footer-inner { display: flex; align-items: center; min-height: 60px; }
 .site-footer p { margin: 0; color: var(--muted); font-size: .75rem; }
+.footer-github { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.footer-github:hover { color: var(--text); text-decoration-color: var(--accent); }
 
 /* Shaka puede dibujar subtítulos como overlay HTML o como cues nativos en Firefox. */
 .shaka-text-container {
