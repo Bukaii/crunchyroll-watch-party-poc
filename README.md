@@ -62,6 +62,7 @@ flowchart LR
 - Shaka redirige el manifiesto y los segmentos al esquema interno `crbridge://resource`. La extensión adjunta el bearer únicamente a recursos del host principal y acepta hosts CDN solo si aparecen en el manifiesto de esa sesión. No adjunta el bearer a segmentos CDN.
 - Shaka genera el desafío Widevine mediante EME. `crbridge://license` envía el desafío opaco al background, que agrega bearer, ID del episodio y `video_token` a la solicitud oficial de licencia. Devuelve la respuesta al CDM sin extraer claves ni descifrar el video fuera de Widevine.
 - Cada idioma de audio puede ser otra versión de playback con manifiesto y licencia propios. Los subtítulos externos se obtienen desde el catálogo de playback y se cargan cuando se seleccionan. La conversión ASS a WebVTT es básica y puede perder estilos o posiciones.
+- Al cargar un manifiesto, el reproductor selecciona la variante de mayor resolución que Shaka anuncia y desactiva ABR. En los ajustes se puede elegir **Automática**, que activa ABR para adaptar la calidad a la conexión, o fijar una variante concreta. La resolución decodificada puede tardar en reflejar el cambio.
 
 ## Estado comprobado y límites
 

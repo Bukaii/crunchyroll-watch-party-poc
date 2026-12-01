@@ -5,9 +5,12 @@
   const centerPlay = document.querySelector('#center-play');
   const controls = document.querySelector('#player-controls');
   const playToggle = document.querySelector('#play-toggle');
+  const skipBack = document.querySelector('#skip-back');
+  const skipForward = document.querySelector('#skip-forward');
   const muteToggle = document.querySelector('#mute-toggle');
   const seek = document.querySelector('#seek');
   const volume = document.querySelector('#volume');
+  const volumePercent = document.querySelector('#volume-percent');
   const timeDisplay = document.querySelector('#time-display');
   const settingsToggle = document.querySelector('#settings-toggle');
   const settingsClose = document.querySelector('#settings-close');
@@ -16,6 +19,11 @@
   const qualityTab = document.querySelector('#settings-tab-quality');
   const tracksPanel = document.querySelector('#settings-tracks');
   const qualityPanel = document.querySelector('#settings-quality');
+  const optionSources = [
+    [document.querySelector('#audio-track'), document.querySelector('#audio-options')],
+    [document.querySelector('#text-track'), document.querySelector('#text-options')],
+    [document.querySelector('#quality-track'), document.querySelector('#quality-options')],
+  ];
   const fullscreenToggle = document.querySelector('#fullscreen-toggle');
   let idleTimer = 0;
   let lastVolume = 1;
@@ -35,6 +43,8 @@
     const current = previewTime ?? video.currentTime;
     timeDisplay.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
     seek.disabled = !duration;
+    skipBack.disabled = !duration;
+    skipForward.disabled = !duration;
     if (!scrubbing && previewTime === undefined) seek.value = duration ? String(Math.round(video.currentTime / duration * 1000)) : '0';
     seek.style.setProperty('--range-progress', `${Number(seek.value) / 10}%`);
     seek.setAttribute('aria-valuetext', `${formatTime(current)} de ${formatTime(duration)}`);
@@ -56,6 +66,8 @@
     muteToggle.setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
     volume.value = muted ? '0' : String(video.volume);
     volume.style.setProperty('--range-progress', `${Number(volume.value) * 100}%`);
+    volumePercent.textContent = `${Math.round(Number(volume.value) * 100)}%`;
+    volume.setAttribute('aria-valuetext', volumePercent.textContent);
     if (video.volume > 0) lastVolume = video.volume;
   }
 
@@ -91,10 +103,40 @@
 
   function showSettingsSection(section) {
     const quality = section === 'quality';
+    settings.dataset.section = quality ? 'quality' : 'tracks';
     tracksPanel.hidden = quality;
     qualityPanel.hidden = !quality;
     tracksTab.setAttribute('aria-pressed', String(!quality));
     qualityTab.setAttribute('aria-pressed', String(quality));
+  }
+
+  function renderOptions(select, list) {
+    const focusedValue = list.contains(document.activeElement) ? document.activeElement.dataset.value : null;
+    const items = [...select.options].map((option) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'option-row';
+      button.textContent = option.textContent;
+      button.dataset.value = option.value;
+      button.disabled = select.disabled || option.disabled;
+      button.setAttribute('aria-pressed', String(option.value === select.value && !select.disabled));
+      button.addEventListener('click', () => {
+        if (select.disabled) return;
+        select.value = option.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        renderOptions(select, list);
+      });
+      return button;
+    });
+    list.replaceChildren(...items);
+    if (focusedValue !== null) items.find((button) => button.dataset.value === focusedValue && !button.disabled)?.focus({ preventScroll: true });
+  }
+
+  for (const [select, list] of optionSources) {
+    const render = () => renderOptions(select, list);
+    new MutationObserver(render).observe(select, { childList: true, attributes: true, subtree: true });
+    select.addEventListener('change', render);
+    render();
   }
 
   async function toggleFullscreen() {
@@ -106,6 +148,12 @@
 
   centerPlay.addEventListener('click', togglePlayback);
   playToggle.addEventListener('click', togglePlayback);
+  skipBack.addEventListener('click', () => {
+    if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = Math.max(0, video.currentTime - 10);
+  });
+  skipForward.addEventListener('click', () => {
+    if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = Math.min(video.duration, video.currentTime + 10);
+  });
   video.addEventListener('click', togglePlayback);
   video.addEventListener('play', syncPlayback);
   video.addEventListener('pause', syncPlayback);
@@ -154,6 +202,7 @@
   document.addEventListener('pointerdown', (event) => {
     if (!settings.hidden && !settings.contains(event.target) && !settingsToggle.contains(event.target)) openSettings(false);
   });
+  showSettingsSection('tracks');
   shell.addEventListener('pointermove', revealControls);
   shell.addEventListener('pointerleave', () => scheduleIdle(900));
   shell.addEventListener('focusin', revealControls);

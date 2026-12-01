@@ -27,7 +27,7 @@
   const requestKinds = new Map();
   let currentPhase = 'playback de Crunchyroll';
   let audioSwitching = false;
-  let qualityMode = 'auto';
+  let qualityMode = 'max';
   let qualityMonitorTimer = 0;
 
   function setFlow(stage, state, detail) {
@@ -102,6 +102,33 @@
     for (const url of subtitleObjectUrls) URL.revokeObjectURL(url);
     subtitleObjectUrls.clear();
   }
+  function selectMaximumQuality() {
+    if (!player) return;
+    player.configure({ abr: { enabled: false } });
+    const variants = player.getVariantTracks().filter((track) => track.width > 0 && track.height > 0);
+    const highest = variants.sort((a, b) =>
+      b.height - a.height || b.width - a.width || (b.bandwidth || 0) - (a.bandwidth || 0))[0];
+    if (highest) player.selectVariantTrack(highest, true);
+  }
+  function restoreQualityAfterLoad(preferredHeight = 0) {
+    if (qualityMode === 'auto') {
+      player.configure({ abr: { enabled: true } });
+      return;
+    }
+    if (qualityMode !== 'max' && preferredHeight) {
+      const match = player.getVariantTracks()
+        .filter((track) => track.height === preferredHeight)
+        .sort((a, b) => (b.bandwidth || 0) - (a.bandwidth || 0))[0];
+      if (match) {
+        qualityMode = String(match.id);
+        player.configure({ abr: { enabled: false } });
+        player.selectVariantTrack(match, true);
+        return;
+      }
+    }
+    qualityMode = 'max';
+    selectMaximumQuality();
+  }
   function refreshQualityControls() {
     if (!player) return;
     const variants = player.getVariantTracks().filter((track) => track.width > 0 && track.height > 0);
@@ -112,28 +139,38 @@
       if (!previous || (track.bandwidth || 0) > (previous.bandwidth || 0)) uniqueVariants.set(key, track);
     }
     const choices = [...uniqueVariants.values()].sort((a, b) => a.height - b.height || a.width - b.width);
-    qualitySelect.replaceChildren(new Option('Automática (ABR)', 'auto'));
+    const options = [new Option('Máxima disponible', 'max'), new Option('Automática · según conexión', 'auto')];
     for (const track of choices) {
       const rate = track.bandwidth ? ` · ${(track.bandwidth / 1_000_000).toFixed(2)} Mb/s` : '';
       const option = new Option(`${track.height}p (${track.width}×${track.height})${rate}`, String(track.id));
-      option.selected = qualityMode === String(track.id);
-      qualitySelect.add(option);
+      options.push(option);
     }
-    if (qualityMode === 'auto') qualitySelect.value = 'auto';
-    qualitySelect.disabled = choices.length < 2;
+    if (options.length !== qualitySelect.options.length || options.some((option, index) =>
+      option.value !== qualitySelect.options[index].value || option.textContent !== qualitySelect.options[index].textContent)) {
+      qualitySelect.replaceChildren(...options);
+    }
+    qualitySelect.value = qualityMode;
+    if (qualitySelect.selectedIndex < 0) qualitySelect.value = 'max';
+    qualitySelect.disabled = choices.length === 0;
     const active = variants.find((track) => track.active);
     const stats = player.getStats();
     const actual = video.videoWidth && video.videoHeight ? `${video.videoWidth}×${video.videoHeight}` : 'aún sin fotogramas';
     const selected = active ? `${active.width}×${active.height}` : 'sin variante activa';
     const estimate = stats.estimatedBandwidth ? ` · estimación ABR ${(stats.estimatedBandwidth / 1_000_000).toFixed(2)} Mb/s` : '';
     const available = choices.length ? choices.map((track) => `${track.height}p`).join(', ') : 'ninguna variante con dimensiones';
-    qualityStatus.textContent = `Resolución real: ${actual} · variante activa: ${selected} · disponibles: ${available}${estimate}${qualityMode === 'auto' ? ' · modo automático' : ' · calidad fija'}`;
+    qualityStatus.textContent = `Resolución real: ${actual} · variante activa: ${selected} · disponibles: ${available}${estimate}${qualityMode === 'auto' ? ' · modo automático' : qualityMode === 'max' ? ' · máxima disponible' : ' · calidad fija'}`;
   }
   qualitySelect.addEventListener('change', () => {
     if (!player) return;
     if (qualitySelect.value === 'auto') {
       qualityMode = 'auto';
       player.configure({ abr: { enabled: true } });
+      refreshQualityControls();
+      return;
+    }
+    if (qualitySelect.value === 'max') {
+      qualityMode = 'max';
+      selectMaximumQuality();
       refreshQualityControls();
       return;
     }
@@ -270,6 +307,7 @@
       audioSwitching = true;
       const time = video.currentTime;
       const shouldResume = !video.paused;
+      const preferredHeight = player.getVariantTracks().find((track) => String(track.id) === qualityMode)?.height || 0;
       audioSelect.disabled = true;
       trackStatus.textContent = 'Cambiando a otra versión de audio…';
       try {
@@ -285,10 +323,9 @@
         currentEpisodeId = nextId;
         audioVersions = playback.versions || audioVersions;
         subtitleCatalog = playback.subtitles || [];
-        qualityMode = 'auto';
-        player.configure({ abr: { enabled: true } });
         cleanupExternalTracks();
         await player.load(manifest, time);
+        restoreQualityAfterLoad(preferredHeight);
         refreshTrackControls();
         if (shouldResume) await video.play();
         status(statusBox.textContent + `\nAudio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}.`);
@@ -308,9 +345,8 @@
             currentEpisodeId = nextId;
             audioVersions = refreshed.versions || audioVersions;
             subtitleCatalog = refreshed.subtitles || subtitleCatalog;
-            qualityMode = 'auto';
-            player.configure({ abr: { enabled: true } });
             await player.load(refreshedManifest, time);
+            restoreQualityAfterLoad(preferredHeight);
             refreshTrackControls();
             if (shouldResume) await video.play();
             status(statusBox.textContent + `\nAudio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}. URL firmada de CDN renovada tras el 403.`);
@@ -556,7 +592,7 @@
     });
   }
 
-  document.querySelector('#connect').addEventListener('click', async () => {
+  async function checkConnection() {
     setFlow('extension', 'active', 'Comprobando el puente local');
     try {
       const ping = await bridge('PING', {}, 2500);
@@ -584,38 +620,8 @@
       status(`No respondió el puente local en ${location.origin}. La sesión visible en el popup no confirma que el content script de esta pestaña acepte el puerto.\nEl puente admite 8080 y 8081 desde la versión 0.1.13 del complemento. Recárgalo una vez en about:debugging y después recarga esta pestaña en Firefox.\nDetalle: ${error.message}`);
       setFlow('extension', 'error', 'Sin respuesta del complemento');
     }
-  });
-  document.querySelector('#connect').click();
-
-  document.querySelector('#forget').addEventListener('click', async () => {
-    sessionKey = '';
-    currentEpisodeId = '';
-    audioVersions = [];
-    subtitleCatalog = [];
-    cleanupExternalTracks();
-    if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
-    qualityMode = 'auto';
-    if (player) { await player.destroy().catch(() => {}); player = null; }
-    video.removeAttribute('src');
-    video.load();
-    audioTracks = [];
-    textTracks = [];
-    audioSelect.replaceChildren(new Option('Primero carga un episodio', ''));
-    textSelect.replaceChildren(new Option('Primero carga un episodio', ''));
-    qualitySelect.replaceChildren(new Option('Automática (ABR)', 'auto'));
-    qualitySelect.disabled = true;
-    audioSelect.disabled = true;
-    textSelect.disabled = true;
-    trackStatus.textContent = 'Las pistas disponibles aparecerán al cargar el episodio.';
-    resetPlaybackFlow();
-    try {
-      const result = await bridge('FORGET', {}, 15000);
-      status(`Datos locales borrados. Playback liberados en Crunchyroll: ${result.released ?? 0}; fallos de liberación: ${result.releaseFailures ?? 0}.`);
-      diagnosticState.textContent = 'Sesión borrada';
-    } catch (error) {
-      status(`Datos del reproductor borrados localmente. La extensión no confirmó liberación remota: ${error.message}`);
-    }
-  });
+  }
+  checkConnection();
 
   startButton.addEventListener('click', async () => {
     startButton.disabled = true;
@@ -673,7 +679,7 @@
       }
 
       if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
-      qualityMode = 'auto';
+      qualityMode = 'max';
       if (player) await player.destroy();
       player = null;
       audioTracks = [];
@@ -690,7 +696,7 @@
       player.addEventListener('audiotrackschanged', refreshTrackControls);
       player.addEventListener('audiotrackchanged', refreshTrackControls);
       player.addEventListener('textchanged', refreshTrackControls);
-      player.configure({ drm: { servers: { 'com.widevine.alpha': 'crbridge://license' } } });
+      player.configure({ abr: { enabled: false }, drm: { servers: { 'com.widevine.alpha': 'crbridge://license' } } });
       player.getNetworkingEngine().registerRequestFilter((type, request) => {
         const kind = requestKind(type);
         const originalUris = [...(request.uris || [])];
@@ -738,6 +744,7 @@
       setFlow('media', 'active', 'Cargando manifiesto y segmentos');
       status(statusBox.textContent + '\nCargando manifiesto y segmentos…');
       await player.load(manifest);
+      restoreQualityAfterLoad();
       setFlow('media', 'done', 'Manifiesto listo; flujo activo');
       refreshTrackControls();
       qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);

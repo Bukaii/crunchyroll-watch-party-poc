@@ -29,11 +29,14 @@
                   <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>
                   <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zm7 0h3v14h-3z"/></svg>
                 </button>
+                <button id="skip-back" class="player-icon-button skip-button" type="button" aria-label="Retroceder 10 segundos" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 1.4 5.7M4 5v6h6"/><text x="12" y="16">10</text></svg></button>
+                <button id="skip-forward" class="player-icon-button skip-button" type="button" aria-label="Adelantar 10 segundos" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-1.4 5.7M20 5v6h-6"/><text x="12" y="16">10</text></svg></button>
                 <button id="mute-toggle" class="player-icon-button" type="button" aria-label="Silenciar">
                   <svg class="icon-volume" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14"/></svg>
                   <svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12 0 5 6m0-6-5 6"/></svg>
                 </button>
                 <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volumen">
+                <span id="volume-percent" class="volume-percent" aria-hidden="true">100%</span>
                 <span id="time-display" class="time-display">0:00 / 0:00</span>
               </div>
               <div class="player-control-group">
@@ -55,23 +58,24 @@
               <button id="settings-tab-tracks" type="button" aria-pressed="true" aria-controls="settings-tracks">Idiomas</button>
               <button id="settings-tab-quality" type="button" aria-pressed="false" aria-controls="settings-quality">Calidad</button>
             </div>
-            <div id="settings-tracks" class="settings-content">
-              <div class="field">
-                <label for="audio-track">Audio</label>
-                <select id="audio-track" disabled><option>Primero carga un episodio</option></select>
+            <div id="settings-tracks" class="settings-content track-columns">
+              <div class="track-column">
+                <h3 id="audio-heading">Audio</h3>
+                <select id="audio-track" hidden disabled aria-hidden="true" tabindex="-1"><option>Primero carga un episodio</option></select>
+                <div id="audio-options" class="option-list" role="group" aria-labelledby="audio-heading"></div>
               </div>
-              <div class="field">
-                <label for="text-track">Subtítulos</label>
-                <select id="text-track" disabled><option>Primero carga un episodio</option></select>
+              <div class="track-column">
+                <h3 id="text-heading">Subtítulos</h3>
+                <select id="text-track" hidden disabled aria-hidden="true" tabindex="-1"><option>Primero carga un episodio</option></select>
+                <div id="text-options" class="option-list" role="group" aria-labelledby="text-heading"></div>
               </div>
               <p id="track-status" class="supporting-text">Las pistas disponibles aparecerán al cargar el episodio.</p>
             </div>
             <div id="settings-quality" class="settings-content" hidden>
-              <div class="field">
-                <label for="quality-track">Calidad de video</label>
-                <select id="quality-track" disabled><option>Automática</option></select>
-              </div>
-              <p class="supporting-text">Automática adapta la calidad a tu conexión.</p>
+              <h3 id="quality-heading">Calidad de video</h3>
+              <select id="quality-track" hidden disabled aria-hidden="true" tabindex="-1"><option value="max">Máxima disponible</option></select>
+              <div id="quality-options" class="option-list" role="group" aria-labelledby="quality-heading"></div>
+              <p id="quality-status" class="supporting-text">Las variantes aparecerán al cargar el episodio.</p>
             </div>
           </div>
         </div>
@@ -139,26 +143,10 @@
               <span class="flow-state">Pendiente</span>
             </li>
           </ol>
-          <div class="diagnostic-bottom">
-            <div class="diagnostic-actions">
-              <div>
-                <h3>Sesión local</h3>
-                <p>La extensión conserva las credenciales temporales dentro de Firefox.</p>
-              </div>
-              <div class="secondary-actions">
-                <button id="connect" class="secondary-button" type="button">Comprobar extensión</button>
-                <button id="forget" class="quiet-button" type="button">Olvidar sesión</button>
-              </div>
-            </div>
-            <div class="technical-metadata">
-              <h3>Video</h3>
-              <p id="quality-status">Resolución y variantes aparecerán al cargar el episodio.</p>
-            </div>
-            <details class="log-panel">
-              <summary>Registro técnico</summary>
-              <pre id="status" class="technical-status">Esperando una prueba.</pre>
-            </details>
-          </div>
+          <details class="log-panel">
+            <summary>Registro técnico</summary>
+            <pre id="status" class="technical-status">Esperando una prueba.</pre>
+          </details>
         </div>
       </details>
     </main>
