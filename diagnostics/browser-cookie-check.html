@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Prueba de sesión Crunchyroll por cookies</title>
+<body style="font:16px system-ui;background:#101116;color:#eee;padding:2rem">
+  <h1>Prueba de sesión del navegador</h1>
+  <p>Hace un GET de solo lectura a <code>/accounts/v1/me</code> con las cookies que el navegador permita enviar. No lee cookies, bearer ni imprime datos de perfil.</p>
+  <button id="run">Probar sesión</button>
+  <pre id="result">Esperando.</pre>
+  <script>
+    document.querySelector('#run').addEventListener('click', async () => {
+      const out = document.querySelector('#result');
+      out.textContent = 'Consultando Crunchyroll…';
+      try {
+        const response = await fetch('https://www.crunchyroll.com/accounts/v1/me', {
+          method: 'GET', mode: 'cors', credentials: 'include', cache: 'no-store',
+          headers: { Accept: 'application/json' }
+        });
+        const raw = await response.text();
+        let body = null;
+        try { body = JSON.parse(raw); } catch {}
+        out.textContent = `HTTP ${response.status}\nContent-Type: ${response.headers.get('content-type') || 'desconocido'}\nCampos JSON: ${body && typeof body === 'object' ? Object.keys(body).join(', ') : '(no JSON)'}\nNo se muestran valores de cuenta ni credenciales.`;
+      } catch (error) {
+        out.textContent = `No legible desde la página: ${error.name}: ${error.message}\nPuede ser CORS, políticas SameSite/terceros o un bloqueo de red.`;
+      }
+    });
+  </script>
+</body>

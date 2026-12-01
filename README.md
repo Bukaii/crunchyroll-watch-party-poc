@@ -1,0 +1,70 @@
+# Crunchyroll Watch Party: prueba de reproducción
+
+Primera etapa de una web independiente para reproducir contenido de una cuenta Crunchyroll con Shaka Player y Widevine en Firefox. **Todavía no implementa salas ni sincronización.** Es una integración experimental, no oficial. Cada solicitud de playback y licencia llega a Crunchyroll, que decide si la cuenta y el contenido tienen acceso.
+
+La POC funcional usa una extensión local de Firefox como puente entre la página en `localhost` y la sesión iniciada en Crunchyroll. El objetivo de esta etapa es comprobar reproducción, renovación de sesión, audio, subtítulos y calidad sin copiar credenciales desde F12.
+
+## Estructura
+
+| Ruta | Función |
+| --- | --- |
+| `web/player.html`, `player.css`, `player.js` | Reproductor Shaka, controles y puente de mensajes. |
+| `extension/` | Complemento temporal: captura de sesión, playback, recursos, licencia y subtítulos. |
+| `extension/tests/auth-refresh.cjs` | Pruebas con red simulada de renovación y control de 429. |
+| `diagnostics/` | Pruebas anteriores aisladas; no forman parte del flujo principal. |
+| `docs/RESULTADOS_POC.md` | Registro histórico de pruebas, fallos y resultados observados. |
+
+## Cómo funciona el bearer
+
+1. El usuario inicia sesión en el sitio oficial con su propio perfil de Firefox. La extensión escucha **solo** solicitudes de pestañas de `www.crunchyroll.com` a `/accounts/v1/me` y `/playback/v3/{id}/web/{navegador}/play`. Cuando una de ellas lleva `Authorization: Bearer …`, guarda ese encabezado y la hora de observación en `browser.storage.session`.
+2. `storage.session` mantiene el dato en memoria de la extensión. La página local no recibe el bearer. La extensión lo borra al cerrar Firefox o al pulsar **Olvidar sesión**. El repositorio no contiene valores reales.
+3. Si el bearer tiene forma de JWT, la extensión lee únicamente `exp` para calcular su vigencia local y usa un margen de 30 segundos. Si es opaco, aplica un máximo conservador de cuatro minutos. Esta estimación no cambia la caducidad que impone Crunchyroll.
+4. Al necesitar un bearer nuevo, la versión actual intenta primero un intercambio **experimental** `POST /auth/v1/token` con `grant_type=etp_rt_cookie`. Solo lo hace si observó previamente el encabezado `Basic` del cliente web en una solicitud oficial a esa ruta; no hay una credencial Basic fija en el código. `credentials: include` pide a Firefox adjuntar las cookies que su política permita. La extensión no lee ni almacena la cookie de sesión. Este camino tiene seis segundos de límite y todavía **no está confirmado con una sesión real**: SameSite, partición de cookies o una respuesta del servidor pueden impedirlo.
+5. Si el intercambio directo falla, la extensión abre temporalmente una pestaña oficial inactiva, espera hasta 20 segundos a observar una nueva solicitud con bearer y la cierra. Tras un fallo de esta ruta espera dos minutos antes de repetir. El intercambio directo fallido espera 15 minutos; si recibe HTTP 429, no abre la pestaña de respaldo en ese intento.
+6. Si playback responde 401 con código `4012`, se invalida la captura local, se renueva y se reintenta playback **una sola vez**. Las llamadas simultáneas comparten el intento de renovación directa para no multiplicar solicitudes. El 429/4294 de playback activa una pausa local según `Retry-After` o 15 minutos.
+
+Este mecanismo reduce las recargas manuales; no garantiza que una sesión oficial vencida pueda recuperarse sin volver a iniciar sesión. La extensión puede seguir necesitando la pestaña temporal si el intercambio directo no funciona.
+
+## Flujo de reproducción y DRM
+
+```mermaid
+flowchart LR
+  P[Web local + Shaka] <--> C[Content script]
+  C <--> B[Background de Firefox]
+  B --> A[Playback y licencia de Crunchyroll]
+  B --> D[Manifiesto y segmentos CDN]
+  P --> E[CDM Widevine de Firefox]
+```
+
+- La página envía al content script mensajes para playback, recursos y licencia. El content script solo acepta `http://localhost:8080/web/player.html` o `http://127.0.0.1:8080/web/player.html`; el background comprueba de nuevo origen y ruta.
+- El background solicita playback con el bearer. Conserva en `storage.session` el `video_token` para la licencia y el token de playback para liberar la sesión anterior al cambiar de episodio. Devuelve a la página metadatos sin esos tokens y una clave de sesión aleatoria. El manifiesto y sus URLs firmadas sí pueden llegar a la página porque Shaka las necesita; no se guardan en disco.
+- Shaka redirige el manifiesto y los segmentos al esquema interno `crbridge://resource`. La extensión adjunta el bearer únicamente a recursos del host principal y acepta hosts CDN solo si aparecen en el manifiesto de esa sesión. No adjunta el bearer a segmentos CDN.
+- Shaka genera el desafío Widevine mediante EME. `crbridge://license` envía el desafío opaco al background, que agrega bearer, ID del episodio y `video_token` a la solicitud oficial de licencia. Devuelve la respuesta al CDM sin extraer claves ni descifrar el video fuera de Widevine.
+- Cada idioma de audio puede ser otra versión de playback con manifiesto y licencia propios. Los subtítulos externos se obtienen desde el catálogo de playback y se cargan cuando se seleccionan. La conversión ASS a WebVTT es básica y puede perder estilos o posiciones.
+
+## Estado comprobado y límites
+
+El usuario confirmó reproducción Widevine, cambio de audio —incluidas las versiones inglesa y tamil tras pasar segmentos CDN por el puente— y subtítulos en la POC anterior. Las comprobaciones locales posteriores cubrieron sintaxis y la lógica de renovación con respuestas simuladas. **No se ha verificado todavía en Firefox real la renovación directa `etp_rt_cookie` ni la POC reorganizada en esta ruta.** El registro detallado está en [docs/RESULTADOS_POC.md](docs/RESULTADOS_POC.md).
+
+El código solo se sirve localmente y no implementa una comprobación Premium propia: el endpoint de playback y el servidor de licencias de Crunchyroll aplican sus reglas de acceso. No existe integración oficial ni permiso de Crunchyroll documentado para este cliente independiente. Que una cuenta pague la suscripción no demuestra por sí solo autorización para redistribuir o publicar una integración; esa cuestión es distinta de la prueba técnica.
+
+## Ejecutar la POC local
+
+Desde la raíz del repositorio, inicia un servidor estático en loopback:
+
+```powershell
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+En Firefox, carga temporalmente `extension/manifest.json` desde `about:debugging#/runtime/this-firefox`, inicia sesión en Crunchyroll en ese perfil y abre `http://localhost:8080/web/player.html`. La extensión temporal desaparece al cerrar Firefox. Cambiar el código del complemento durante desarrollo requiere recargarlo una vez en `about:debugging`.
+
+Pruebas locales sin contactar a Crunchyroll:
+
+```powershell
+node --check web/player.js
+node --check extension/background.js
+node --check extension/local-bridge.js
+node extension/tests/auth-refresh.cjs
+```
+
+No pegues tokens, cookies, licencias, archivos HAR ni URLs firmadas en issues o commits. Los artefactos de sesión y medios están excluidos en `.gitignore`.

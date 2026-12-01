@@ -1,0 +1,826 @@
+"use strict";
+
+const STORAGE_KEY = "volatileCrunchyrollPlaybackAuth";
+const AUTH_CLIENT_KEY = "volatileCrunchyrollWebClient";
+const COOLDOWN_KEY = "volatileCrunchyrollPlaybackCooldown";
+const OPAQUE_TOKEN_MAX_AGE_MS = 4 * 60 * 1000;
+const TOKEN_EXPIRY_MARGIN_MS = 30 * 1000;
+const AUTH_REFRESH_TIMEOUT_MS = 20 * 1000;
+const AUTH_REFRESH_FAILURE_COOLDOWN_MS = 2 * 60 * 1000;
+const DIRECT_REFRESH_FAILURE_COOLDOWN_MS = 15 * 60 * 1000;
+const MAX_PLAYBACK_SESSION_MS = 60 * 60 * 1000;
+const PLAYBACK_PREFIX = "volatilePlayback:";
+const SUBTITLE_CATALOG_PREFIX = "volatileSubtitleCatalog:";
+const SUBTITLE_CATALOG_TTL_MS = 30 * 60 * 1000;
+const MAX_RESOURCE_BYTES = 12 * 1024 * 1024;
+const LICENSE_URL = "https://cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine";
+const TOKEN_URL = "https://www.crunchyroll.com/auth/v1/token";
+const LOCAL_ORIGINS = new Set(["http://localhost:8080", "http://127.0.0.1:8080"]);
+let authRefreshInFlight = null;
+let directRefreshInFlight = null;
+let lastAuthRefreshFailureAt = 0;
+let lastDirectRefreshFailureAt = 0;
+let directRefreshRateLimitedUntil = 0;
+let lastRefreshMethod = "";
+const authDeviceId = crypto.randomUUID();
+
+function validBearer(value) {
+  return typeof value === "string" && /^Bearer [\x21-\x7E]{16,}$/.test(value);
+}
+
+function isCaptureRequest(details) {
+  if (details.tabId < 0) return false;
+  try {
+    const url = new URL(details.url);
+    return url.origin === "https://www.crunchyroll.com" && (
+      url.pathname === "/accounts/v1/me" ||
+      /^\/playback\/v3\/[^/]+\/web\/(?:chrome|firefox)\/play\/?$/.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+browser.webRequest.onBeforeSendHeaders.addListener(
+  (details) => {
+    if (details.tabId < 0) return;
+    let requestUrl;
+    try { requestUrl = new URL(details.url); } catch { return; }
+    if (requestUrl.origin === "https://www.crunchyroll.com" && requestUrl.pathname === "/auth/v1/token") {
+      const client = (details.requestHeaders || []).find((header) =>
+        header.name.toLowerCase() === "authorization" &&
+        /^Basic [A-Za-z0-9+/=]{8,256}$/.test(header.value || ""));
+      if (client) browser.storage.session.set({ [AUTH_CLIENT_KEY]: client.value }).catch(() => {});
+      return;
+    }
+    if (!isCaptureRequest(details)) return;
+    const auth = (details.requestHeaders || []).find((header) =>
+      header.name.toLowerCase() === "authorization");
+    if (!auth || !validBearer(auth.value)) return;
+    browser.storage.session.set({
+      [STORAGE_KEY]: { authorization: auth.value, observedAt: Date.now() },
+    }).catch(() => {});
+  },
+  { urls: [
+    TOKEN_URL + "*",
+    "https://www.crunchyroll.com/accounts/v1/me",
+    "https://www.crunchyroll.com/playback/v3/*/web/*/play*",
+  ] },
+  ["requestHeaders"],
+);
+
+function isLocalSender(sender) {
+  try {
+    const url = new URL(sender.url || "");
+    return LOCAL_ORIGINS.has(url.origin) && url.pathname === "/web/player.html";
+  } catch {
+    return false;
+  }
+}
+
+function isPopupSender(sender) {
+  try {
+    return sender.id === browser.runtime.id && new URL(sender.url || "").pathname.endsWith("/popup.html");
+  } catch {
+    return false;
+  }
+}
+
+function tokenExpiresAt(authorization) {
+  try {
+    const token = authorization.slice("Bearer ".length);
+    const parts = token.split(".");
+    if (parts.length !== 3) return 0;
+    const payload = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = JSON.parse(atob(payload + "=".repeat((4 - payload.length % 4) % 4)));
+    const expiry = Number(decoded.exp) * 1000;
+    return Number.isFinite(expiry) && expiry > 0 && expiry < Date.now() + 30 * 24 * 60 * 60 * 1000
+      ? expiry : 0;
+  } catch { return 0; }
+}
+
+async function getCapturedAuth() {
+  const { [STORAGE_KEY]: value } = await browser.storage.session.get(STORAGE_KEY);
+  if (!value || !validBearer(value.authorization) || !Number.isFinite(value.observedAt)) {
+    return { error: "not_captured" };
+  }
+  const ageMs = Math.max(0, Date.now() - value.observedAt);
+  const jwtExpiry = tokenExpiresAt(value.authorization);
+  const usableUntil = jwtExpiry || value.observedAt + OPAQUE_TOKEN_MAX_AGE_MS;
+  if (Date.now() >= usableUntil - TOKEN_EXPIRY_MARGIN_MS) return { error: "stale" };
+  return {
+    authorization: value.authorization,
+    ageSeconds: Math.floor(ageMs / 1000),
+    expiresInSeconds: Math.max(0, Math.floor((usableUntil - Date.now()) / 1000)),
+    expirySource: jwtExpiry ? "jwt" : "opaque_fallback",
+  };
+}
+
+async function refreshAuthFromOfficialSession() {
+  if (authRefreshInFlight) return authRefreshInFlight;
+  if (Date.now() - lastAuthRefreshFailureAt < AUTH_REFRESH_FAILURE_COOLDOWN_MS) {
+    return { error: "auto_refresh_cooldown" };
+  }
+  authRefreshInFlight = (async () => {
+    let tab = null;
+    const startedAt = Date.now();
+    try {
+      tab = await browser.tabs.create({ url: "https://www.crunchyroll.com/", active: false });
+      while (Date.now() - startedAt < AUTH_REFRESH_TIMEOUT_MS) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const { [STORAGE_KEY]: captured } = await browser.storage.session.get(STORAGE_KEY);
+        if (captured?.observedAt >= startedAt) {
+          const fresh = await getCapturedAuth();
+          if (!fresh.error) {
+            lastRefreshMethod = "official_tab";
+            return fresh;
+          }
+        }
+      }
+      lastAuthRefreshFailureAt = Date.now();
+      return { error: "auto_refresh_failed" };
+    } catch {
+      lastAuthRefreshFailureAt = Date.now();
+      return { error: "auto_refresh_failed" };
+    } finally {
+      if (tab?.id != null) await browser.tabs.remove(tab.id).catch(() => {});
+    }
+  })();
+  try { return await authRefreshInFlight; }
+  finally { authRefreshInFlight = null; }
+}
+
+async function attemptAuthDirectly() {
+  if (Date.now() < directRefreshRateLimitedUntil) {
+    return { error: "direct_refresh_rate_limited" };
+  }
+  if (Date.now() - lastDirectRefreshFailureAt < DIRECT_REFRESH_FAILURE_COOLDOWN_MS) {
+    return { error: "direct_refresh_cooldown" };
+  }
+  const { [AUTH_CLIENT_KEY]: client } = await browser.storage.session.get(AUTH_CLIENT_KEY);
+  if (typeof client !== "string" || !/^Basic [A-Za-z0-9+/=]{8,256}$/.test(client)) {
+    return { error: "direct_refresh_unavailable" };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  try {
+    const body = new URLSearchParams({
+      grant_type: "etp_rt_cookie",
+      device_id: authDeviceId,
+      device_type: "Firefox on Windows",
+    });
+    const response = await fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { Authorization: client, "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+      credentials: "include",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (response.status === 429) {
+      lastDirectRefreshFailureAt = Date.now();
+      directRefreshRateLimitedUntil = Date.now() + DIRECT_REFRESH_FAILURE_COOLDOWN_MS;
+      return { error: "direct_refresh_rate_limited" };
+    }
+    if (!response.ok) throw new Error("direct_refresh_rejected");
+    const data = await response.json();
+    const authorization = `Bearer ${data?.access_token || ""}`;
+    if (!validBearer(authorization)) throw new Error("direct_refresh_missing_token");
+    await browser.storage.session.set({ [STORAGE_KEY]: { authorization, observedAt: Date.now() } });
+    const auth = await getCapturedAuth();
+    if (auth.error) throw new Error("direct_refresh_stale_token");
+    lastRefreshMethod = "direct";
+    return auth;
+  } catch {
+    lastDirectRefreshFailureAt = Date.now();
+    return { error: "direct_refresh_failed" };
+  } finally { clearTimeout(timeout); }
+}
+
+async function refreshAuthDirectly() {
+  if (directRefreshInFlight) return directRefreshInFlight;
+  directRefreshInFlight = attemptAuthDirectly();
+  try { return await directRefreshInFlight; }
+  finally { directRefreshInFlight = null; }
+}
+
+async function getCurrentAuth(autoRefresh = true) {
+  const cached = await getCapturedAuth();
+  if (!cached.error || !autoRefresh) return cached;
+  const direct = await refreshAuthDirectly();
+  if (!direct.error || direct.error === "direct_refresh_rate_limited") return direct;
+  return refreshAuthFromOfficialSession();
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value) {
+  if (typeof value !== "string" || value.length > 2_800_000) throw new Error("invalid_body");
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function allowedEpisode(value) {
+  return typeof value === "string" && /^[A-Z0-9-]{8,40}$/i.test(value);
+}
+
+function manifestAllowedHosts(bytes, fallbackUrl) {
+  const allowed = new Set();
+  try {
+    const fallbackHost = new URL(fallbackUrl).hostname;
+    if (fallbackHost === "www.crunchyroll.com" || fallbackHost.endsWith(".crunchyrollcdn.com")) {
+      allowed.add(fallbackHost);
+    }
+  } catch {}
+  const text = new TextDecoder().decode(bytes);
+  for (const match of text.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+    try {
+      const host = new URL(match[0]).hostname.toLowerCase();
+      if (host === "www.crunchyroll.com" || host.endsWith(".crunchyrollcdn.com")) allowed.add(host);
+    } catch {}
+  }
+  return [...allowed];
+}
+
+function findVideoToken(value, depth = 0) {
+  if (!value || typeof value !== "object" || depth > 8) return "";
+  for (const key of ["video_token", "videoToken", "token"]) {
+    if (typeof value[key] === "string" && value[key].length > 8) return value[key];
+  }
+  for (const child of Object.values(value)) {
+    const found = findVideoToken(child, depth + 1);
+    if (found) return found;
+  }
+  return "";
+}
+
+function findPlaybackToken(value, depth = 0) {
+  if (!value || typeof value !== "object" || depth > 8) return "";
+  for (const key of ["playback_token", "playbackToken", "token"]) {
+    if (typeof value[key] === "string" && value[key].length > 8) return value[key];
+  }
+  for (const [key, child] of Object.entries(value)) {
+    if (["video_token", "videoToken", "authorization", "access_token"].includes(key.toLowerCase())) continue;
+    const found = findPlaybackToken(child, depth + 1);
+    if (found) return found;
+  }
+  return "";
+}
+
+function withoutTokens(value, depth = 0) {
+  if (Array.isArray(value)) return value.map((child) => withoutTokens(child, depth + 1));
+  if (!value || typeof value !== "object" || depth > 12) return value;
+  const clean = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (/^(?:video_?token|token|authorization|access_?token)$/i.test(key)) continue;
+    clean[key] = withoutTokens(child, depth + 1);
+  }
+  return clean;
+}
+
+function normalizeVersions(data, currentId) {
+  const versions = Array.isArray(data?.versions) ? data.versions : [];
+  const result = [];
+  for (const item of versions) {
+    if (!item || typeof item !== "object") continue;
+    const id = String(item.guid || item.id || "");
+    if (!allowedEpisode(id)) continue;
+    result.push({
+      id,
+      audioLocale: String(item.audio_locale || item.audioLocale || item.locale || "und"),
+      original: item.original === true,
+      roles: Array.isArray(item.roles) ? item.roles.filter((x) => typeof x === "string").slice(0, 4) : [],
+    });
+  }
+  if (!result.some((item) => item.id === currentId)) {
+    result.unshift({
+      id: currentId,
+      audioLocale: String(data?.audio_locale || data?.audioLocale || "und"),
+      original: data?.audio_role === "main" || data?.audioRole === "main",
+      roles: [],
+    });
+  }
+  return [...new Map(result.map((item) => [item.id, item])).values()];
+}
+
+function allowedSubtitleUrl(value) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === "https:" && (
+      host === "v.vrv.co" || host.endsWith(".vrv.co") ||
+      host === "static.crunchyroll.com" || host.endsWith(".crunchyroll.com") ||
+      host.endsWith(".crunchyrollcdn.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function extractSubtitleTracks(data) {
+  const tracks = [];
+  const readGroup = (raw, isCaption) => {
+    const entries = Array.isArray(raw)
+      ? raw.map((item, index) => [String(index), item])
+      : raw && typeof raw === "object" ? Object.entries(raw) : [];
+    for (const [key, item] of entries) {
+      if (!item || typeof item !== "object" || !allowedSubtitleUrl(item.url)) continue;
+      const url = new URL(item.url);
+      const ext = url.pathname.toLowerCase().match(/\.(ass|ssa|vtt|srt|txt)$/)?.[1] || "";
+      const rawFormat = String(item.format || item.mime_type || item.mimeType || "").toLowerCase();
+      const format = rawFormat.includes("ass") || ext === "ass" || ext === "ssa"
+        ? "ass"
+        : rawFormat.includes("vtt") || ext === "vtt" ? "vtt"
+        : ext === "srt" ? "srt" : "unknown";
+      const language = String(item.language || item.locale || key || "und");
+      const locale = String(item.locale || item.lang || key || language);
+      tracks.push({
+        url: item.url,
+        language,
+        locale,
+        format,
+        caption: isCaption || item.closed_caption === true || item.closedCaption === true,
+        forced: item.forced === true,
+      });
+    }
+  };
+  readGroup(data?.subtitles, false);
+  readGroup(data?.captions, true);
+  const seen = new Set();
+  return tracks.filter((item) => {
+    const key = item.locale + "|" + item.url;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 80);
+}
+
+async function requestPlaybackData(episodeId, locale, authorization) {
+  const url = "https://www.crunchyroll.com/playback/v3/" +
+    encodeURIComponent(episodeId) + "/web/firefox/play?locale=" + encodeURIComponent(locale);
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Authorization: authorization, Accept: "application/json" },
+    credentials: "omit",
+    cache: "no-store",
+  });
+  let data = null;
+  try { data = await response.json(); } catch {}
+  return {
+    ok: response.ok && data && typeof data === "object",
+    status: response.status,
+    data,
+    upstreamCode: response.headers.get("x-cr-error-code") || "",
+    upstreamMessage: typeof data?.reason === "string" ? data.reason.slice(0, 160) : "",
+    retryAfter: response.headers.get("retry-after") || "",
+  };
+}
+
+function retryDelayMs(retryAfter) {
+  const numeric = Number(retryAfter);
+  if (Number.isFinite(numeric) && numeric > 0) return Math.min(numeric * 1000, 24 * 60 * 60 * 1000);
+  const date = Date.parse(retryAfter || "");
+  if (Number.isFinite(date) && date > Date.now()) return Math.min(date - Date.now(), 24 * 60 * 60 * 1000);
+  return 15 * 60 * 1000;
+}
+
+async function setPlaybackCooldown(retryAfter) {
+  const until = Date.now() + retryDelayMs(retryAfter);
+  await browser.storage.session.set({ [COOLDOWN_KEY]: until });
+  return Math.ceil((until - Date.now()) / 1000);
+}
+
+async function invalidatePlayback(episodeId, token, authorization, usesStreamLimits) {
+  if (!usesStreamLimits) return true;
+  if (!token) return false;
+  const url = "https://www.crunchyroll.com/playback/v1/token/" +
+    encodeURIComponent(episodeId) + "/" + encodeURIComponent(token);
+  try {
+    const response = await fetch(url, {
+      method: "DELETE",
+      headers: { Authorization: authorization, Accept: "*/*" },
+      credentials: "omit",
+      cache: "no-store",
+    });
+    return response.ok || response.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchPlayback(message) {
+  if (!allowedEpisode(message.episodeId)) throw new Error("invalid_episode_id");
+  const locale = ["es-ES", "es-419", "en-US", "ja-JP"].includes(message.locale) ? message.locale : "es-ES";
+  const { [COOLDOWN_KEY]: cooldownUntil } = await browser.storage.session.get(COOLDOWN_KEY);
+  if (Number.isFinite(cooldownUntil) && cooldownUntil > Date.now()) {
+    return {
+      ok: false,
+      status: 429,
+      upstreamCode: "4294",
+      upstreamMessage: "solicitud detenida localmente para respetar el límite",
+      retryAfter: String(Math.ceil((cooldownUntil - Date.now()) / 1000)),
+      localCooldown: true,
+      reason: "rate_limit_cooldown",
+    };
+  }
+  let auth = await getCurrentAuth();
+  if (auth.error) return { ok: false, reason: auth.error };
+
+  let previous = null;
+  if (message.replaceSessionKey) {
+    if (typeof message.replaceSessionKey !== "string" || !/^[0-9a-f-]{36}$/i.test(message.replaceSessionKey)) {
+      return { ok: false, reason: "invalid_replacement_session" };
+    }
+    const key = PLAYBACK_PREFIX + message.replaceSessionKey;
+    previous = (await browser.storage.session.get(key))[key];
+    if (previous) {
+      if (!allowedEpisode(previous.episodeId)) return { ok: false, reason: "invalid_previous_playback" };
+      const released = await invalidatePlayback(previous.episodeId, previous.playbackToken, auth.authorization, previous.usesStreamLimits);
+      if (!released) return { ok: false, reason: "previous_playback_release_failed" };
+      await browser.storage.session.remove(key);
+    }
+  }
+
+  let initial = await requestPlaybackData(message.episodeId, locale, auth.authorization);
+  if (initial.status === 401 && initial.upstreamCode === "4012") {
+    await browser.storage.session.remove(STORAGE_KEY);
+    auth = await getCurrentAuth();
+    if (auth.error) return { ok: false, status: 401, reason: auth.error };
+    initial = await requestPlaybackData(message.episodeId, locale, auth.authorization);
+  }
+  if (!initial.ok) {
+    const limited = initial.status === 429 || initial.upstreamCode === "4294";
+    const cooldownSeconds = limited ? await setPlaybackCooldown(initial.retryAfter) : 0;
+    return {
+      ok: false,
+      status: initial.status,
+      upstreamCode: initial.upstreamCode,
+      upstreamMessage: initial.upstreamMessage,
+      retryAfter: initial.retryAfter || (limited ? String(cooldownSeconds) : ""),
+      reason: "playback_rejected",
+    };
+  }
+  const versions = normalizeVersions(initial.data, message.episodeId);
+  let subtitleTracks = extractSubtitleTracks(initial.data);
+  let data = initial.data;
+  let playbackStatus = initial.status;
+  const original = versions.find((item) => item.original);
+  let cachedCatalog = null;
+  const catalogKey = original ? SUBTITLE_CATALOG_PREFIX + original.id : "";
+  if (catalogKey) {
+    const cached = (await browser.storage.session.get(catalogKey))[catalogKey];
+    if (cached && Date.now() - cached.createdAt < SUBTITLE_CATALOG_TTL_MS && Array.isArray(cached.tracks)) {
+      cachedCatalog = cached.tracks;
+    }
+  }
+  if (cachedCatalog?.length) {
+    subtitleTracks = cachedCatalog;
+  } else if (original && original.id !== message.episodeId && subtitleTracks.length <= 1) {
+    const releasedInitial = await invalidatePlayback(
+      message.episodeId,
+      findPlaybackToken(initial.data),
+      auth.authorization,
+      initial.data?.session?.usesStreamLimits === true,
+    );
+    if (!releasedInitial) return { ok: false, reason: "subtitle_probe_initial_release_failed" };
+
+    const originalReply = await requestPlaybackData(original.id, locale, auth.authorization);
+    if (!originalReply.ok) {
+      const limited = originalReply.status === 429 || originalReply.upstreamCode === "4294";
+      const cooldownSeconds = limited ? await setPlaybackCooldown(originalReply.retryAfter) : 0;
+      return {
+        ok: false,
+        status: originalReply.status,
+        upstreamCode: originalReply.upstreamCode,
+        upstreamMessage: originalReply.upstreamMessage,
+        retryAfter: originalReply.retryAfter || (limited ? String(cooldownSeconds) : ""),
+        reason: "subtitle_catalog_playback_rejected",
+      };
+    }
+    const originalCatalog = extractSubtitleTracks(originalReply.data);
+    if (originalCatalog.length > subtitleTracks.length) {
+      subtitleTracks = originalCatalog;
+      await browser.storage.session.set({
+        [catalogKey]: { tracks: originalCatalog, createdAt: Date.now() },
+      });
+    }
+    const releasedOriginal = await invalidatePlayback(
+      original.id,
+      findPlaybackToken(originalReply.data),
+      auth.authorization,
+      originalReply.data?.session?.usesStreamLimits === true,
+    );
+    if (!releasedOriginal) return { ok: false, reason: "subtitle_probe_original_release_failed" };
+
+    const freshCurrent = await requestPlaybackData(message.episodeId, locale, auth.authorization);
+    if (!freshCurrent.ok) {
+      const limited = freshCurrent.status === 429 || freshCurrent.upstreamCode === "4294";
+      const cooldownSeconds = limited ? await setPlaybackCooldown(freshCurrent.retryAfter) : 0;
+      return {
+        ok: false,
+        status: freshCurrent.status,
+        upstreamCode: freshCurrent.upstreamCode,
+        upstreamMessage: freshCurrent.upstreamMessage,
+        retryAfter: freshCurrent.retryAfter || (limited ? String(cooldownSeconds) : ""),
+        reason: "playback_refresh_after_subtitle_lookup_failed",
+      };
+    }
+    data = freshCurrent.data;
+    playbackStatus = freshCurrent.status;
+  }
+  const videoToken = findVideoToken(data);
+  const playbackToken = findPlaybackToken(data);
+  if (!videoToken) return { ok: false, status: initial.status, reason: "video_token_not_found" };
+  if (data?.session?.usesStreamLimits === true && !playbackToken) {
+    return { ok: false, status: initial.status, reason: "stream_limited_playback_token_not_found" };
+  }
+  const sessionKey = crypto.randomUUID();
+  await browser.storage.session.set({
+    [PLAYBACK_PREFIX + sessionKey]: {
+      videoToken,
+      playbackToken,
+      usesStreamLimits: data?.session?.usesStreamLimits === true,
+      episodeId: message.episodeId,
+      createdAt: Date.now(),
+      allowedHosts: [],
+      versions,
+      subtitleTracks,
+    },
+  });
+  return {
+    ok: true,
+    status: playbackStatus,
+    data: withoutTokens(data),
+    sessionKey,
+    versions,
+    subtitles: subtitleTracks.map((item, index) => ({
+      index,
+      language: item.language,
+      locale: item.locale,
+      format: item.format,
+      caption: item.caption,
+      forced: item.forced,
+    })),
+    ageSeconds: auth.ageSeconds,
+    refreshMethod: lastRefreshMethod,
+  };
+}
+
+async function fetchLicense(message) {
+  if (typeof message.sessionKey !== "string" || !/^[0-9a-f-]{36}$/i.test(message.sessionKey)) {
+    throw new Error("invalid_license_session");
+  }
+  const challenge = base64ToBytes(message.challengeBase64);
+  const auth = await getCurrentAuth();
+  if (auth.error) return { ok: false, reason: auth.error };
+  const storageKey = `${PLAYBACK_PREFIX}${message.sessionKey}`;
+  const playback = (await browser.storage.session.get(storageKey))[storageKey];
+  if (!playback || !allowedEpisode(playback.episodeId) || typeof playback.videoToken !== "string" ||
+      Date.now() - playback.createdAt > MAX_PLAYBACK_SESSION_MS) {
+    await browser.storage.session.remove(storageKey);
+    return { ok: false, reason: "playback_session_expired" };
+  }
+
+  const response = await fetch(LICENSE_URL, {
+    method: "POST",
+    headers: {
+      Authorization: auth.authorization,
+      "Content-Type": "application/octet-stream",
+      Accept: "application/json, application/octet-stream",
+      "x-cr-content-id": playback.episodeId,
+      "x-cr-video-token": playback.videoToken,
+    },
+    body: challenge,
+    credentials: "omit",
+    cache: "no-store",
+  });
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const contentType = response.headers.get("content-type") || "application/octet-stream";
+  let licenseFormat = "binary";
+  let licenseBytes = bytes;
+  if (response.ok) {
+    let wrapper = null;
+    try { wrapper = JSON.parse(new TextDecoder().decode(bytes)); } catch {}
+    if (wrapper && typeof wrapper === "object") {
+      const encoded = typeof wrapper.license === "string"
+        ? wrapper.license
+        : typeof wrapper.rawLicenseBase64 === "string" ? wrapper.rawLicenseBase64 : "";
+      if (encoded) {
+        try {
+          licenseBytes = base64ToBytes(encoded);
+          licenseFormat = "json_wrapped_base64";
+        } catch {
+          return { ok: false, status: response.status, contentType, reason: "license_base64_invalid" };
+        }
+      } else if (/(?:application|text)\/[^;]*json/i.test(contentType)) {
+        return {
+          ok: false,
+          status: response.status,
+          contentType,
+          reason: "license_json_missing_binary_field",
+          upstreamCode: response.headers.get("x-cr-error-code") || "",
+        };
+      }
+    }
+  }
+  return {
+    ok: response.ok,
+    status: response.status,
+    contentType: licenseFormat === "binary" ? contentType : "application/octet-stream",
+    licenseFormat,
+    bodyBase64: bytesToBase64(licenseBytes),
+    upstreamCode: response.headers.get("x-cr-error-code") || "",
+  };
+}
+
+async function fetchPlaybackResource(message) {
+  if (typeof message.sessionKey !== "string" || !/^[0-9a-f-]{36}$/i.test(message.sessionKey)) {
+    throw new Error("invalid_resource_session");
+  }
+  let target;
+  try { target = new URL(message.targetUrl); } catch { throw new Error("invalid_resource_url"); }
+  const storageKey = `${PLAYBACK_PREFIX}${message.sessionKey}`;
+  const playback = (await browser.storage.session.get(storageKey))[storageKey];
+  if (!playback || !allowedEpisode(playback.episodeId) || Date.now() - playback.createdAt > MAX_PLAYBACK_SESSION_MS) {
+    await browser.storage.session.remove(storageKey);
+    return { ok: false, reason: "playback_session_expired" };
+  }
+  const expectedPrefix = `/playback/v2/manifest/${playback.episodeId}/`;
+  const isPrimaryHostResource = target.hostname === "www.crunchyroll.com" &&
+    target.pathname.startsWith(expectedPrefix);
+  const isManifestListedCdn = target.hostname.endsWith(".crunchyrollcdn.com") &&
+    Array.isArray(playback.allowedHosts) && playback.allowedHosts.includes(target.hostname);
+  if (target.protocol !== "https:" || (!isPrimaryHostResource && !isManifestListedCdn)) {
+    return { ok: false, reason: "resource_host_or_path_not_allowed" };
+  }
+  if (message.method && message.method !== "GET") return { ok: false, reason: "resource_method_not_allowed" };
+  const headers = { Accept: "*/*" };
+  if (isPrimaryHostResource) {
+    const auth = await getCurrentAuth();
+    if (auth.error) return { ok: false, reason: "session_expired" };
+    headers.Authorization = auth.authorization;
+  }
+  for (const [name, value] of Object.entries(message.headers || {})) {
+    if (["range", "if-range", "accept"].includes(name.toLowerCase()) &&
+        typeof value === "string" && value.length < 512 && !/[\r\n\x00-\x1F]/.test(value)) {
+      headers[name] = value;
+    }
+  }
+  const response = await fetch(target.href, {
+    method: "GET",
+    headers,
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "follow",
+  });
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > MAX_RESOURCE_BYTES) return { ok: false, status: response.status, reason: "resource_too_large" };
+  if (target.pathname.endsWith("/manifest.mpd") && response.ok) {
+    const allowedHosts = manifestAllowedHosts(bytes, response.url || target.href);
+    const current = (await browser.storage.session.get(storageKey))[storageKey];
+    if (current) {
+      await browser.storage.session.set({
+        [storageKey]: {
+          ...current,
+          allowedHosts: [...new Set([...(current.allowedHosts || []), ...allowedHosts])],
+        },
+      });
+    }
+  }
+  const responseHeaders = {};
+  for (const name of ["content-type", "content-range", "accept-ranges", "content-length"]) {
+    const value = response.headers.get(name);
+    if (value) responseHeaders[name] = value;
+  }
+  const edgeDiagnostics = {};
+  if (!response.ok) {
+    for (const name of ["server", "via", "x-cache", "x-request-id", "x-amz-cf-pop", "cf-ray"]) {
+      const value = response.headers.get(name);
+      if (value && value.length <= 160 && !/[\r\n]/.test(value)) edgeDiagnostics[name] = value;
+    }
+  }
+  return {
+    ok: response.ok,
+    status: response.status,
+    finalUrl: response.url,
+    headers: responseHeaders,
+    edgeDiagnostics,
+    bodyBase64: bytesToBase64(bytes),
+    upstreamCode: response.headers.get("x-cr-error-code") || "",
+  };
+}
+
+async function fetchSubtitleData(message) {
+  if (typeof message.sessionKey !== "string" || !/^[0-9a-f-]{36}$/i.test(message.sessionKey) ||
+      !Number.isInteger(message.trackIndex) || message.trackIndex < 0 || message.trackIndex >= 80) {
+    return { ok: false, reason: "invalid_subtitle_request" };
+  }
+  const storageKey = `${PLAYBACK_PREFIX}${message.sessionKey}`;
+  const playback = (await browser.storage.session.get(storageKey))[storageKey];
+  if (!playback || !allowedEpisode(playback.episodeId) ||
+      Date.now() - playback.createdAt > MAX_PLAYBACK_SESSION_MS) {
+    await browser.storage.session.remove(storageKey);
+    return { ok: false, reason: "playback_session_expired" };
+  }
+  const track = playback.subtitleTracks?.[message.trackIndex];
+  if (!track || !allowedSubtitleUrl(track.url)) return { ok: false, reason: "subtitle_not_in_playback_catalog" };
+  const response = await fetch(track.url, {
+    method: "GET",
+    headers: { Accept: "text/vtt, text/plain, application/octet-stream, */*" },
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "follow",
+  });
+  const finalUrl = new URL(response.url || track.url);
+  if (!allowedSubtitleUrl(finalUrl.href)) return { ok: false, status: response.status, reason: "subtitle_redirect_host_not_allowed" };
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > 3 * 1024 * 1024) return { ok: false, status: response.status, reason: "subtitle_too_large" };
+  return {
+    ok: response.ok,
+    status: response.status,
+    contentType: response.headers.get("content-type") || "text/plain",
+    format: track.format,
+    bodyBase64: bytesToBase64(bytes),
+  };
+}
+
+async function currentStatus() {
+  const auth = await getCurrentAuth(false);
+  const { [AUTH_CLIENT_KEY]: client } = await browser.storage.session.get(AUTH_CLIENT_KEY);
+  return auth.error ? { connected: false, reason: auth.error } : {
+    connected: true,
+    ageSeconds: auth.ageSeconds,
+    expiresInSeconds: auth.expiresInSeconds,
+    expirySource: auth.expirySource,
+    directRefreshPrepared: typeof client === "string",
+    lastRefreshMethod,
+  };
+}
+
+async function forgetStoredState() {
+  const values = await browser.storage.session.get(null);
+  const authValue = values[STORAGE_KEY];
+  let released = 0;
+  let releaseFailures = 0;
+  if (authValue && validBearer(authValue.authorization)) {
+    for (const [key, playback] of Object.entries(values)) {
+      if (!key.startsWith(PLAYBACK_PREFIX) || !playback?.usesStreamLimits) continue;
+      const ok = await invalidatePlayback(playback.episodeId, playback.playbackToken, authValue.authorization, true);
+      if (ok) released++;
+      else releaseFailures++;
+    }
+  }
+  await browser.storage.session.remove(Object.keys(values).filter((key) =>
+    key === STORAGE_KEY || key === AUTH_CLIENT_KEY || key.startsWith(PLAYBACK_PREFIX) || key.startsWith(SUBTITLE_CATALOG_PREFIX)));
+  lastRefreshMethod = "";
+  return { ok: true, released, releaseFailures };
+}
+
+browser.runtime.onMessage.addListener((message, sender) => {
+  if (!message) return undefined;
+  if (isPopupSender(sender) && message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
+  if (isPopupSender(sender) && message.type === "CR_LOCAL_BRIDGE_FORGET") {
+    return forgetStoredState();
+  }
+  if (!isLocalSender(sender)) return undefined;
+  if (message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
+  if (message.type === "CR_LOCAL_BRIDGE_FORGET") {
+    return forgetStoredState();
+  }
+  if (message.type === "CR_LOCAL_BRIDGE_PLAYBACK") {
+    return fetchPlayback(message).catch((error) => ({
+      ok: false,
+      reason: `${error?.name || "Error"}: ${error?.message || "network failure"}`,
+    }));
+  }
+  if (message.type === "CR_LOCAL_BRIDGE_LICENSE") {
+    return fetchLicense(message).catch((error) => ({
+      ok: false,
+      reason: `${error?.name || "Error"}: ${error?.message || "network failure"}`,
+    }));
+  }
+  if (message.type === "CR_LOCAL_BRIDGE_RESOURCE") {
+    return fetchPlaybackResource(message).catch((error) => ({
+      ok: false,
+      reason: `${error?.name || "Error"}: ${error?.message || "network failure"}`,
+    }));
+  }
+  if (message.type === "CR_LOCAL_BRIDGE_SUBTITLE_DATA") {
+    return fetchSubtitleData(message).catch((error) => ({
+      ok: false,
+      reason: `${error?.name || "Error"}: ${error?.message || "subtitle fetch failed"}`,
+    }));
+  }
+  return undefined;
+});
+
+browser.runtime.onInstalled.addListener(() => browser.storage.session.remove([STORAGE_KEY, AUTH_CLIENT_KEY]));

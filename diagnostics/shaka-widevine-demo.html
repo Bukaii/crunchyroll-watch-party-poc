@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>POC local · Shaka + Widevine</title>
+  <script src="https://cdn.jsdelivr.net/npm/shaka-player@5.3.6/dist/shaka-player.compiled.js"></script>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #11131a; color: #f4f5f8; }
+    body { max-width: 920px; margin: 36px auto; padding: 0 20px; }
+    h1 { font-size: 1.5rem; }
+    .note { color: #b9c0ce; }
+    video { width: 100%; max-height: 70vh; background: #000; margin: 12px 0; }
+    button { background: #f47521; color: white; border: 0; border-radius: 6px; padding: 10px 14px; font: inherit; cursor: pointer; }
+    #status { min-height: 3em; padding: 12px; background: #20232d; border-radius: 6px; white-space: pre-wrap; }
+    code { color: #ffd0af; }
+  </style>
+</head>
+<body>
+  <h1>Prueba local de Shaka Player + Widevine</h1>
+  <p class="note">Reproduce un vector de demostración público con licencia Widevine de prueba. No conecta con Crunchyroll ni solicita credenciales. El proxy de licencia pertenece al conjunto de pruebas público de Shaka.</p>
+  <button id="play">Cargar demostración DRM</button>
+  <video id="video" controls playsinline></video>
+  <div id="status" role="status">Preparado. Pulsa “Cargar demostración DRM”.</div>
+  <script>
+    const manifest = 'https://storage.googleapis.com/shaka-demo-assets/dig-the-uke/dash.mpd';
+    const license = 'https://cwip-shaka-proxy.appspot.com/no_auth';
+    const status = document.querySelector('#status');
+    const video = document.querySelector('#video');
+    let player;
+
+    async function init() {
+      if (!window.shaka) throw new Error('No se pudo cargar Shaka Player desde jsDelivr.');
+      shaka.polyfill.installAll();
+      if (!shaka.Player.isBrowserSupported()) throw new Error('Este navegador no informa soporte suficiente para Shaka.');
+      player = new shaka.Player();
+      await player.attach(video);
+      player.configure({ drm: { servers: { 'com.widevine.alpha': license } } });
+      player.addEventListener('error', (event) => {
+        const e = event.detail;
+        status.textContent = `Error Shaka ${e.code}: ${e.message || 'ver detalles en la consola del navegador'}`;
+        console.error('Shaka error', e);
+      });
+      player.addEventListener('loading', () => status.textContent = 'Descargando manifiesto y solicitando licencia Widevine de demostración…');
+      player.addEventListener('trackschanged', () => status.textContent = 'Manifiesto cargado; Shaka recibió pistas. Pulsa reproducir si el navegador bloquea autoplay.');
+    }
+
+    document.querySelector('#play').addEventListener('click', async () => {
+      try {
+        status.textContent = 'Inicializando Shaka…';
+        if (!player) await init();
+        await player.load(manifest);
+        status.textContent = 'DRM de demostración cargado. Inicia la reproducción con los controles.';
+      } catch (e) {
+        status.textContent = `Falló la prueba: ${e.message || e}`;
+        console.error(e);
+      }
+    });
+  </script>
+</body>
+</html>

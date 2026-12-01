@@ -1,0 +1,684 @@
+(() => {
+  const statusBox = document.querySelector('#status');
+  const video = document.querySelector('#video');
+  const startButton = document.querySelector('#start');
+  const audioSelect = document.querySelector('#audio-track');
+  const textSelect = document.querySelector('#text-track');
+  const qualitySelect = document.querySelector('#quality-track');
+  const trackStatus = document.querySelector('#track-status');
+  const qualityStatus = document.querySelector('#quality-status');
+  let sessionKey = '';
+  let player = null;
+  let currentEpisodeId = '';
+  let audioTracks = [];
+  let textTracks = [];
+  let audioVersions = [];
+  let subtitleCatalog = [];
+  const externalTextTracks = new Map();
+  const subtitleObjectUrls = new Set();
+  let licenseResponses = 0;
+  let lastLicenseFormat = 'todavía no recibida';
+  const pending = new Map();
+  const requestKinds = new Map();
+  let currentPhase = 'playback de Crunchyroll';
+  let lastRequest = { kind: 'sin iniciar', target: 'sin destino' };
+  let audioSwitching = false;
+  let qualityMode = 'auto';
+  let qualityMonitorTimer = 0;
+
+  function status(message) { statusBox.textContent = message; }
+  function languageName(language) {
+    const code = String(language || '').trim();
+    if (!code || code.toLowerCase() === 'und') return 'Idioma no especificado';
+    try { return new Intl.DisplayNames(['es'], { type: 'language' }).of(code) || code; }
+    catch { return code; }
+  }
+  function trackLabel(track) {
+    const label = String(track.label || '').trim();
+    const language = languageName(track.language);
+    const parts = [label && label.toLowerCase() !== language.toLowerCase() ? label : '', language];
+    const roles = (track.roles || []).filter((role) => role && role !== 'main');
+    if (roles.length) parts.push(roles.join(', '));
+    if (track.channelsCount) parts.push(track.channelsCount === 2 ? 'Estéreo' : String(track.channelsCount) + ' canales');
+    if (track.forced) parts.push('forzados');
+    return parts.filter(Boolean).join(' · ');
+  }
+  function versionLabel(version) {
+    const locale = version.audioLocale || version.audio_locale || 'und';
+    const parts = [languageName(locale)];
+    parts.push(version.original ? 'original' : 'doblaje');
+    if (Array.isArray(version.roles) && version.roles.length) parts.push(version.roles.join(', '));
+    return parts.join(' · ');
+  }
+  function cleanupExternalTracks() {
+    externalTextTracks.clear();
+    for (const url of subtitleObjectUrls) URL.revokeObjectURL(url);
+    subtitleObjectUrls.clear();
+  }
+  function refreshQualityControls() {
+    if (!player) return;
+    const variants = player.getVariantTracks().filter((track) => track.width > 0 && track.height > 0);
+    const uniqueVariants = new Map();
+    for (const track of variants) {
+      const key = `${track.width}x${track.height}:${track.videoCodec || ''}`;
+      const previous = uniqueVariants.get(key);
+      if (!previous || (track.bandwidth || 0) > (previous.bandwidth || 0)) uniqueVariants.set(key, track);
+    }
+    const choices = [...uniqueVariants.values()].sort((a, b) => a.height - b.height || a.width - b.width);
+    qualitySelect.replaceChildren(new Option('Automática (ABR)', 'auto'));
+    for (const track of choices) {
+      const rate = track.bandwidth ? ` · ${(track.bandwidth / 1_000_000).toFixed(2)} Mb/s` : '';
+      const option = new Option(`${track.height}p (${track.width}×${track.height})${rate}`, String(track.id));
+      option.selected = qualityMode === String(track.id);
+      qualitySelect.add(option);
+    }
+    if (qualityMode === 'auto') qualitySelect.value = 'auto';
+    qualitySelect.disabled = choices.length < 2;
+    const active = variants.find((track) => track.active);
+    const stats = player.getStats();
+    const actual = video.videoWidth && video.videoHeight ? `${video.videoWidth}×${video.videoHeight}` : 'aún sin fotogramas';
+    const selected = active ? `${active.width}×${active.height}` : 'sin variante activa';
+    const estimate = stats.estimatedBandwidth ? ` · estimación ABR ${(stats.estimatedBandwidth / 1_000_000).toFixed(2)} Mb/s` : '';
+    const available = choices.length ? choices.map((track) => `${track.height}p`).join(', ') : 'ninguna variante con dimensiones';
+    qualityStatus.textContent = `Resolución real: ${actual} · variante activa: ${selected} · disponibles: ${available}${estimate}${qualityMode === 'auto' ? ' · modo automático' : ' · calidad fija'}`;
+  }
+  qualitySelect.addEventListener('change', () => {
+    if (!player) return;
+    if (qualitySelect.value === 'auto') {
+      qualityMode = 'auto';
+      player.configure({ abr: { enabled: true } });
+      refreshQualityControls();
+      return;
+    }
+    const variant = player.getVariantTracks().find((track) => String(track.id) === qualitySelect.value);
+    if (!variant) return;
+    qualityMode = String(variant.id);
+    player.configure({ abr: { enabled: false } });
+    player.selectVariantTrack(variant, true);
+    refreshQualityControls();
+  });
+  video.addEventListener('resize', refreshQualityControls);
+  function assTime(value) {
+    const match = String(value).trim().match(/^(\d+):(\d{2}):(\d{2})[.,](\d{1,2})$/);
+    if (!match) return '00:00:00.000';
+    const hours = String(Number(match[1])).padStart(2, '0');
+    const millis = String(Number(match[4]) * (match[4].length === 1 ? 100 : 10)).padStart(3, '0');
+    return `${hours}:${match[2]}:${match[3]}.${millis}`;
+  }
+  function decodeSubtitleBytes(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+    if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+  function detectSubtitleFormat(raw, advertised) {
+    const source = String(raw).replace(/^\uFEFF/, '').replace(/\0/g, '').trimStart();
+    const hint = String(advertised || '').toLowerCase();
+    if (/^WEBVTT(?:\s|$)/i.test(source) || /^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->/.test(source)) return 'vtt';
+    if (/^\[Script Info\]/i.test(source) || /^\[Events\]/im.test(source)) return 'ass';
+    if (/^\s*\d+\s*\n\d{2}:\d{2}:\d{2},\d{3}/.test(source)) return 'srt';
+    if (hint.includes('ass') || hint.includes('ssa')) return 'ass';
+    if (hint.includes('vtt')) return 'vtt';
+    if (hint.includes('srt')) return 'srt';
+    return 'unknown';
+  }
+  function subtitleAsVtt(raw, format) {
+    const source = String(raw).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    if (format === 'vtt' || /^WEBVTT(?:\s|$)/m.test(source) || /^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->/m.test(source)) return source.startsWith('WEBVTT') ? source : `WEBVTT\n\n${source}`;
+    if (format === 'srt' || /^\s*\d+\s*\n\d{2}:\d{2}:\d{2},\d{3}/.test(source)) {
+      return `WEBVTT\n\n${source.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`;
+    }
+    if (format !== 'ass') throw new Error(`Formato de subtítulos no compatible: ${format || 'desconocido'}`);
+    let inEvents = false;
+    let fields = [];
+    const cues = [];
+    for (const line of source.split('\n')) {
+      if (/^\s*\[Events\]\s*$/i.test(line)) { inEvents = true; continue; }
+      if (/^\s*\[/.test(line)) { inEvents = false; continue; }
+      if (!inEvents) continue;
+      const formatMatch = line.match(/^\s*Format:\s*(.+)$/i);
+      if (formatMatch) { fields = formatMatch[1].split(',').map((x) => x.trim().toLowerCase()); continue; }
+      if (!/^\s*Dialogue:/i.test(line) || !fields.length) continue;
+      const values = line.replace(/^\s*Dialogue:\s*/i, '').split(',');
+      const textIndex = fields.indexOf('text');
+      if (textIndex < 0 || values.length < fields.length) continue;
+      const text = values.slice(textIndex).join(',').replace(/\{[^}]*\}/g, '').replace(/\\[Nn]/g, '\n').replace(/\\h/g, '\u00a0');
+      const start = assTime(values[fields.indexOf('start')]);
+      const end = assTime(values[fields.indexOf('end')]);
+      const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      if (start < end && escaped.trim()) cues.push(`${start} --> ${end}\n${escaped}`);
+    }
+    if (!cues.length) throw new Error('El archivo ASS no contiene diálogos WebVTT convertibles.');
+    return `WEBVTT\n\n${cues.join('\n\n')}`;
+  }
+  async function loadExternalSubtitle(index) {
+    if (externalTextTracks.has(index)) return externalTextTracks.get(index);
+    const item = subtitleCatalog[index];
+    if (!item) throw new Error('La pista externa ya no está en el catálogo de playback.');
+    const result = await bridge('SUBTITLE_DATA', { sessionKey, trackIndex: index }, 30000);
+    if (!result.ok) throw new Error(`Subtítulo HTTP ${result.status ?? 'sin respuesta'}: ${result.reason || 'rechazado'}`);
+    const raw = decodeSubtitleBytes(decodeBase64(result.bodyBase64));
+    const format = detectSubtitleFormat(raw, item.format);
+    if (format === 'unknown') {
+      throw new Error(`formato no reconocido; playback=${item.format || 'sin formato'}, HTTP=${result.status}, tipo=${result.contentType || 'desconocido'}, bytes=${new Blob([raw]).size}`);
+    }
+    const vtt = subtitleAsVtt(raw, format);
+    const objectUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt;charset=utf-8' }));
+    subtitleObjectUrls.add(objectUrl);
+    const language = item.locale || item.language || 'und';
+    const kind = item.caption ? 'captions' : 'subtitles';
+    const label = `${languageName(language)}${item.forced ? ' · forzados' : ''}`;
+    const track = await player.addTextTrackAsync(objectUrl, language, kind, 'text/vtt', undefined, label, Boolean(item.forced));
+    externalTextTracks.set(index, track);
+    return track;
+  }
+  function refreshTrackControls() {
+    if (!player) return;
+    audioTracks = player.getAudioTracks();
+    textTracks = player.getTextTracks();
+
+    audioSelect.replaceChildren();
+    if (audioVersions.length > 1) {
+      audioVersions.forEach((version) => {
+        const option = new Option(versionLabel(version), `version:${version.id}`);
+        option.selected = version.id === currentEpisodeId;
+        audioSelect.add(option);
+      });
+      audioSelect.disabled = false;
+    } else if (!audioTracks.length) {
+      audioSelect.add(new Option('Sin pistas de audio en el manifiesto', ''));
+      audioSelect.disabled = true;
+    } else {
+      audioTracks.forEach((track, index) => audioSelect.add(new Option(trackLabel(track), String(index))));
+      const activeAudio = audioTracks.findIndex((track) => track.active);
+      audioSelect.value = String(activeAudio >= 0 ? activeAudio : 0);
+      audioSelect.disabled = false;
+    }
+
+    textSelect.replaceChildren();
+    textSelect.add(new Option('Desactivados', ''));
+    textTracks.forEach((track, index) => textSelect.add(new Option(trackLabel(track), `manifest:${index}`)));
+    subtitleCatalog.forEach((track, index) => {
+      const language = track.locale || track.language || 'und';
+      const suffix = track.caption ? ' · CC' : track.forced ? ' · forzados' : '';
+      textSelect.add(new Option(`${languageName(language)}${suffix}`, `external:${index}`));
+    });
+    const activeText = textTracks.findIndex((track) => track.active);
+    if (activeText >= 0) textSelect.value = `manifest:${activeText}`;
+    else {
+      const activeExternal = [...externalTextTracks.entries()].find(([, track]) => track.active);
+      textSelect.value = activeExternal ? `external:${activeExternal[0]}` : '';
+    }
+    textSelect.disabled = !textTracks.length && !subtitleCatalog.length;
+
+    const audioCount = audioVersions.length > 1 ? `${audioVersions.length} versiones de audio` : `${audioTracks.length} pista(s) de audio`;
+    const textCount = textTracks.length + subtitleCatalog.length;
+    trackStatus.textContent = `${audioCount} · ${textCount} pista(s) de subtítulos${subtitleCatalog.length ? ` (${subtitleCatalog.length} externas al manifiesto)` : ''}`;
+    refreshQualityControls();
+  }
+  audioSelect.addEventListener('change', async () => {
+    if (audioSelect.value.startsWith('version:')) {
+      const nextId = audioSelect.value.slice('version:'.length);
+      if (!player || audioSwitching || !nextId || nextId === currentEpisodeId) return;
+      audioSwitching = true;
+      const time = video.currentTime;
+      const shouldResume = !video.paused;
+      audioSelect.disabled = true;
+      trackStatus.textContent = 'Cambiando a otra versión de audio…';
+      try {
+        const playback = await bridge('PLAYBACK', {
+          episodeId: nextId,
+          locale: document.querySelector('#locale').value,
+          replaceSessionKey: sessionKey,
+        }, 45000);
+        if (!playback.ok) throw new Error(playback.reason || `Playback HTTP ${playback.status ?? 'fallido'}`);
+        const manifest = findManifest(playback.data);
+        if (!manifest) throw new Error('La respuesta de esa versión no incluye manifiesto.');
+        sessionKey = playback.sessionKey;
+        currentEpisodeId = nextId;
+        audioVersions = playback.versions || audioVersions;
+        subtitleCatalog = playback.subtitles || [];
+        qualityMode = 'auto';
+        player.configure({ abr: { enabled: true } });
+        cleanupExternalTracks();
+        await player.load(manifest, time);
+        refreshTrackControls();
+        if (shouldResume) await video.play();
+        status(statusBox.textContent + `\nAudio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}.`);
+      } catch (error) {
+        if (isSignedCloudFrontSegmentRejection(error)) {
+          try {
+            status(statusBox.textContent + '\nCloudFront rechazó un segmento firmado. Renovando playback una vez…');
+            const refreshed = await bridge('PLAYBACK', {
+              episodeId: nextId,
+              locale: document.querySelector('#locale').value,
+              replaceSessionKey: sessionKey,
+            }, 45000);
+            if (!refreshed.ok) throw new Error(refreshed.reason || `Playback HTTP ${refreshed.status ?? 'fallido'}`);
+            const refreshedManifest = findManifest(refreshed.data);
+            if (!refreshedManifest) throw new Error('El playback renovado no incluye manifiesto.');
+            sessionKey = refreshed.sessionKey;
+            currentEpisodeId = nextId;
+            audioVersions = refreshed.versions || audioVersions;
+            subtitleCatalog = refreshed.subtitles || subtitleCatalog;
+            qualityMode = 'auto';
+            player.configure({ abr: { enabled: true } });
+            await player.load(refreshedManifest, time);
+            refreshTrackControls();
+            if (shouldResume) await video.play();
+            status(statusBox.textContent + `\nAudio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}. URL firmada de CDN renovada tras el 403.`);
+          } catch (refreshError) {
+            const originalDetails = Array.isArray(error?.data) ? `\n${shakaFailureDetails(error)}` : '';
+            status(statusBox.textContent + `\nFalló la renovación única del playback: ${refreshError.message}${originalDetails}`);
+            refreshTrackControls();
+          }
+          return;
+        }
+        const details = Array.isArray(error?.data) ? `\n${shakaFailureDetails(error)}` : '';
+        status(statusBox.textContent + `\nNo se pudo cambiar de versión de audio: ${error.message}${details}`);
+        refreshTrackControls();
+      } finally { audioSelect.disabled = false; audioSwitching = false; }
+      return;
+    }
+    const track = audioTracks[Number(audioSelect.value.replace('track:', ''))];
+    if (player && track) {
+      player.selectAudioTrack(track, 4);
+      trackStatus.textContent = 'Solicitando cambio de pista de audio…';
+    }
+  });
+  textSelect.addEventListener('change', async () => {
+    if (!player) return;
+    const [source, rawIndex] = textSelect.value.split(':');
+    try {
+      if (!textSelect.value) {
+        player.selectTextTrack(null);
+      } else if (source === 'manifest') {
+        const track = textTracks[Number(rawIndex)];
+        player.selectTextTrack(track);
+      } else if (source === 'external') {
+        const track = await loadExternalSubtitle(Number(rawIndex));
+        player.selectTextTrack(track);
+      }
+      refreshTrackControls();
+    } catch (error) {
+      trackStatus.textContent = `Error cargando subtítulo: ${error.message}`;
+      textSelect.value = '';
+    }
+  });
+  function bridge(type, payload = {}, timeoutMs = 30000) {
+    return new Promise((resolve, reject) => {
+      const requestId = crypto.randomUUID();
+      const timer = setTimeout(() => {
+        pending.delete(requestId);
+        reject(new Error('La extensión no respondió a tiempo.'));
+      }, timeoutMs);
+      pending.set(requestId, { resolve, reject, timer, type });
+      window.postMessage({ type: `CR_LOCAL_BRIDGE_${type}`, requestId, ...payload }, location.origin);
+    });
+  }
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.origin !== location.origin || !event.data) return;
+    const entry = pending.get(event.data.requestId);
+    if (!entry || event.data.type !== `CR_LOCAL_BRIDGE_${entry.type}_RESULT`) return;
+    clearTimeout(entry.timer);
+    pending.delete(event.data.requestId);
+    entry.resolve(event.data);
+  });
+
+  function findManifest(value, depth = 0) {
+    if (!value || typeof value !== 'object' || depth > 8) return '';
+    for (const key of ['url', 'manifest_url', 'manifestUrl', 'stream_url']) {
+      if (typeof value[key] === 'string' && /\.mpd(?:[?#]|$)|\.m3u8(?:[?#]|$)/i.test(value[key])) return value[key];
+    }
+    for (const child of Object.values(value)) {
+      const found = findManifest(child, depth + 1);
+      if (found) return found;
+    }
+    return '';
+  }
+  function decodeBase64(value) {
+    const raw = atob(value);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes.buffer;
+  }
+  function encodeBase64(value) {
+    const bytes = value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+  }
+  function safeRequestTarget(uri) {
+    try {
+      const url = new URL(uri);
+      const queryKeys = [...new Set([...url.searchParams.keys()])]
+        .filter((key) => /^[a-z0-9_-]{1,32}$/i.test(key))
+        .sort();
+      return `${url.hostname}${url.pathname}${queryKeys.length ? ` [query keys: ${queryKeys.join(', ')}]` : ''}`;
+    } catch {
+      return String(uri).split('?')[0].slice(0, 120);
+    }
+  }
+  function requestKind(type) {
+    const kinds = shaka.net.NetworkingEngine.RequestType;
+    return Object.entries(kinds).find(([, value]) => value === type)?.[0] || `tipo ${type}`;
+  }
+  function cloudFrontPolicyInfo(uri) {
+    try {
+      const policy = new URL(uri).searchParams.get('Policy');
+      if (!policy) return '';
+      let encoded = policy.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
+      encoded += '='.repeat((4 - encoded.length % 4) % 4);
+      const binary = atob(encoded);
+      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+      const document = JSON.parse(new TextDecoder().decode(bytes));
+      const statement = document?.Statement?.[0];
+      const condition = statement?.Condition;
+      const expiry = Number(condition?.DateLessThan?.['AWS:EpochTime']);
+      const notBefore = Number(condition?.DateGreaterThan?.['AWS:EpochTime']);
+      const details = [];
+      if (typeof statement?.Resource === 'string') {
+        const requestUrl = new URL(uri);
+        for (const key of ['Policy', 'Signature', 'Key-Pair-Id']) requestUrl.searchParams.delete(key);
+        const resourcePattern = statement.Resource
+          .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+          .replace(/\*/g, '.*');
+        const included = new RegExp(`^${resourcePattern}$`).test(requestUrl.href);
+        details.push(`ruta incluida en política: ${included ? 'sí' : 'no'}`);
+      }
+      if (Number.isFinite(expiry) && expiry > 0) {
+        details.push(`firma vence ${new Date(expiry * 1000).toISOString()}${expiry * 1000 <= Date.now() ? ' (expirada)' : ''}`);
+      }
+      if (Number.isFinite(notBefore) && notBefore > 0 && notBefore * 1000 > Date.now()) {
+        details.push(`firma válida desde ${new Date(notBefore * 1000).toISOString()}`);
+      }
+      return details.join(', ');
+    } catch { return ''; }
+  }
+  function isSignedCloudFrontSegmentRejection(error) {
+    const data = Array.isArray(error?.data) ? error.data : [];
+    if (Number(data[1]) !== 403 || !Number.isFinite(data[4]) ||
+        data[4] !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return false;
+    const rawUri = typeof data[0] === 'string' ? data[0] : '';
+    const uri = requestKinds.get(rawUri)?.diagnosticUri || rawUri;
+    try {
+      const url = new URL(uri);
+      if (!url.hostname.endsWith('.crunchyrollcdn.com')) return false;
+      return ['Policy', 'Signature', 'Key-Pair-Id'].every((key) => url.searchParams.has(key));
+    } catch { return false; }
+  }
+  function cloudFrontErrorClass(responseText) {
+    if (typeof responseText !== 'string' || responseText.length > 12000) return '';
+    const code = responseText.match(/<Code>\s*([^<]{1,100})\s*<\/Code>/i)?.[1]?.trim() || '';
+    const message = responseText.match(/<Message>\s*([^<]{1,500})\s*<\/Message>/i)?.[1]?.trim().toLowerCase() || '';
+    const category = /expired|expiration/.test(message) ? 'expired'
+      : /signature.*(does not match|mismatch)|does not match.*signature/.test(message) ? 'signature mismatch'
+      : /not yet valid|before the allowed/.test(message) ? 'not yet valid'
+      : /key.?pair|public key/.test(message) ? 'key pair rejected'
+      : /access.?denied/.test(message) ? 'access denied' : '';
+    if (code) return `CloudFront=${code}${category ? ` (${category})` : ''}`;
+    if (/cloudfront|request could not be satisfied/i.test(responseText)) return 'CloudFront=403 page';
+    return '';
+  }
+  function shakaFailureDetails(error) {
+    const data = Array.isArray(error?.data) ? error.data : [];
+    const uri = typeof data[0] === 'string' ? data[0] : '';
+    const mapped = uri ? requestKinds.get(uri) : null;
+    const target = mapped?.target || (uri ? safeRequestTarget(uri) : 'sin identificar');
+    const kind = mapped?.kind || (uri ? 'solicitud Shaka' : 'sin identificar');
+    const cause = data.find((item) => item && typeof item === 'object' && (item.name || item.message));
+    const causeText = cause ? `${cause.name || 'Error'}: ${cause.message || 'sin mensaje'}` : '';
+    const httpStatus = Number.isFinite(data[1]) ? ` · HTTP ${data[1]}` : '';
+    const requestType = Number.isFinite(data[4])
+      ? Object.entries(shaka.net.NetworkingEngine.RequestType).find(([, value]) => value === data[4])?.[0]
+      : '';
+    const rawHeaders = data[3];
+    const headerEntries = rawHeaders instanceof Map ? [...rawHeaders.entries()] : Object.entries(rawHeaders || {});
+    const safeHeaderNames = new Set(['content-type', 'server', 'via', 'x-cache', 'x-request-id', 'x-amz-cf-pop', 'cf-ray']);
+    const responseInfo = headerEntries
+      .filter(([name, value]) => safeHeaderNames.has(String(name).toLowerCase()) && typeof value === 'string' && value.length <= 160 && !/[\r\n]/.test(value))
+      .map(([name, value]) => `${String(name).toLowerCase()}=${value}`)
+      .join(', ');
+    const cloudFrontInfo = cloudFrontErrorClass(data[2]);
+    const policyInfo = cloudFrontPolicyInfo(mapped?.diagnosticUri || uri);
+    const signedUrlInfo = [cloudFrontInfo, policyInfo].filter(Boolean).join(' · ');
+    return `Petición: ${kind}${requestType && kind === 'solicitud Shaka' ? ` (${requestType})` : ''} · ${target}${httpStatus}${responseInfo ? ` · ${responseInfo}` : ''}${signedUrlInfo ? ` · ${signedUrlInfo}` : ''}${causeText ? `\nDetalle del navegador: ${causeText}` : ''}`;
+  }
+  if (window.shaka) {
+    shaka.net.NetworkingEngine.registerScheme('crbridge', (uri, request) => {
+      let canceled = false;
+      const promise = (async () => {
+        const bridgeUrl = new URL(uri);
+        let messageType;
+        let payload;
+        if (bridgeUrl.hostname === 'license') {
+          messageType = 'LICENSE';
+          payload = { sessionKey, challengeBase64: encodeBase64(request.body || new ArrayBuffer(0)) };
+        } else if (bridgeUrl.hostname === 'resource') {
+          messageType = 'RESOURCE';
+          const allowedHeaders = {};
+          for (const [name, value] of Object.entries(request.headers || {})) {
+            if (['range', 'if-range', 'accept'].includes(name.toLowerCase())) allowedHeaders[name] = value;
+          }
+          payload = {
+            sessionKey,
+            targetUrl: bridgeUrl.searchParams.get('target') || '',
+            method: request.method || 'GET',
+            headers: allowedHeaders,
+          };
+        } else {
+          throw new Error('Ruta de red desconocida en el puente.');
+        }
+        const result = await bridge(messageType, payload, 45000);
+        if (canceled) throw new Error('Solicitud de licencia cancelada.');
+        if (!result.ok) {
+          const rejectedTarget = messageType === 'RESOURCE'
+            ? safeRequestTarget(result.finalUrl || payload.targetUrl)
+            : 'cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine';
+          const rejectedType = messageType === 'RESOURCE'
+            ? (result.headers?.['content-type'] || 'content-type desconocido')
+            : (result.contentType || 'content-type desconocido');
+          const edgeInfo = Object.entries(result.edgeDiagnostics || {}).map(([name, value]) => `${name}: ${value}`).join(' · ');
+          throw new Error(`${messageType === 'LICENSE' ? 'Licencia' : 'Recurso'} HTTP ${result.status ?? 'sin respuesta'} · ${rejectedTarget} · ${rejectedType}${result.upstreamCode ? ` · x-cr-error-code ${result.upstreamCode}` : ''}${edgeInfo ? ` · ${edgeInfo}` : ''} · ${result.reason || 'rechazado'}`);
+        }
+        if (messageType === 'LICENSE') {
+          licenseResponses++;
+          lastLicenseFormat = result.licenseFormat || result.contentType || 'binaria';
+        }
+        return {
+          uri: messageType === 'RESOURCE' ? (result.finalUrl || payload.targetUrl) : uri,
+          originalUri: messageType === 'RESOURCE' ? payload.targetUrl : uri,
+          data: decodeBase64(result.bodyBase64),
+          headers: messageType === 'RESOURCE'
+            ? (result.headers || {})
+            : (result.contentType ? { 'content-type': result.contentType } : {}),
+          timeMs: 0,
+          fromCache: false,
+        };
+      })();
+      return new shaka.util.AbortableOperation(promise, () => { canceled = true; });
+    });
+  }
+
+  document.querySelector('#connect').addEventListener('click', async () => {
+    try {
+      const ping = await bridge('PING', {}, 2500);
+      if (!ping.ready) {
+        status('La extensión no encontró el puente local. Abre esta misma URL en Firefox y recarga la pestaña después de cargar el complemento.');
+        return;
+      }
+      let result;
+      try {
+        result = await bridge('STATUS', {}, 5000);
+      } catch {
+        status('El puente sí está inyectado, pero el proceso de fondo no respondió. En about:debugging, revisa si el complemento muestra un error y pulsa Recargar; luego recarga esta página.');
+        return;
+      }
+      status(result.connected
+        ? `Extensión conectada. Bearer observado hace ${result.ageSeconds} s; vigencia local restante: ${result.expiresInSeconds} s (${result.expirySource === 'jwt' ? 'exp del JWT' : 'límite conservador'}).${result.directRefreshPrepared ? ' Cliente web observado; renovación directa disponible para probar.' : ''}${result.lastRefreshMethod ? ` Última renovación: ${result.lastRefreshMethod === 'direct' ? 'directa' : 'sesión oficial'}.` : ''}`
+        : result.reason === 'stale'
+          ? 'La sesión capturada caducó. Al pulsar Reproducir, la extensión intentará renovarla automáticamente.'
+          : 'La extensión aún no observó la sesión. Si ya iniciaste sesión en Crunchyroll, pulsa Reproducir para capturarla automáticamente.');
+    } catch (error) {
+      status(`No respondió el content script a la prueba PING. Esta página no parece tener el complemento inyectado.\nAbre la URL en Firefox (no en el navegador integrado), recarga el complemento en about:debugging y haz una recarga forzada de esta pestaña.\nDetalle: ${error.message}`);
+    }
+  });
+  document.querySelector('#connect').click();
+
+  document.querySelector('#forget').addEventListener('click', async () => {
+    sessionKey = '';
+    currentEpisodeId = '';
+    audioVersions = [];
+    subtitleCatalog = [];
+    cleanupExternalTracks();
+    if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
+    qualityMode = 'auto';
+    if (player) { await player.destroy().catch(() => {}); player = null; }
+    video.removeAttribute('src');
+    video.load();
+    audioTracks = [];
+    textTracks = [];
+    audioSelect.replaceChildren(new Option('Primero carga un episodio', ''));
+    textSelect.replaceChildren(new Option('Primero carga un episodio', ''));
+    qualitySelect.replaceChildren(new Option('Automática (ABR)', 'auto'));
+    qualitySelect.disabled = true;
+    audioSelect.disabled = true;
+    textSelect.disabled = true;
+    trackStatus.textContent = 'Las pistas disponibles aparecerán al cargar el episodio.';
+    try {
+      const result = await bridge('FORGET', {}, 15000);
+      status(`Datos locales borrados. Playback liberados en Crunchyroll: ${result.released ?? 0}; fallos de liberación: ${result.releaseFailures ?? 0}.`);
+    } catch (error) {
+      status(`Datos del reproductor borrados localmente. La extensión no confirmó liberación remota: ${error.message}`);
+    }
+  });
+
+  startButton.addEventListener('click', async () => {
+    startButton.disabled = true;
+    const episodeId = document.querySelector('#episode').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{8,16}$/.test(episodeId)) {
+      status('El ID del episodio debe tener entre 8 y 16 letras o números.');
+      startButton.disabled = false;
+      return;
+    }
+    try {
+      status('Solicitando playback a la extensión…');
+      const playback = await bridge('PLAYBACK', {
+        episodeId,
+        locale: document.querySelector('#locale').value,
+        replaceSessionKey: sessionKey || undefined,
+      }, 45000);
+      if (!playback.ok) {
+        const isPlaybackLimit = playback.status === 429 || playback.upstreamCode === '4294';
+        const limitHint = isPlaybackLimit
+          ? playback.localCooldown
+            ? `\nBloqueo local: no se envió una nueva solicitud. Espera ${playback.retryAfter || '900'} s antes de volver a intentar.`
+            : `\nCrunchyroll está limitando las solicitudes. No vuelvas a intentar login ni playback por ahora. Espera${playback.retryAfter ? ` ${playback.retryAfter} s` : ' al menos 15 minutos'}; el bridge detendrá nuevos intentos localmente durante ese intervalo. Las sesiones antiguas pueden expirar en el servidor.`
+          : '';
+        const authHint = playback.reason === 'auto_refresh_failed'
+          ? '\nLa pestaña oficial no emitió un bearer nuevo. Comprueba que sigues conectado a Crunchyroll en este perfil de Firefox; después pulsa Reproducir.'
+          : playback.reason === 'auto_refresh_cooldown'
+            ? '\nLa renovación automática falló recientemente. La extensión volverá a intentarla después de dos minutos.'
+            : playback.reason === 'direct_refresh_rate_limited'
+              ? '\nCrunchyroll limitó la renovación directa. La extensión no enviará más solicitudes de renovación durante 15 minutos.' : '';
+        status(`Playback falló. HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? ` · x-cr-error-code ${playback.upstreamCode}` : ''}${playback.upstreamMessage ? ` · ${playback.upstreamMessage}` : ''}\nCausa: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}`);
+        return;
+      }
+      sessionKey = playback.sessionKey;
+      currentEpisodeId = episodeId;
+      audioVersions = playback.versions || [];
+      subtitleCatalog = playback.subtitles || [];
+      cleanupExternalTracks();
+      const manifest = findManifest(playback.data);
+      status(`Playback HTTP ${playback.status}. Manifiesto: ${manifest ? 'encontrado' : 'no encontrado'}. Versiones de audio: ${audioVersions.length}. Subtítulos externos: ${subtitleCatalog.length}. Token de vídeo: retenido por la extensión.${playback.refreshMethod ? ` Última renovación: ${playback.refreshMethod === 'direct' ? 'directa' : 'sesión oficial'}.` : ''}\nNo se muestran URLs firmadas.`);
+      if (!manifest) return;
+      if (!window.shaka || !shaka.Player.isBrowserSupported()) {
+        status(statusBox.textContent + '\nEste navegador no expone soporte Shaka/EME compatible.');
+        return;
+      }
+
+      if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
+      qualityMode = 'auto';
+      if (player) await player.destroy();
+      player = null;
+      audioTracks = [];
+      textTracks = [];
+      audioSelect.replaceChildren(new Option('Cargando pistas…', ''));
+      textSelect.replaceChildren(new Option('Cargando pistas…', ''));
+      audioSelect.disabled = true;
+      textSelect.disabled = true;
+      trackStatus.textContent = 'Leyendo las pistas del manifiesto…';
+      currentPhase = 'inicialización de Shaka';
+      player = new shaka.Player();
+      await player.attach(video);
+      player.addEventListener('trackschanged', refreshTrackControls);
+      player.addEventListener('audiotrackschanged', refreshTrackControls);
+      player.addEventListener('audiotrackchanged', refreshTrackControls);
+      player.addEventListener('textchanged', refreshTrackControls);
+      player.configure({ drm: { servers: { 'com.widevine.alpha': 'crbridge://license' } } });
+      player.getNetworkingEngine().registerRequestFilter((type, request) => {
+        const kind = requestKind(type);
+        const originalUris = [...(request.uris || [])];
+        if (type === shaka.net.NetworkingEngine.RequestType.LICENSE) {
+          request.uris = ['crbridge://license'];
+          request.headers['Content-Type'] = 'application/octet-stream';
+          requestKinds.set('crbridge://license', { kind, target: 'cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine' });
+        } else if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST ||
+                   type === shaka.net.NetworkingEngine.RequestType.SEGMENT) {
+          request.uris = originalUris.map((uri) => {
+            try {
+              const url = new URL(uri);
+              const episodePrefix = `/playback/v2/manifest/${currentEpisodeId}/`;
+
+
+              const isEpisodePlaybackResource = url.hostname === 'www.crunchyroll.com' &&
+                url.pathname.startsWith(episodePrefix);
+              const isManifestListedCdnCandidate = url.hostname.endsWith('.crunchyrollcdn.com') &&
+                (type === shaka.net.NetworkingEngine.RequestType.MANIFEST ||
+                 type === shaka.net.NetworkingEngine.RequestType.SEGMENT);
+              if (url.protocol === 'https:' && (isEpisodePlaybackResource || isManifestListedCdnCandidate)) {
+                const proxied = `crbridge://resource?target=${encodeURIComponent(uri)}`;
+                const mapped = { kind, target: safeRequestTarget(uri), diagnosticUri: uri };
+                requestKinds.set(proxied, mapped);
+                requestKinds.set(uri, mapped);
+                return proxied;
+              }
+            } catch {}
+            requestKinds.set(uri, { kind, target: safeRequestTarget(uri) });
+            return uri;
+          });
+        }
+        for (const uri of request.uris || []) {
+          if (!requestKinds.has(uri)) requestKinds.set(uri, { kind, target: safeRequestTarget(uri) });
+          const recorded = requestKinds.get(uri);
+          lastRequest = { kind: recorded.kind, target: recorded.target };
+        }
+      });
+      player.addEventListener('error', (event) => {
+        const error = event.detail || {};
+        const licenseInfo = error.code === 6008 ? `\nFormato de respuesta de licencia recibido: ${lastLicenseFormat}.` : '';
+        status(statusBox.textContent + `\nShaka error ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}).\n${shakaFailureDetails(error)}${licenseInfo}`);
+      });
+      currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
+      status(statusBox.textContent + '\nCargando manifiesto y segmentos…');
+      await player.load(manifest);
+      refreshTrackControls();
+      qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
+      status(statusBox.textContent + '\nManifiesto cargado. Pulsa reproducir si Firefox requiere una acción del usuario.');
+      currentPhase = 'inicio de reproducción / EME / licencia';
+      await video.play();
+      refreshQualityControls();
+      status(statusBox.textContent + `\nReproducción iniciada. Resolución inicial: ${video.videoWidth}×${video.videoHeight}. Licencias recibidas: ${licenseResponses}.\n${qualityStatus.textContent}`);
+    } catch (error) {
+      const hasShakaRequest = Number.isFinite(error?.code) || Array.isArray(error?.data);
+      const requestDetails = hasShakaRequest ? `\n${shakaFailureDetails(error)}` : '';
+      status(`Falló la reproducción.\n${error.name || 'Error'}: ${error.message || 'sin detalle'}\nFase actual: ${currentPhase}.${requestDetails}`);
+    } finally {
+      startButton.disabled = false;
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    sessionKey = '';
+    if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);
+  });
+})();
