@@ -26,10 +26,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 
 .app-shell, .header-inner, .footer-inner { width: min(100% - 80px, 1360px); margin: 0 auto; }
 .site-header { border-bottom: 1px solid var(--border); }
-.header-inner { display: flex; align-items: center; min-height: 68px; }
+.header-inner { display: flex; align-items: center; gap: 48px; min-height: 68px; }
 .brand-name { margin: 0; color: var(--text); font-size: 1.34rem; font-weight: 750; letter-spacing: -.055em; line-height: 1; }
 .brand-name span { color: var(--accent); }
-main { padding-top: 24px; }
+.header-search { display: flex; align-items: center; gap: 12px; width: min(620px, 65%); height: 40px; margin: 0; padding: 0 10px 0 13px; border-bottom: 1px solid var(--border); }
+.header-search:focus-within { border-color: var(--accent); }
+.header-search > svg { flex: 0 0 19px; width: 19px; height: 19px; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; }
+.header-search input { min-height: 38px; padding: 6px 0; border: 0; outline: 0; background: transparent; box-shadow: none; }
+.header-search input:focus-visible { outline: 0; }
+.header-search-submit { display: grid; flex: 0 0 34px; place-items: center; width: 34px; min-height: 34px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+.header-search-submit:hover { color: var(--accent); }
+.header-search-submit svg { width: 19px; height: 19px; fill: currentColor; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+main { padding-top: 26px; }
+.watch-layout { display: grid; grid-template-columns: minmax(190px, 220px) minmax(0, 1fr) minmax(190px, 230px); align-items: start; gap: 28px; }
+.title-sidebar, .chat-sidebar { min-width: 0; padding: 10px 0; }
+.title-summary h2, .chat-sidebar h2 { margin: 0 0 18px; font-size: .9rem; font-weight: 650; }
+.current-title { margin: 0 0 28px; font-size: 1.05rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.current-episode-label { margin: 0 0 2px; color: var(--muted); font-size: .75rem; }
+.current-episode { margin: 0; font: .78rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.title-actions { display: grid; gap: 12px; margin-top: 26px; }
+.title-actions .primary-button { width: 100%; min-width: 0; padding-inline: 12px; font-size: .8125rem; }
+.chat-sidebar { min-height: 250px; border-left: 1px solid var(--border); padding-left: 20px; }
+.chat-sidebar h2 { margin-bottom: 10px; }
+.chat-sidebar p { max-width: 22ch; margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.player-column { min-width: 0; }
 
 .video-frame { position: relative; overflow: hidden; background: #050505; }
 video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh; object-fit: contain; background: #050505; }
@@ -92,13 +113,9 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh; obj
 .playback-state { margin: 0; color: var(--muted); font-size: .8125rem; }
 .playback-state[data-state="error"] { color: var(--error); }
 
-.episode-section { border-top: 1px solid var(--border); padding: 22px 0; }
-.episode-section h2 { margin: 0 0 14px; font-size: 1rem; font-weight: 650; }
-.episode-controls { display: flex; align-items: end; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .field label { color: var(--muted); font-size: .875rem; }
-.episode-field { flex: 1 1 320px; }
-.locale-field { flex: 0 1 200px; }
+.locale-field { width: 100%; }
 input, select, button { min-height: 44px; border-radius: 3px; }
 input, select {
   width: 100%;

@@ -7,6 +7,9 @@
     .map((element) => [element.dataset.flowStage, element]));
   const video = document.querySelector('#video');
   const startButton = document.querySelector('#start');
+  const episodeInput = document.querySelector('#episode');
+  const currentEpisodeLabel = document.querySelector('#current-episode');
+  const currentTitle = document.querySelector('#current-title');
   const audioSelect = document.querySelector('#audio-track');
   const textSelect = document.querySelector('#text-track');
   const qualitySelect = document.querySelector('#quality-track');
@@ -625,6 +628,16 @@
   }
   checkConnection();
 
+  document.querySelector('#episode-search').addEventListener('submit', (event) => {
+    event.preventDefault();
+    startButton.click();
+  });
+  document.querySelector('#load-episode').addEventListener('click', () => startButton.click());
+  episodeInput.addEventListener('input', () => {
+    currentEpisodeLabel.textContent = episodeInput.value.trim().toUpperCase() || '—';
+  });
+  currentEpisodeLabel.textContent = episodeInput.value.trim().toUpperCase();
+
   startButton.addEventListener('click', async () => {
     startButton.disabled = true;
     currentPhase = 'playback de Crunchyroll';
@@ -632,7 +645,7 @@
     lastLicenseFormat = 'todavía no recibida';
     const episodeId = document.querySelector('#episode').value.trim().toUpperCase();
     if (!/^[A-Z0-9]{8,16}$/.test(episodeId)) {
-      status('El ID del episodio debe tener entre 8 y 16 letras o números.');
+      status('La búsqueda por título aún no está conectada. Por ahora, pega un ID de episodio de Crunchyroll (8–16 letras o números).');
       startButton.disabled = false;
       return;
     }
@@ -664,6 +677,7 @@
       }
       sessionKey = playback.sessionKey;
       currentEpisodeId = episodeId;
+      currentTitle.textContent = `Episodio ${episodeId}`;
       audioVersions = playback.versions || [];
       subtitleCatalog = playback.subtitles || [];
       cleanupExternalTracks();

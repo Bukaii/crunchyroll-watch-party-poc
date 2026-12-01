@@ -11,11 +11,40 @@
   <header class="site-header">
     <div class="header-inner">
       <h1 class="brand-name">watchparty<span>.</span></h1>
+      <form id="episode-search" class="header-search" role="search">
+        <label class="visually-hidden" for="episode">Buscar título o pegar ID de episodio</label>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="episode" type="search" value="GN7UD1427" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Buscar título o pegar ID de episodio">
+        <button id="start" class="header-search-submit" type="submit" aria-label="Abrir episodio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>
+        </button>
+      </form>
     </div>
   </header>
   <div class="app-shell">
-    <main>
-      <section class="player-stage" aria-label="Reproductor">
+    <main class="watch-layout">
+      <aside class="title-sidebar" aria-labelledby="current-title-heading">
+        <section class="title-summary">
+          <h2 id="current-title-heading">Reproduciendo</h2>
+          <p id="current-title" class="current-title">Sin episodio seleccionado</p>
+          <p class="current-episode-label">ID de Crunchyroll</p>
+          <p id="current-episode" class="current-episode">—</p>
+        </section>
+        <div class="title-actions">
+          <div class="field locale-field">
+            <label for="locale">Idioma inicial</label>
+            <select id="locale">
+              <option value="es-ES">Español</option>
+              <option value="es-419">Español latino</option>
+              <option value="ja-JP">Japonés</option>
+              <option value="en-US">Inglés</option>
+            </select>
+          </div>
+          <button id="load-episode" class="primary-button" type="button">Reproducir episodio</button>
+        </div>
+      </aside>
+      <section class="player-column" aria-label="Reproductor">
+        <section class="player-stage" aria-label="Reproductor">
         <div class="video-frame" id="player-shell">
           <video id="video" controls playsinline></video>
           <button id="center-play" class="center-play" type="button" aria-label="Reproducir video" hidden>
@@ -82,28 +111,6 @@
         <div class="playback-context">
           <p id="playback-state" class="playback-state" role="status" aria-live="polite">Preparado para reproducir</p>
         </div>
-      </section>
-
-      <section class="episode-section" aria-labelledby="episode-heading">
-        <h2 id="episode-heading">Elegir episodio</h2>
-        <div class="episode-controls">
-          <div class="field episode-field">
-            <label for="episode">ID del episodio</label>
-            <input id="episode" value="GN7UD1427" maxlength="16" autocomplete="off" spellcheck="false" inputmode="text">
-          </div>
-          <div class="field locale-field">
-            <label for="locale">Idioma inicial</label>
-            <select id="locale">
-              <option value="es-ES">Español</option>
-              <option value="es-419">Español latino</option>
-              <option value="ja-JP">Japonés</option>
-              <option value="en-US">Inglés</option>
-            </select>
-          </div>
-          <button id="start" class="primary-button" type="button">Reproducir</button>
-        </div>
-      </section>
-
       <details id="diagnostics" class="diagnostics">
         <summary>
           <span class="diagnostics-heading">Estado de conexión</span>
@@ -138,6 +145,11 @@
           </details>
         </div>
       </details>
+      </section>
+      <aside class="chat-sidebar" aria-labelledby="chat-heading">
+        <h2 id="chat-heading">Chat</h2>
+        <p>El chat estará disponible en una etapa posterior.</p>
+      </aside>
     </main>
   </div>
   <footer class="site-footer">
