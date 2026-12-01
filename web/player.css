@@ -1,6 +1,166 @@
-:root{color-scheme:dark;font:15px system-ui;background:#101116;color:#f1f1f4}body{max-width:1050px;margin:32px auto;padding:0 20px}h1{font-size:1.6rem}p{color:#c5c6ce;line-height:1.5}.panel{background:#1b1c24;border:1px solid #373944;border-radius:12px;padding:18px;margin:16px 0}button,select{margin:8px 8px 0 0;padding:11px 14px;border:0;border-radius:7px;background:#f47521;color:#171717;font-weight:700;cursor:pointer}select{background:#292a33;color:#f1f1f4}button:disabled{opacity:.5}video{width:100%;max-height:62vh;background:#050505;border-radius:8px}.status{white-space:pre-wrap;overflow-wrap:anywhere;font:13px ui-monospace,monospace;color:#d7d8df}.muted{font-size:13px;color:#aeb0ba}
-/* Estilo de subtítulo solicitado: blanco grueso, contorno negro y sin caja opaca. */
-.shaka-text-container{font-family:Arial,"Helvetica Neue",sans-serif!important;font-size:clamp(30px,4vw,56px)!important;font-weight:600!important;line-height:1.12!important;text-align:center!important}
-.shaka-text-container .shaka-text-wrapper,.shaka-text-container span{color:#fff!important;background-color:transparent!important;font-family:Arial,"Helvetica Neue",sans-serif!important;font-size:inherit!important;font-weight:600!important;line-height:1.12!important;text-align:center!important;-webkit-text-stroke:1.8px #000;paint-order:stroke fill;text-shadow:0 1px 2px #000}
-/* Firefox puede renderizar las pistas de Shaka como cues nativos del elemento video. */
-video::cue{color:#fff;background-color:transparent;font-family:Arial,"Helvetica Neue",sans-serif;font-size:200%;font-weight:600;line-height:1.12;text-shadow:-2px -2px 0 #000,0 -2px 0 #000,2px -2px 0 #000,-2px 0 0 #000,2px 0 0 #000,-2px 2px 0 #000,0 2px 0 #000,2px 2px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 1px 2px #000}
+:root {
+  color-scheme: dark;
+  --canvas: #101116;
+  --surface: #1b1c24;
+  --surface-raised: #292a33;
+  --border: #373944;
+  --text: #f1f1f4;
+  --muted: #aeb0ba;
+  --accent: #f47521;
+  --accent-text: #171717;
+  --error: #f0b6a8;
+  font: 16px/1.5 system-ui, sans-serif;
+  background: var(--canvas);
+  color: var(--text);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled, select:disabled { cursor: not-allowed; opacity: .55; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.app-shell { width: min(100% - 48px, 1360px); margin: 0 auto; }
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 0;
+}
+.site-identity { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.site-header h1 { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -.02em; }
+.site-header p, .site-stage { margin: 0; color: var(--muted); font-size: .875rem; }
+.site-stage { white-space: nowrap; }
+
+.video-frame { overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: #050505; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh; object-fit: contain; background: #050505; }
+.playback-context { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 0 28px; }
+.playback-context h2 { margin: 2px 0 0; font-size: 1.375rem; font-weight: 650; line-height: 1.2; }
+.eyebrow { margin: 0; color: var(--muted); font-size: .875rem; }
+.playback-state { margin: 0; color: var(--muted); font-size: .875rem; text-align: right; }
+.playback-state[data-state="error"] { color: var(--error); }
+
+.episode-section, .tracks-section { border-top: 1px solid var(--border); padding: 22px 0; }
+.episode-section h2 { margin: 0 0 14px; font-size: 1rem; font-weight: 650; }
+.episode-controls { display: flex; align-items: end; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.field label { color: var(--muted); font-size: .875rem; }
+.episode-field { flex: 1 1 320px; }
+.locale-field { flex: 0 1 200px; }
+input, select, button { min-height: 46px; border-radius: 7px; }
+input, select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+  padding: 10px 13px;
+}
+input:hover, select:hover { border-color: var(--muted); }
+select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23aeb0ba' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+}
+.primary-button {
+  flex: 0 0 auto;
+  min-width: 148px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: 10px 22px;
+  font-weight: 700;
+}
+.primary-button:hover:not(:disabled) { filter: brightness(1.08); }
+
+.track-controls { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr); gap: 12px; }
+.supporting-text { margin: 12px 0 0; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+
+.diagnostics { border-top: 1px solid var(--border); padding: 20px 0; }
+.diagnostics summary { width: fit-content; color: var(--muted); font-size: .875rem; cursor: pointer; }
+.diagnostics summary:hover { color: var(--text); }
+.diagnostics-content { max-width: 850px; padding: 12px 0 0; }
+.diagnostics-content > p { margin: 0 0 16px; color: var(--muted); font-size: .875rem; }
+.secondary-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.secondary-actions button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 9px 14px;
+}
+.secondary-actions button:hover { border-color: var(--muted); }
+.technical-status {
+  max-height: 280px;
+  margin: 16px 0 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--muted);
+  font: .8125rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.site-footer { border-top: 1px solid var(--border); padding: 18px 0 28px; }
+.site-footer p { max-width: 850px; margin: 0; color: var(--muted); font-size: .8125rem; }
+
+@media (max-width: 740px) {
+  .app-shell { width: min(100% - 32px, 1360px); }
+  .site-header > p { display: none; }
+  .playback-context { align-items: flex-start; }
+  .episode-controls { flex-wrap: wrap; }
+  .episode-field { flex-basis: calc(60% - 6px); }
+  .locale-field { flex: 1 1 calc(40% - 6px); }
+  .primary-button { width: 100%; }
+  .track-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quality-field { grid-column: 1 / -1; }
+}
+
+@media (max-width: 480px) {
+  .site-header { padding: 16px 0; }
+  .site-identity { gap: 8px; }
+  .video-frame { border-radius: 7px; }
+  .playback-context { flex-direction: column; gap: 7px; padding: 15px 0 23px; }
+  .playback-state { text-align: left; }
+  .episode-field, .locale-field { flex-basis: 100%; }
+  .track-controls { grid-template-columns: minmax(0, 1fr); }
+  .quality-field { grid-column: auto; }
+}
+
+/* Shaka puede dibujar subtítulos como overlay HTML o como cues nativos en Firefox. */
+.shaka-text-container {
+  font-family: Arial, "Helvetica Neue", sans-serif !important;
+  font-size: clamp(30px, 4vw, 56px) !important;
+  font-weight: 600 !important;
+  line-height: 1.12 !important;
+  text-align: center !important;
+}
+.shaka-text-container .shaka-text-wrapper, .shaka-text-container span {
+  color: #fff !important;
+  background-color: transparent !important;
+  font-family: Arial, "Helvetica Neue", sans-serif !important;
+  font-size: inherit !important;
+  font-weight: 600 !important;
+  line-height: 1.12 !important;
+  text-align: center !important;
+  -webkit-text-stroke: 1.8px #000;
+  paint-order: stroke fill;
+  text-shadow: 0 1px 2px #000;
+}
+video::cue {
+  color: #fff;
+  background-color: transparent;
+  font-family: Arial, "Helvetica Neue", sans-serif;
+  font-size: 200%;
+  font-weight: 600;
+  line-height: 1.12;
+  text-shadow: -2px -2px 0 #000, 0 -2px 0 #000, 2px -2px 0 #000,
+    -2px 0 0 #000, 2px 0 0 #000, -2px 2px 0 #000,
+    0 2px 0 #000, 2px 2px 0 #000, -1px -1px 0 #000,
+    1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000,
+    0 1px 2px #000;
+}

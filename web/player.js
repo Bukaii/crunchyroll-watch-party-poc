@@ -1,5 +1,7 @@
 (() => {
   const statusBox = document.querySelector('#status');
+  const playbackState = document.querySelector('#playback-state');
+  const diagnostics = document.querySelector('#diagnostics');
   const video = document.querySelector('#video');
   const startButton = document.querySelector('#start');
   const audioSelect = document.querySelector('#audio-track');
@@ -26,7 +28,29 @@
   let qualityMode = 'auto';
   let qualityMonitorTimer = 0;
 
-  function status(message) { statusBox.textContent = message; }
+  function status(message) {
+    statusBox.textContent = message;
+    const lines = String(message).split('\n').map((line) => line.trim()).filter(Boolean);
+    const event = [...lines].reverse().find((line) =>
+      /^(?:Reproducción iniciada|Audio cambiado|Manifiesto cargado|Cargando|Solicitando|Extensión conectada|No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó|Datos locales borrados)/i.test(line)
+    ) || lines[0] || 'Preparado para reproducir';
+    const failed = /^(?:No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó)/i.test(event);
+    playbackState.dataset.state = failed ? 'error' : 'normal';
+    playbackState.textContent = /^Reproducción iniciada/i.test(event) ? 'Reproduciendo'
+      : /^Audio cambiado/i.test(event) ? 'Audio actualizado'
+      : /^Extensión conectada/i.test(event) ? 'Extensión conectada'
+      : /^Manifiesto cargado/i.test(event) ? 'Preparado para iniciar'
+      : failed ? 'No se pudo completar la acción. Revisa los detalles.'
+      : event.length > 110 ? `${event.slice(0, 107)}…` : event;
+    if (failed && !diagnostics.open) {
+      diagnostics.open = true;
+      diagnostics.dataset.autoOpened = 'true';
+    } else if (!failed && diagnostics.dataset.autoOpened === 'true' &&
+        /^(?:Reproducción iniciada|Audio cambiado)/i.test(event)) {
+      diagnostics.open = false;
+      delete diagnostics.dataset.autoOpened;
+    }
+  }
   function languageName(language) {
     const code = String(language || '').trim();
     if (!code || code.toLowerCase() === 'und') return 'Idioma no especificado';

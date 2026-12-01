@@ -1,37 +1,92 @@
 <!doctype html>
 <html lang="es">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Crunchyroll + Shaka — prueba local</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js"></script>
-<link rel="stylesheet" href="player.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watch Party · Reproductor local</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js"></script>
+  <link rel="stylesheet" href="player.css">
 </head>
 <body>
-<h1>Crunchyroll Widevine — prueba con extensión</h1>
-<p>La extensión observa una solicitud autenticada de tu sesión oficial de Crunchyroll. Luego hace playback y licencia desde Firefox; el bearer y el token de vídeo permanecen en la extensión, no en esta página.</p>
-<p><strong>Proyecto independiente y no oficial.</strong> No está afiliado, autorizado ni respaldado por Crunchyroll. Su marca y contenido pertenecen a sus titulares. La licencia MIT de este proyecto cubre únicamente su código y documentación.</p>
-<section class="panel">
-  <label for="episode">Episodio de prueba</label>
-  <input id="episode" value="GN7UD1427" maxlength="16" autocomplete="off" spellcheck="false" style="box-sizing:border-box;width:100%;padding:11px;border-radius:7px;border:1px solid #555866;background:#111218;color:#fff">
-  <label for="locale" style="display:block;margin-top:12px">Idioma preferido</label>
-  <select id="locale"><option value="es-ES">Español</option><option value="es-419">Español latino</option><option value="ja-JP">Japonés</option><option value="en-US">Inglés</option></select>
-  <button id="connect" type="button" style="background:#596071;color:#fff">Comprobar extensión</button>
-  <button id="start" type="button">Reproducir</button>
-  <button id="forget" type="button" style="background:#454753;color:#fff">Olvidar sesión</button>
-  <p class="muted">Inicia sesión en Crunchyroll una vez. La extensión reutiliza el bearer vigente e intenta renovarlo directamente; si Crunchyroll no acepta esa vía, usa brevemente una pestaña oficial inactiva. No necesitas F12 ni pulsar Comprobar extensión. La carga temporal de Firefox se pierde al cerrar el navegador.</p>
-</section>
-<video id="video" controls playsinline></video>
-<section class="panel" id="track-panel">
-  <label for="audio-track">Audio</label>
-  <select id="audio-track" disabled><option>Primero carga un episodio</option></select>
-  <label for="text-track" style="margin-left:12px">Subtítulos</label>
-  <select id="text-track" disabled><option>Primero carga un episodio</option></select>
-  <label for="quality-track" style="margin-left:12px">Calidad</label>
-  <select id="quality-track" disabled><option>Automática</option></select>
-  <p id="track-status" class="muted">Las pistas disponibles aparecerán al cargar el episodio.</p>
-  <p id="quality-status" class="muted">Resolución y variantes de video aparecerán al cargar el episodio.</p>
-</section>
-<section class="panel"><b>Resultado</b><pre id="status" class="status">Esperando una prueba.</pre></section>
-<script src="player.js"></script>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="site-identity">
+        <h1>Watch Party</h1>
+        <span class="site-stage">Prueba local</span>
+      </div>
+      <p>Tu espacio para ver juntos</p>
+    </header>
+
+    <main>
+      <section class="player-stage" aria-label="Reproductor">
+        <div class="video-frame">
+          <video id="video" controls playsinline></video>
+        </div>
+        <div class="playback-context">
+          <div>
+            <p class="eyebrow">Reproducción</p>
+            <h2>Tu episodio</h2>
+          </div>
+          <p id="playback-state" class="playback-state" role="status" aria-live="polite">Preparado para reproducir</p>
+        </div>
+      </section>
+
+      <section class="episode-section" aria-labelledby="episode-heading">
+        <h2 id="episode-heading">Elegir episodio</h2>
+        <div class="episode-controls">
+          <div class="field episode-field">
+            <label for="episode">ID del episodio</label>
+            <input id="episode" value="GN7UD1427" maxlength="16" autocomplete="off" spellcheck="false" inputmode="text">
+          </div>
+          <div class="field locale-field">
+            <label for="locale">Idioma inicial</label>
+            <select id="locale">
+              <option value="es-ES">Español</option>
+              <option value="es-419">Español latino</option>
+              <option value="ja-JP">Japonés</option>
+              <option value="en-US">Inglés</option>
+            </select>
+          </div>
+          <button id="start" class="primary-button" type="button">Reproducir</button>
+        </div>
+      </section>
+
+      <section class="tracks-section" aria-label="Opciones de reproducción">
+        <div class="track-controls">
+          <div class="field">
+            <label for="audio-track">Audio</label>
+            <select id="audio-track" disabled><option>Primero carga un episodio</option></select>
+          </div>
+          <div class="field">
+            <label for="text-track">Subtítulos</label>
+            <select id="text-track" disabled><option>Primero carga un episodio</option></select>
+          </div>
+          <div class="field quality-field">
+            <label for="quality-track">Calidad</label>
+            <select id="quality-track" disabled><option>Automática</option></select>
+          </div>
+        </div>
+        <p id="track-status" class="supporting-text">Las pistas disponibles aparecerán al cargar el episodio.</p>
+      </section>
+
+      <details id="diagnostics" class="diagnostics">
+        <summary>Conexión y detalles técnicos</summary>
+        <div class="diagnostics-content">
+          <p>La extensión usa la sesión iniciada en Crunchyroll y conserva el bearer y el token de video dentro de Firefox. Puede renovar la captura automáticamente cuando haga falta.</p>
+          <div class="secondary-actions">
+            <button id="connect" type="button">Comprobar extensión</button>
+            <button id="forget" type="button">Olvidar sesión</button>
+          </div>
+          <p id="quality-status" class="supporting-text">Resolución y variantes de video aparecerán al cargar el episodio.</p>
+          <pre id="status" class="technical-status">Esperando una prueba.</pre>
+        </div>
+      </details>
+    </main>
+
+    <footer class="site-footer">
+      <p>Proyecto independiente y no oficial. Sin afiliación, autorización ni respaldo de Crunchyroll. Su marca y contenido pertenecen a sus titulares.</p>
+    </footer>
+  </div>
+  <script src="player.js"></script>
 </body>
 </html>

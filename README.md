@@ -19,6 +19,7 @@ El código original y la documentación de este repositorio se publican bajo la 
 | `extension/tests/auth-refresh.cjs` | Pruebas con red simulada de renovación y control de 429. |
 | `diagnostics/` | Pruebas anteriores aisladas; no forman parte del flujo principal. |
 | `docs/RESULTADOS_POC.md` | Registro histórico de pruebas, fallos y resultados observados. |
+| `docs/BASE_VISUAL.md` | Referencias de watch parties y decisiones de interfaz para esta etapa. |
 
 ## Cómo funciona el bearer
 
