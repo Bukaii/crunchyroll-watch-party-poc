@@ -8,15 +8,22 @@
   <link rel="stylesheet" href="player.css">
 </head>
 <body>
-  <div class="app-shell">
-    <header class="site-header">
+  <header class="site-header">
+    <div class="header-inner">
       <div class="site-identity">
-        <h1>Watch Party</h1>
-        <span class="site-stage">Prueba local</span>
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
+        <div>
+          <h1 class="brand-name">WATCH<span>PARTY</span></h1>
+          <p class="brand-caption">Ver juntos, en tu espacio</p>
+        </div>
       </div>
-      <p>Tu espacio para ver juntos</p>
-    </header>
-
+      <div class="header-context">
+        <span class="context-kicker">ESPACIO PRIVADO</span>
+        <span class="context-title">Reproductor local</span>
+      </div>
+    </div>
+  </header>
+  <div class="app-shell">
     <main>
       <section class="player-stage" aria-label="Reproductor">
         <div class="video-frame">
@@ -70,23 +77,78 @@
       </section>
 
       <details id="diagnostics" class="diagnostics">
-        <summary>Conexión y detalles técnicos</summary>
+        <summary>
+          <span class="diagnostics-heading"><span class="diagnostics-icon" aria-hidden="true">↗</span> Estado de conexión</span>
+          <span class="diagnostics-summary-state" id="diagnostic-state" role="status" aria-live="polite">Sin comprobar</span>
+        </summary>
         <div class="diagnostics-content">
-          <p>La extensión usa la sesión iniciada en Crunchyroll y conserva el bearer y el token de video dentro de Firefox. Puede renovar la captura automáticamente cuando haga falta.</p>
-          <div class="secondary-actions">
-            <button id="connect" type="button">Comprobar extensión</button>
-            <button id="forget" type="button">Olvidar sesión</button>
+          <div class="flow-heading">
+            <div>
+              <p class="eyebrow">SECUENCIA DE CARGA</p>
+              <h2>Qué está pasando</h2>
+            </div>
+            <p>Cada paso se actualiza cuando el reproductor recibe una respuesta.</p>
           </div>
-          <p id="quality-status" class="supporting-text">Resolución y variantes de video aparecerán al cargar el episodio.</p>
-          <pre id="status" class="technical-status">Esperando una prueba.</pre>
+          <ol class="flow-list" aria-label="Progreso de la reproducción">
+            <li class="flow-step" data-flow-stage="extension" data-state="pending">
+              <span class="flow-index" aria-hidden="true">01</span>
+              <div class="flow-copy"><strong>Extensión</strong><span class="flow-detail">Esperando comprobación</span></div>
+              <span class="flow-state">Pendiente</span>
+            </li>
+            <li class="flow-step" data-flow-stage="access" data-state="pending">
+              <span class="flow-index" aria-hidden="true">02</span>
+              <div class="flow-copy"><strong>Acceso al episodio</strong><span class="flow-detail">Aún no solicitado</span></div>
+              <span class="flow-state">Pendiente</span>
+            </li>
+            <li class="flow-step" data-flow-stage="media" data-state="pending">
+              <span class="flow-index" aria-hidden="true">03</span>
+              <div class="flow-copy"><strong>Manifiesto y medios</strong><span class="flow-detail">Aún no cargados</span></div>
+              <span class="flow-state">Pendiente</span>
+            </li>
+            <li class="flow-step" data-flow-stage="license" data-state="pending">
+              <span class="flow-index" aria-hidden="true">04</span>
+              <div class="flow-copy"><strong>Licencia Widevine</strong><span class="flow-detail">Aún no solicitada</span></div>
+              <span class="flow-state">Pendiente</span>
+            </li>
+            <li class="flow-step" data-flow-stage="render" data-state="pending">
+              <span class="flow-index" aria-hidden="true">05</span>
+              <div class="flow-copy"><strong>Reproducción</strong><span class="flow-detail">Esperando los pasos anteriores</span></div>
+              <span class="flow-state">Pendiente</span>
+            </li>
+          </ol>
+          <div class="diagnostic-bottom">
+            <div class="diagnostic-actions">
+              <div>
+                <p class="eyebrow">SESIÓN LOCAL</p>
+                <p>La extensión conserva las credenciales temporales dentro de Firefox.</p>
+              </div>
+              <div class="secondary-actions">
+                <button id="connect" class="secondary-button" type="button">Comprobar extensión</button>
+                <button id="forget" class="quiet-button" type="button">Olvidar sesión</button>
+              </div>
+            </div>
+            <div class="technical-metadata">
+              <span>Video</span>
+              <p id="quality-status">Resolución y variantes aparecerán al cargar el episodio.</p>
+            </div>
+            <details class="log-panel">
+              <summary>Registro técnico</summary>
+              <pre id="status" class="technical-status">Esperando una prueba.</pre>
+            </details>
+          </div>
         </div>
       </details>
     </main>
-
-    <footer class="site-footer">
-      <p>Proyecto independiente y no oficial. Sin afiliación, autorización ni respaldo de Crunchyroll. Su marca y contenido pertenecen a sus titulares.</p>
-    </footer>
   </div>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span class="footer-signature">WATCH<span>PARTY</span></span>
+      <div class="footer-legal">
+        <span>AVISO</span>
+        <p>Proyecto independiente y no oficial. Sin afiliación, autorización ni respaldo de Crunchyroll. Su marca y contenido pertenecen a sus titulares.</p>
+      </div>
+    </div>
+  </footer>
   <script src="player.js"></script>
 </body>
 </html>

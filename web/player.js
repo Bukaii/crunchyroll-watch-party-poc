@@ -2,6 +2,9 @@
   const statusBox = document.querySelector('#status');
   const playbackState = document.querySelector('#playback-state');
   const diagnostics = document.querySelector('#diagnostics');
+  const diagnosticState = document.querySelector('#diagnostic-state');
+  const flowStages = new Map([...document.querySelectorAll('[data-flow-stage]')]
+    .map((element) => [element.dataset.flowStage, element]));
   const video = document.querySelector('#video');
   const startButton = document.querySelector('#start');
   const audioSelect = document.querySelector('#audio-track');
@@ -23,10 +26,29 @@
   const pending = new Map();
   const requestKinds = new Map();
   let currentPhase = 'playback de Crunchyroll';
-  let lastRequest = { kind: 'sin iniciar', target: 'sin destino' };
   let audioSwitching = false;
   let qualityMode = 'auto';
   let qualityMonitorTimer = 0;
+
+  function setFlow(stage, state, detail) {
+    const element = flowStages.get(stage);
+    if (!element) return;
+    element.dataset.state = state;
+    element.querySelector('.flow-detail').textContent = detail;
+    element.querySelector('.flow-state').textContent = {
+      pending: 'Pendiente', active: 'En curso', done: 'Completo', error: 'Error',
+    }[state];
+    diagnosticState.textContent = state === 'error' ? `Error en ${element.querySelector('strong').textContent.toLowerCase()}`
+      : state === 'active' ? `En curso: ${element.querySelector('strong').textContent.toLowerCase()}`
+      : stage === 'render' && state === 'done' ? 'Reproduciendo' : diagnosticState.textContent;
+  }
+
+  function resetPlaybackFlow() {
+    setFlow('access', 'pending', 'Aún no solicitado');
+    setFlow('media', 'pending', 'Aún no cargados');
+    setFlow('license', 'pending', 'Aún no solicitada');
+    setFlow('render', 'pending', 'Esperando los pasos anteriores');
+  }
 
   function status(message) {
     statusBox.textContent = message;
@@ -42,6 +64,7 @@
       : /^Manifiesto cargado/i.test(event) ? 'Preparado para iniciar'
       : failed ? 'No se pudo completar la acción. Revisa los detalles.'
       : event.length > 110 ? `${event.slice(0, 107)}…` : event;
+    if (failed) diagnosticState.textContent = 'Revisar incidencia';
     if (failed && !diagnostics.open) {
       diagnostics.open = true;
       diagnostics.dataset.autoOpened = 'true';
@@ -468,6 +491,14 @@
     const signedUrlInfo = [cloudFrontInfo, policyInfo].filter(Boolean).join(' · ');
     return `Petición: ${kind}${requestType && kind === 'solicitud Shaka' ? ` (${requestType})` : ''} · ${target}${httpStatus}${responseInfo ? ` · ${responseInfo}` : ''}${signedUrlInfo ? ` · ${signedUrlInfo}` : ''}${causeText ? `\nDetalle del navegador: ${causeText}` : ''}`;
   }
+  function failureStage(error) {
+    const uri = Array.isArray(error?.data) && typeof error.data[0] === 'string' ? error.data[0] : '';
+    const kind = requestKinds.get(uri)?.kind;
+    if (kind === 'LICENSE' || error?.category === 6) return 'license';
+    if (kind === 'MANIFEST' || kind === 'SEGMENT') return 'media';
+    if (currentPhase.startsWith('playback')) return 'access';
+    return currentPhase.startsWith('inicio') ? 'render' : 'media';
+  }
   if (window.shaka) {
     shaka.net.NetworkingEngine.registerScheme('crbridge', (uri, request) => {
       let canceled = false;
@@ -508,6 +539,7 @@
         if (messageType === 'LICENSE') {
           licenseResponses++;
           lastLicenseFormat = result.licenseFormat || result.contentType || 'binaria';
+          setFlow('license', 'done', `${licenseResponses} respuesta(s) recibida(s)`);
         }
         return {
           uri: messageType === 'RESOURCE' ? (result.finalUrl || payload.targetUrl) : uri,
@@ -525,10 +557,12 @@
   }
 
   document.querySelector('#connect').addEventListener('click', async () => {
+    setFlow('extension', 'active', 'Comprobando el puente local');
     try {
       const ping = await bridge('PING', {}, 2500);
       if (!ping.ready) {
         status('La extensión no encontró el puente local. Abre esta misma URL en Firefox y recarga la pestaña después de cargar el complemento.');
+        setFlow('extension', 'error', 'El puente local no está disponible');
         return;
       }
       let result;
@@ -536,6 +570,7 @@
         result = await bridge('STATUS', {}, 5000);
       } catch {
         status('El puente sí está inyectado, pero el proceso de fondo no respondió. En about:debugging, revisa si el complemento muestra un error y pulsa Recargar; luego recarga esta página.');
+        setFlow('extension', 'error', 'El proceso de fondo no respondió');
         return;
       }
       status(result.connected
@@ -543,8 +578,11 @@
         : result.reason === 'stale'
           ? 'La sesión capturada caducó. Al pulsar Reproducir, la extensión intentará renovarla automáticamente.'
           : 'La extensión aún no observó la sesión. Si ya iniciaste sesión en Crunchyroll, pulsa Reproducir para capturarla automáticamente.');
+      setFlow('extension', 'done', result.connected ? 'Complemento y sesión disponibles' : 'Complemento activo; sesión por capturar');
+      diagnosticState.textContent = result.connected ? 'Extensión conectada' : 'Extensión lista';
     } catch (error) {
       status(`No respondió el content script a la prueba PING. Esta página no parece tener el complemento inyectado.\nAbre la URL en Firefox (no en el navegador integrado), recarga el complemento en about:debugging y haz una recarga forzada de esta pestaña.\nDetalle: ${error.message}`);
+      setFlow('extension', 'error', 'Sin respuesta del complemento');
     }
   });
   document.querySelector('#connect').click();
@@ -569,9 +607,11 @@
     audioSelect.disabled = true;
     textSelect.disabled = true;
     trackStatus.textContent = 'Las pistas disponibles aparecerán al cargar el episodio.';
+    resetPlaybackFlow();
     try {
       const result = await bridge('FORGET', {}, 15000);
       status(`Datos locales borrados. Playback liberados en Crunchyroll: ${result.released ?? 0}; fallos de liberación: ${result.releaseFailures ?? 0}.`);
+      diagnosticState.textContent = 'Sesión borrada';
     } catch (error) {
       status(`Datos del reproductor borrados localmente. La extensión no confirmó liberación remota: ${error.message}`);
     }
@@ -579,6 +619,9 @@
 
   startButton.addEventListener('click', async () => {
     startButton.disabled = true;
+    currentPhase = 'playback de Crunchyroll';
+    licenseResponses = 0;
+    lastLicenseFormat = 'todavía no recibida';
     const episodeId = document.querySelector('#episode').value.trim().toUpperCase();
     if (!/^[A-Z0-9]{8,16}$/.test(episodeId)) {
       status('El ID del episodio debe tener entre 8 y 16 letras o números.');
@@ -586,6 +629,8 @@
       return;
     }
     try {
+      resetPlaybackFlow();
+      setFlow('access', 'active', 'Solicitando acceso al episodio');
       status('Solicitando playback a la extensión…');
       const playback = await bridge('PLAYBACK', {
         episodeId,
@@ -606,6 +651,7 @@
             : playback.reason === 'direct_refresh_rate_limited'
               ? '\nCrunchyroll limitó la renovación directa. La extensión no enviará más solicitudes de renovación durante 15 minutos.' : '';
         status(`Playback falló. HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? ` · x-cr-error-code ${playback.upstreamCode}` : ''}${playback.upstreamMessage ? ` · ${playback.upstreamMessage}` : ''}\nCausa: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}`);
+        setFlow('access', 'error', `HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? ` · código ${playback.upstreamCode}` : ''}`);
         return;
       }
       sessionKey = playback.sessionKey;
@@ -615,9 +661,14 @@
       cleanupExternalTracks();
       const manifest = findManifest(playback.data);
       status(`Playback HTTP ${playback.status}. Manifiesto: ${manifest ? 'encontrado' : 'no encontrado'}. Versiones de audio: ${audioVersions.length}. Subtítulos externos: ${subtitleCatalog.length}. Token de vídeo: retenido por la extensión.${playback.refreshMethod ? ` Última renovación: ${playback.refreshMethod === 'direct' ? 'directa' : 'sesión oficial'}.` : ''}\nNo se muestran URLs firmadas.`);
-      if (!manifest) return;
+      setFlow('access', 'done', `Playback HTTP ${playback.status}`);
+      if (!manifest) {
+        setFlow('media', 'error', 'No se recibió un manifiesto');
+        return;
+      }
       if (!window.shaka || !shaka.Player.isBrowserSupported()) {
         status(statusBox.textContent + '\nEste navegador no expone soporte Shaka/EME compatible.');
+        setFlow('media', 'error', 'Shaka o EME no disponible');
         return;
       }
 
@@ -644,6 +695,7 @@
         const kind = requestKind(type);
         const originalUris = [...(request.uris || [])];
         if (type === shaka.net.NetworkingEngine.RequestType.LICENSE) {
+          if (flowStages.get('license').dataset.state !== 'done') setFlow('license', 'active', 'Solicitando licencia');
           request.uris = ['crbridge://license'];
           request.headers['Content-Type'] = 'application/octet-stream';
           requestKinds.set('crbridge://license', { kind, target: 'cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine' });
@@ -674,29 +726,33 @@
         }
         for (const uri of request.uris || []) {
           if (!requestKinds.has(uri)) requestKinds.set(uri, { kind, target: safeRequestTarget(uri) });
-          const recorded = requestKinds.get(uri);
-          lastRequest = { kind: recorded.kind, target: recorded.target };
         }
       });
       player.addEventListener('error', (event) => {
         const error = event.detail || {};
         const licenseInfo = error.code === 6008 ? `\nFormato de respuesta de licencia recibido: ${lastLicenseFormat}.` : '';
         status(statusBox.textContent + `\nShaka error ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}).\n${shakaFailureDetails(error)}${licenseInfo}`);
+        setFlow(failureStage(error), 'error', `Shaka ${error.code ?? 'sin código'}`);
       });
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
+      setFlow('media', 'active', 'Cargando manifiesto y segmentos');
       status(statusBox.textContent + '\nCargando manifiesto y segmentos…');
       await player.load(manifest);
+      setFlow('media', 'done', 'Manifiesto listo; flujo activo');
       refreshTrackControls();
       qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
       status(statusBox.textContent + '\nManifiesto cargado. Pulsa reproducir si Firefox requiere una acción del usuario.');
       currentPhase = 'inicio de reproducción / EME / licencia';
+      setFlow('render', 'active', 'Iniciando el video');
       await video.play();
       refreshQualityControls();
       status(statusBox.textContent + `\nReproducción iniciada. Resolución inicial: ${video.videoWidth}×${video.videoHeight}. Licencias recibidas: ${licenseResponses}.\n${qualityStatus.textContent}`);
+      setFlow('render', 'done', `${video.videoWidth}×${video.videoHeight}`);
     } catch (error) {
       const hasShakaRequest = Number.isFinite(error?.code) || Array.isArray(error?.data);
       const requestDetails = hasShakaRequest ? `\n${shakaFailureDetails(error)}` : '';
       status(`Falló la reproducción.\n${error.name || 'Error'}: ${error.message || 'sin detalle'}\nFase actual: ${currentPhase}.${requestDetails}`);
+      setFlow(failureStage(error), 'error', error.message || 'No se pudo completar');
     } finally {
       startButton.disabled = false;
     }
