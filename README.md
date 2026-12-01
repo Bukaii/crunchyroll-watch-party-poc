@@ -1,8 +1,22 @@
 # Crunchyroll Watch Party: prueba de reproducción
 
-Primera etapa de una web independiente para reproducir contenido de una cuenta Crunchyroll con Shaka Player y Widevine en Firefox. **Todavía no implementa salas ni sincronización.** Es una integración experimental, no oficial. Cada solicitud de playback y licencia llega a Crunchyroll, que decide si la cuenta y el contenido tienen acceso.
+[![Estado](https://img.shields.io/badge/Ver-estado-f47521?style=flat-square)](#estado-de-la-prueba)
+[![Arquitectura](https://img.shields.io/badge/Ver-arquitectura-373944?style=flat-square)](#flujo-de-reproducción-y-drm)
+[![Ejecución](https://img.shields.io/badge/Ejecutar-POC_local-373944?style=flat-square)](#ejecutar-la-poc-local)
+[![Licencia](https://img.shields.io/badge/Licencia-MIT-373944?style=flat-square)](#independencia-y-licencia)
 
-La POC funcional usa una extensión local de Firefox como puente entre la página en `localhost` y la sesión iniciada en Crunchyroll. El objetivo de esta etapa es comprobar reproducción, renovación de sesión, audio, subtítulos y calidad sin copiar credenciales desde F12.
+Web local experimental con Shaka Player, Widevine y una extensión de Firefox que conecta el reproductor con la sesión oficial del usuario.
+
+## Estado de la prueba
+
+| Estado | Alcance | Evidencia |
+| --- | --- | --- |
+| ✅ Confirmado por el usuario en la POC anterior | Reproducción Widevine, cambios de audio y subtítulos. | [Registro de resultados](docs/RESULTADOS_POC.md) |
+| 🧪 Comprobado con pruebas locales | Sintaxis y lógica de renovación con respuestas simuladas. | `extension/tests/auth-refresh.cjs` |
+| ⏳ Pendiente en Firefox real | Renovación directa de sesión y reproducción con la interfaz reorganizada y sus controles propios. | Requiere una sesión activa con la extensión. |
+| ◻️ Próxima etapa | Salas y sincronización entre personas. | Aún no están implementadas. |
+
+La página no recibe el bearer ni las respuestas de licencia. Las solicitudes llegan a Crunchyroll, que decide si la cuenta y el contenido tienen acceso.
 
 ## Independencia y licencia
 
@@ -14,7 +28,7 @@ El código original y la documentación de este repositorio se publican bajo la 
 
 | Ruta | Función |
 | --- | --- |
-| `web/player.html`, `player.css`, `player.js` | Reproductor Shaka, controles y puente de mensajes. |
+| `web/player.html`, `player.css`, `player.js`, `player-controls.js` | Reproductor Shaka, controles integrados y puente de mensajes. |
 | `extension/` | Complemento temporal: captura de sesión, playback, recursos, licencia y subtítulos. |
 | `extension/tests/auth-refresh.cjs` | Pruebas con red simulada de renovación y control de 429. |
 | `diagnostics/` | Pruebas anteriores aisladas; no forman parte del flujo principal. |
@@ -68,6 +82,7 @@ Pruebas locales sin contactar a Crunchyroll:
 
 ```powershell
 node --check web/player.js
+node --check web/player-controls.js
 node --check extension/background.js
 node --check extension/local-bridge.js
 node extension/tests/auth-refresh.cjs

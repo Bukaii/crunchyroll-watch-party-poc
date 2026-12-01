@@ -1,0 +1,167 @@
+(() => {
+  const shell = document.querySelector('#player-shell');
+  const video = document.querySelector('#video');
+  const startButton = document.querySelector('#start');
+  const centerPlay = document.querySelector('#center-play');
+  const controls = document.querySelector('#player-controls');
+  const playToggle = document.querySelector('#play-toggle');
+  const muteToggle = document.querySelector('#mute-toggle');
+  const seek = document.querySelector('#seek');
+  const volume = document.querySelector('#volume');
+  const timeDisplay = document.querySelector('#time-display');
+  const settingsToggle = document.querySelector('#settings-toggle');
+  const settingsClose = document.querySelector('#settings-close');
+  const settings = document.querySelector('#player-settings');
+  const tracksTab = document.querySelector('#settings-tab-tracks');
+  const qualityTab = document.querySelector('#settings-tab-quality');
+  const tracksPanel = document.querySelector('#settings-tracks');
+  const qualityPanel = document.querySelector('#settings-quality');
+  const fullscreenToggle = document.querySelector('#fullscreen-toggle');
+  let idleTimer = 0;
+  let lastVolume = 1;
+  let scrubbing = false;
+
+  function formatTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+    const value = Math.floor(seconds);
+    const hours = Math.floor(value / 3600);
+    const minutes = Math.floor(value % 3600 / 60);
+    const rest = String(value % 60).padStart(2, '0');
+    return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+  }
+
+  function syncTime(previewTime) {
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const current = previewTime ?? video.currentTime;
+    timeDisplay.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
+    seek.disabled = !duration;
+    if (!scrubbing && previewTime === undefined) seek.value = duration ? String(Math.round(video.currentTime / duration * 1000)) : '0';
+    seek.style.setProperty('--range-progress', `${Number(seek.value) / 10}%`);
+    seek.setAttribute('aria-valuetext', `${formatTime(current)} de ${formatTime(duration)}`);
+  }
+
+  function syncPlayback() {
+    const playing = !video.paused && !video.ended;
+    playToggle.dataset.playing = String(playing);
+    playToggle.setAttribute('aria-label', playing ? 'Pausar' : 'Reproducir');
+    centerPlay.hidden = playing;
+    centerPlay.disabled = startButton.disabled && video.readyState === 0;
+    if (!playing) controls.classList.remove('is-idle');
+    else scheduleIdle();
+  }
+
+  function syncVolume() {
+    const muted = video.muted || video.volume === 0;
+    muteToggle.dataset.muted = String(muted);
+    muteToggle.setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
+    volume.value = muted ? '0' : String(video.volume);
+    volume.style.setProperty('--range-progress', `${Number(volume.value) * 100}%`);
+    if (video.volume > 0) lastVolume = video.volume;
+  }
+
+  function scheduleIdle(delay = 2800) {
+    window.clearTimeout(idleTimer);
+    if (video.paused || !settings.hidden) return;
+    idleTimer = window.setTimeout(() => {
+      if (!video.paused && settings.hidden && !controls.matches(':focus-within')) controls.classList.add('is-idle');
+    }, delay);
+  }
+
+  function revealControls() {
+    controls.classList.remove('is-idle');
+    scheduleIdle();
+  }
+
+  async function togglePlayback() {
+    if (!video.currentSrc && video.readyState === 0) {
+      startButton.click();
+      return;
+    }
+    if (video.paused) {
+      try { await video.play(); } catch { /* La POC muestra el error de carga en su diagnóstico. */ }
+    } else video.pause();
+  }
+
+  function openSettings(open) {
+    settings.hidden = !open;
+    settingsToggle.setAttribute('aria-expanded', String(open));
+    if (open) revealControls();
+    else scheduleIdle();
+  }
+
+  function showSettingsSection(section) {
+    const quality = section === 'quality';
+    tracksPanel.hidden = quality;
+    qualityPanel.hidden = !quality;
+    tracksTab.setAttribute('aria-pressed', String(!quality));
+    qualityTab.setAttribute('aria-pressed', String(quality));
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement === shell) await document.exitFullscreen();
+      else await shell.requestFullscreen();
+    } catch { /* El navegador puede rechazar pantalla completa fuera de un gesto del usuario. */ }
+  }
+
+  centerPlay.addEventListener('click', togglePlayback);
+  playToggle.addEventListener('click', togglePlayback);
+  video.addEventListener('click', togglePlayback);
+  video.addEventListener('play', syncPlayback);
+  video.addEventListener('pause', syncPlayback);
+  video.addEventListener('ended', syncPlayback);
+  video.addEventListener('loadedmetadata', () => syncTime());
+  video.addEventListener('durationchange', () => syncTime());
+  video.addEventListener('timeupdate', () => { if (!scrubbing) syncTime(); });
+  video.addEventListener('volumechange', syncVolume);
+  new MutationObserver(syncPlayback).observe(startButton, { attributes: true, attributeFilter: ['disabled'] });
+
+  seek.addEventListener('pointerdown', () => { scrubbing = true; revealControls(); });
+  seek.addEventListener('input', () => {
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    syncTime(duration * Number(seek.value) / 1000);
+  });
+  seek.addEventListener('change', () => {
+    if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = video.duration * Number(seek.value) / 1000;
+    scrubbing = false;
+    syncTime();
+  });
+  seek.addEventListener('pointercancel', () => { scrubbing = false; syncTime(); });
+  muteToggle.addEventListener('click', () => {
+    if (video.muted || video.volume === 0) {
+      video.volume = lastVolume || 1;
+      video.muted = false;
+    } else video.muted = true;
+    syncVolume();
+  });
+  volume.addEventListener('input', () => {
+    video.volume = Number(volume.value);
+    video.muted = false;
+    syncVolume();
+  });
+  settingsToggle.addEventListener('click', () => openSettings(settings.hidden));
+  settingsClose.addEventListener('click', () => { openSettings(false); settingsToggle.focus(); });
+  tracksTab.addEventListener('click', () => showSettingsSection('tracks'));
+  qualityTab.addEventListener('click', () => showSettingsSection('quality'));
+  fullscreenToggle.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    fullscreenToggle.setAttribute('aria-label', document.fullscreenElement === shell ? 'Salir de pantalla completa' : 'Pantalla completa');
+    revealControls();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !settings.hidden) openSettings(false);
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (!settings.hidden && !settings.contains(event.target) && !settingsToggle.contains(event.target)) openSettings(false);
+  });
+  shell.addEventListener('pointermove', revealControls);
+  shell.addEventListener('pointerleave', () => scheduleIdle(900));
+  shell.addEventListener('focusin', revealControls);
+
+  video.removeAttribute('controls');
+  controls.hidden = false;
+  centerPlay.hidden = false;
+  syncTime();
+  syncVolume();
+  syncPlayback();
+})();

@@ -26,8 +26,64 @@
   <div class="app-shell">
     <main>
       <section class="player-stage" aria-label="Reproductor">
-        <div class="video-frame">
+        <div class="video-frame" id="player-shell">
           <video id="video" controls playsinline></video>
+          <button id="center-play" class="center-play" type="button" aria-label="Reproducir video" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>
+          </button>
+          <div id="player-controls" class="player-controls" hidden>
+            <input id="seek" class="seek-range" type="range" min="0" max="1000" value="0" aria-label="Posición del video" disabled>
+            <div class="player-control-row">
+              <div class="player-control-group">
+                <button id="play-toggle" class="player-icon-button" type="button" aria-label="Reproducir">
+                  <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>
+                  <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zm7 0h3v14h-3z"/></svg>
+                </button>
+                <button id="mute-toggle" class="player-icon-button" type="button" aria-label="Silenciar">
+                  <svg class="icon-volume" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14"/></svg>
+                  <svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12 0 5 6m0-6-5 6"/></svg>
+                </button>
+                <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volumen">
+                <span id="time-display" class="time-display">0:00 / 0:00</span>
+              </div>
+              <div class="player-control-group">
+                <button id="settings-toggle" class="player-icon-button settings-toggle" type="button" aria-label="Ajustes de audio, subtítulos y calidad" aria-controls="player-settings" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.3 2 .9 2.1-1.1 2.8 2.8-1.1 2.1.9 2L23 11v4l-2.3.6-.9 2 1.1 2.1-2.8 2.8-2.1-1.1-2 .9L14 24h-4l-.6-2.3-2-.9-2.1 1.1-2.8-2.8 1.1-2.1-.9-2L0 15v-4l2.3-.6.9-2-1.1-2.1 2.8-2.8L7 4.6l2-.9L10 2zm2 6a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" transform="translate(1 -1) scale(.9)"/></svg>
+                </button>
+                <button id="fullscreen-toggle" class="player-icon-button" type="button" aria-label="Pantalla completa">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="player-settings" class="player-settings" hidden>
+            <div class="settings-header">
+              <strong>Ajustes</strong>
+              <button id="settings-close" class="settings-close" type="button" aria-label="Cerrar ajustes">×</button>
+            </div>
+            <div class="settings-tabs" aria-label="Secciones de ajustes">
+              <button id="settings-tab-tracks" type="button" aria-pressed="true" aria-controls="settings-tracks">Idiomas</button>
+              <button id="settings-tab-quality" type="button" aria-pressed="false" aria-controls="settings-quality">Calidad</button>
+            </div>
+            <div id="settings-tracks" class="settings-content">
+              <div class="field">
+                <label for="audio-track">Audio</label>
+                <select id="audio-track" disabled><option>Primero carga un episodio</option></select>
+              </div>
+              <div class="field">
+                <label for="text-track">Subtítulos</label>
+                <select id="text-track" disabled><option>Primero carga un episodio</option></select>
+              </div>
+              <p id="track-status" class="supporting-text">Las pistas disponibles aparecerán al cargar el episodio.</p>
+            </div>
+            <div id="settings-quality" class="settings-content" hidden>
+              <div class="field">
+                <label for="quality-track">Calidad de video</label>
+                <select id="quality-track" disabled><option>Automática</option></select>
+              </div>
+              <p class="supporting-text">Automática adapta la calidad a tu conexión.</p>
+            </div>
+          </div>
         </div>
         <div class="playback-context">
           <div>
@@ -56,24 +112,6 @@
           </div>
           <button id="start" class="primary-button" type="button">Reproducir</button>
         </div>
-      </section>
-
-      <section class="tracks-section" aria-label="Opciones de reproducción">
-        <div class="track-controls">
-          <div class="field">
-            <label for="audio-track">Audio</label>
-            <select id="audio-track" disabled><option>Primero carga un episodio</option></select>
-          </div>
-          <div class="field">
-            <label for="text-track">Subtítulos</label>
-            <select id="text-track" disabled><option>Primero carga un episodio</option></select>
-          </div>
-          <div class="field quality-field">
-            <label for="quality-track">Calidad</label>
-            <select id="quality-track" disabled><option>Automática</option></select>
-          </div>
-        </div>
-        <p id="track-status" class="supporting-text">Las pistas disponibles aparecerán al cargar el episodio.</p>
       </section>
 
       <details id="diagnostics" class="diagnostics">
@@ -150,5 +188,6 @@
     </div>
   </footer>
   <script src="player.js"></script>
+  <script src="player-controls.js"></script>
 </body>
 </html>
