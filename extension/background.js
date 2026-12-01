@@ -10,9 +10,8 @@ const AUTH_REFRESH_FAILURE_COOLDOWN_MS = 2 * 60 * 1000;
 const DIRECT_REFRESH_FAILURE_COOLDOWN_MS = 15 * 60 * 1000;
 const MAX_PLAYBACK_SESSION_MS = 60 * 60 * 1000;
 const PLAYBACK_PREFIX = "volatilePlayback:";
-const SUBTITLE_CATALOG_PREFIX = "volatileSubtitleCatalog:";
-const SUBTITLE_CATALOG_TTL_MS = 30 * 60 * 1000;
 const CATALOG_TTL_MS = 10 * 60 * 1000;
+const CATALOG_CACHE_PREFIX = "volatileCatalogCache:";
 const MAX_RESOURCE_BYTES = 12 * 1024 * 1024;
 const LICENSE_URL = "https://cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine";
 const TOKEN_URL = "https://www.crunchyroll.com/auth/v1/token";
@@ -424,42 +423,80 @@ function catalogItems(data) {
   return Array.isArray(data?.data) ? data.data : [];
 }
 
+function catalogCacheKey(kind, value, locale) {
+  return CATALOG_CACHE_PREFIX + [kind, locale, String(value).trim().toLowerCase()].map(encodeURIComponent).join(":");
+}
+
+async function getCatalogCache(key) {
+  const cached = (await browser.storage.session.get(key))[key];
+  if (!cached || !Number.isFinite(cached.createdAt) || Date.now() - cached.createdAt >= CATALOG_TTL_MS) return null;
+  return cached.value ?? null;
+}
+
+async function setCatalogCache(key, value) {
+  await browser.storage.session.set({ [key]: { value, createdAt: Date.now() } });
+}
+
 async function searchCatalog(message) {
   const query = typeof message.query === "string" ? message.query.trim().slice(0, 80) : "";
   if (query.length < 2) return { ok: true, items: [] };
+  const locale = catalogLocale(message.locale);
+  const cacheKey = catalogCacheKey("search", query, locale);
+  const cached = await getCatalogCache(cacheKey);
+  if (cached) return cached;
+  const cooldown = await activeRequestCooldown();
+  if (cooldown) return cooldown;
   const auth = await getCurrentAuth();
   if (auth.error) return { ok: false, reason: auth.error };
   const { response, data } = await catalogRequest("/content/v2/discover/search", {
-    q: query, n: 12, type: "series", locale: catalogLocale(message.locale),
+    q: query, n: 12, type: "series", locale,
   }, auth.authorization);
   if (!response.ok) return { ok: false, status: response.status, reason: "catalog_search_rejected" };
   const items = (Array.isArray(data?.data) ? data.data.flatMap((group) => Array.isArray(group?.items) ? group.items : []) : [])
     .filter((item) => item && typeof item === "object" && typeof item.id === "string")
     .slice(0, 12)
     .map((item) => ({ id: item.id, title: String(item.title || item.series_title || "Título sin nombre").slice(0, 180), description: String(item.description || "").slice(0, 320), image: String(item.images?.poster_tall?.[0]?.[0]?.source || "").slice(0, 1000), seasonCount: Number(item.series_metadata?.season_count) || 0 }));
-  return { ok: true, items };
+  const result = { ok: true, items };
+  await setCatalogCache(cacheKey, result);
+  return result;
 }
 
 async function getCatalogSeasons(message) {
   if (typeof message.seriesId !== "string" || !/^[A-Z0-9-]{8,40}$/i.test(message.seriesId)) return { ok: false, reason: "invalid_series_id" };
+  const locale = catalogLocale(message.locale);
+  const cacheKey = catalogCacheKey("seasons", message.seriesId, locale);
+  const cached = await getCatalogCache(cacheKey);
+  if (cached) return cached;
+  const cooldown = await activeRequestCooldown();
+  if (cooldown) return cooldown;
   const auth = await getCurrentAuth();
   if (auth.error) return { ok: false, reason: auth.error };
   const cms = await getCmsCatalogAuth(auth.authorization);
   const path = `/content/v2/cms/series/${encodeURIComponent(message.seriesId)}/seasons`;
-  const { response, data } = await catalogRequest(path, { locale: catalogLocale(message.locale), Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
+  const { response, data } = await catalogRequest(path, { locale, Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
   if (!response.ok) return { ok: false, status: response.status, reason: "catalog_seasons_rejected" };
-  return { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 80).map((item) => ({ id: item.id, title: String(item.title || item.season_title || "Temporada").slice(0, 180), number: Number(item.season_number) || 0 })) };
+  const result = { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 80).map((item) => ({ id: item.id, title: String(item.title || item.season_title || "Temporada").slice(0, 180), number: Number(item.season_number) || 0 })) };
+  await setCatalogCache(cacheKey, result);
+  return result;
 }
 
 async function getCatalogEpisodes(message) {
   if (typeof message.seasonId !== "string" || !/^[A-Z0-9-]{8,40}$/i.test(message.seasonId)) return { ok: false, reason: "invalid_season_id" };
+  const locale = catalogLocale(message.locale);
+  const cacheKey = catalogCacheKey("episodes", message.seasonId, locale);
+  const cached = await getCatalogCache(cacheKey);
+  if (cached) return cached;
+  const cooldown = await activeRequestCooldown();
+  if (cooldown) return cooldown;
   const auth = await getCurrentAuth();
   if (auth.error) return { ok: false, reason: auth.error };
   const cms = await getCmsCatalogAuth(auth.authorization);
   const path = `/content/v2/cms/seasons/${encodeURIComponent(message.seasonId)}/episodes`;
-  const { response, data } = await catalogRequest(path, { locale: catalogLocale(message.locale), Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
+  const { response, data } = await catalogRequest(path, { locale, Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
   if (!response.ok) return { ok: false, status: response.status, reason: "catalog_episodes_rejected" };
-  return { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 200).map((item) => ({ id: item.id, title: String(item.title || item.episode_title || "Episodio").slice(0, 180), number: Number(item.episode_number) || 0, duration: Number(item.duration_ms) || 0, episode: Number(item.episode_number) || 0, seasonTitle: String(item.season_title || "").slice(0, 180) })) };
+  const result = { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 200).map((item) => ({ id: item.id, title: String(item.title || item.episode_title || "Episodio").slice(0, 180), number: Number(item.episode_number) || 0, duration: Number(item.duration_ms) || 0, episode: Number(item.episode_number) || 0, seasonTitle: String(item.season_title || "").slice(0, 180) })) };
+  await setCatalogCache(cacheKey, result);
+  return result;
 }
 
 function retryDelayMs(retryAfter) {
@@ -474,6 +511,20 @@ async function setPlaybackCooldown(retryAfter) {
   const until = Date.now() + retryDelayMs(retryAfter);
   await browser.storage.session.set({ [COOLDOWN_KEY]: until });
   return Math.ceil((until - Date.now()) / 1000);
+}
+
+async function activeRequestCooldown() {
+  const { [COOLDOWN_KEY]: cooldownUntil } = await browser.storage.session.get(COOLDOWN_KEY);
+  if (!Number.isFinite(cooldownUntil) || cooldownUntil <= Date.now()) return null;
+  return {
+    ok: false,
+    status: 429,
+    upstreamCode: "4294",
+    upstreamMessage: "solicitud detenida localmente para respetar el límite",
+    retryAfter: String(Math.ceil((cooldownUntil - Date.now()) / 1000)),
+    localCooldown: true,
+    reason: "rate_limit_cooldown",
+  };
 }
 
 async function invalidatePlayback(episodeId, token, authorization, usesStreamLimits) {
@@ -497,18 +548,8 @@ async function invalidatePlayback(episodeId, token, authorization, usesStreamLim
 async function fetchPlayback(message) {
   if (!allowedEpisode(message.episodeId)) throw new Error("invalid_episode_id");
   const locale = ["es-ES", "es-419", "en-US", "ja-JP"].includes(message.locale) ? message.locale : "es-ES";
-  const { [COOLDOWN_KEY]: cooldownUntil } = await browser.storage.session.get(COOLDOWN_KEY);
-  if (Number.isFinite(cooldownUntil) && cooldownUntil > Date.now()) {
-    return {
-      ok: false,
-      status: 429,
-      upstreamCode: "4294",
-      upstreamMessage: "solicitud detenida localmente para respetar el límite",
-      retryAfter: String(Math.ceil((cooldownUntil - Date.now()) / 1000)),
-      localCooldown: true,
-      reason: "rate_limit_cooldown",
-    };
-  }
+  const cooldown = await activeRequestCooldown();
+  if (cooldown) return cooldown;
   let auth = await getCurrentAuth();
   if (auth.error) return { ok: false, reason: auth.error };
 
@@ -547,73 +588,9 @@ async function fetchPlayback(message) {
     };
   }
   const versions = normalizeVersions(initial.data, message.episodeId);
-  let subtitleTracks = extractSubtitleTracks(initial.data);
-  let data = initial.data;
-  let playbackStatus = initial.status;
-  const original = versions.find((item) => item.original);
-  let cachedCatalog = null;
-  const catalogKey = original ? SUBTITLE_CATALOG_PREFIX + original.id : "";
-  if (catalogKey) {
-    const cached = (await browser.storage.session.get(catalogKey))[catalogKey];
-    if (cached && Date.now() - cached.createdAt < SUBTITLE_CATALOG_TTL_MS && Array.isArray(cached.tracks)) {
-      cachedCatalog = cached.tracks;
-    }
-  }
-  if (cachedCatalog?.length) {
-    subtitleTracks = cachedCatalog;
-  } else if (original && original.id !== message.episodeId && subtitleTracks.length <= 1) {
-    const releasedInitial = await invalidatePlayback(
-      message.episodeId,
-      findPlaybackToken(initial.data),
-      auth.authorization,
-      initial.data?.session?.usesStreamLimits === true,
-    );
-    if (!releasedInitial) return { ok: false, reason: "subtitle_probe_initial_release_failed" };
-
-    const originalReply = await requestPlaybackData(original.id, locale, auth.authorization);
-    if (!originalReply.ok) {
-      const limited = originalReply.status === 429 || originalReply.upstreamCode === "4294";
-      const cooldownSeconds = limited ? await setPlaybackCooldown(originalReply.retryAfter) : 0;
-      return {
-        ok: false,
-        status: originalReply.status,
-        upstreamCode: originalReply.upstreamCode,
-        upstreamMessage: originalReply.upstreamMessage,
-        retryAfter: originalReply.retryAfter || (limited ? String(cooldownSeconds) : ""),
-        reason: "subtitle_catalog_playback_rejected",
-      };
-    }
-    const originalCatalog = extractSubtitleTracks(originalReply.data);
-    if (originalCatalog.length > subtitleTracks.length) {
-      subtitleTracks = originalCatalog;
-      await browser.storage.session.set({
-        [catalogKey]: { tracks: originalCatalog, createdAt: Date.now() },
-      });
-    }
-    const releasedOriginal = await invalidatePlayback(
-      original.id,
-      findPlaybackToken(originalReply.data),
-      auth.authorization,
-      originalReply.data?.session?.usesStreamLimits === true,
-    );
-    if (!releasedOriginal) return { ok: false, reason: "subtitle_probe_original_release_failed" };
-
-    const freshCurrent = await requestPlaybackData(message.episodeId, locale, auth.authorization);
-    if (!freshCurrent.ok) {
-      const limited = freshCurrent.status === 429 || freshCurrent.upstreamCode === "4294";
-      const cooldownSeconds = limited ? await setPlaybackCooldown(freshCurrent.retryAfter) : 0;
-      return {
-        ok: false,
-        status: freshCurrent.status,
-        upstreamCode: freshCurrent.upstreamCode,
-        upstreamMessage: freshCurrent.upstreamMessage,
-        retryAfter: freshCurrent.retryAfter || (limited ? String(cooldownSeconds) : ""),
-        reason: "playback_refresh_after_subtitle_lookup_failed",
-      };
-    }
-    data = freshCurrent.data;
-    playbackStatus = freshCurrent.status;
-  }
+  const subtitleTracks = extractSubtitleTracks(initial.data);
+  const data = initial.data;
+  const playbackStatus = initial.status;
   const videoToken = findVideoToken(data);
   const playbackToken = findPlaybackToken(data);
   if (!videoToken) return { ok: false, status: initial.status, reason: "video_token_not_found" };
@@ -870,7 +847,7 @@ async function forgetStoredState() {
     }
   }
   await browser.storage.session.remove(Object.keys(values).filter((key) =>
-    key === STORAGE_KEY || key === AUTH_CLIENT_KEY || key.startsWith(PLAYBACK_PREFIX) || key.startsWith(SUBTITLE_CATALOG_PREFIX)));
+    key === STORAGE_KEY || key === AUTH_CLIENT_KEY || key.startsWith(PLAYBACK_PREFIX) || key.startsWith(CATALOG_CACHE_PREFIX)));
   lastRefreshMethod = "";
   return { ok: true, released, releaseFailures };
 }

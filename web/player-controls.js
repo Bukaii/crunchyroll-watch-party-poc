@@ -75,12 +75,17 @@
     window.clearTimeout(idleTimer);
     if (video.paused || !settings.hidden) return;
     idleTimer = window.setTimeout(() => {
-      if (!video.paused && settings.hidden && !controls.matches(':focus-within')) controls.classList.add('is-idle');
+      const keyboardFocusedButton = controls.querySelector('button:focus-visible');
+      if (!video.paused && settings.hidden && !keyboardFocusedButton) {
+        controls.classList.add('is-idle');
+        if (document.fullscreenElement === shell) shell.classList.add('cursor-idle');
+      }
     }, delay);
   }
 
   function revealControls() {
     controls.classList.remove('is-idle');
+    shell.classList.remove('cursor-idle');
     scheduleIdle();
   }
 
@@ -194,6 +199,8 @@
   fullscreenToggle.addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
     fullscreenToggle.setAttribute('aria-label', document.fullscreenElement === shell ? 'Salir de pantalla completa' : 'Pantalla completa');
+    const focusedControl = controls.querySelector('button:focus:not(:focus-visible)');
+    focusedControl?.blur();
     revealControls();
   });
   document.addEventListener('keydown', (event) => {

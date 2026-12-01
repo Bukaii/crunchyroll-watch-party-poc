@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Crunchyroll Local Session Bridge",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Puente local de sesión Crunchyroll para la POC Shaka. Credenciales en memoria y solicitudes oficiales desde Firefox.",
   "permissions": ["webRequest", "storage"],
   "host_permissions": [
@@ -16,8 +16,8 @@
   "content_scripts": [
     {
       "matches": [
-        "http://localhost/web/player.html",
-        "http://127.0.0.1/web/player.html"
+        "http://localhost/web/player.html*",
+        "http://127.0.0.1/web/player.html*"
       ],
       "js": ["local-bridge.js"],
       "run_at": "document_start"

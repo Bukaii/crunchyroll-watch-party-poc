@@ -2,6 +2,36 @@
 
 > Registro histórico. Las rutas `outputs/...` y los nombres de archivo anteriores se conservan para identificar las pruebas originales. El flujo actual está en `web/player.html` y `extension/`; la arquitectura y el estado vigente se explican en el README de la raíz.
 
+## Estado funcional resumido (2026-12-01)
+
+Este resumen separa lo que el usuario observó en Firefox de lo que sigue pendiente en la versión actual. La cronología y los diagnósticos completos permanecen más abajo.
+
+### Reproducción de la POC
+
+El usuario confirmó que el episodio llegó a reproducirse desde la página local mediante Shaka y Widevine. Más tarde reportó cambios de audio funcionales para japonés, inglés estadounidense y tamil, y confirmó que los subtítulos cargaban. La selección de calidad se añadió después del reporte inicial de 640×360; no hay confirmación posterior de la máxima calidad en la última revisión.
+
+### Búsqueda y episodios
+
+El usuario utilizó la búsqueda de series y los selectores de temporadas y episodios. También reportó que un enlace con anime y episodio no restauraba la selección porque la extensión agotaba el tiempo de espera. El código posterior cambió la restauración y quitó el autoplay al recargar; el resultado de reabrir ese enlace con la versión actual todavía no se confirmó.
+
+### Sesión y renovación
+
+La captura de Authorization dentro de Firefox permitió el playback confirmado. La renovación directa con `etp_rt_cookie` y la renovación de una sesión caducada no se han confirmado en una sesión real. La consulta de estado al abrir la página es ahora de solo lectura; la renovación ocurre al solicitar playback si hace falta.
+
+### Límite de solicitudes
+
+El usuario reportó `HTTP 429`, `x-cr-error-code 4294`, una pausa de 7018 segundos y bloqueo también en Crunchyroll oficial. La POC ahora guarda el cooldown, no reproduce automáticamente al recargar, cachea el catálogo y detiene solicitudes no cacheadas durante la pausa. No se hizo una nueva prueba de red; tampoco hay evidencia de que el acceso oficial se haya recuperado.
+
+## Reducción de solicitudes tras HTTP 4294 (2026-12-01)
+
+**Observación del usuario:** el bridge informó `HTTP 429`, `x-cr-error-code 4294` y un `Retry-After` equivalente a 7018 s; Crunchyroll oficial también dejó de estar accesible. No se enviaron solicitudes adicionales durante esta investigación para no prolongar el límite. El estado de la web oficial no fue comprobado desde esta sesión.
+
+**Auditoría local del código:** una recarga de un enlace con `episode=` iniciaba playback automáticamente. Además, si el payload de playback tenía pocas pistas de subtítulos, el background podía hacer hasta tres GET de playback y dos DELETE de liberación en un solo inicio. La restauración del selector volvía a consultar temporadas y episodios y los resultados no estaban cacheados entre recargas.
+
+**Cambios locales:** se quitó el autoplay al cargar un enlace; ahora hace falta una acción de reproducción. Se eliminó la consulta adicional de playback para descubrir subtítulos de la versión original, por lo que cada inicio normal vuelve a una solicitud de playback (más la posible liberación de la sesión previa y las llamadas de licencia/segmentos normales). Estado de extensión al abrir la página ahora es de solo lectura y no intenta renovar credenciales. Búsquedas, temporadas y episodios se guardan en `browser.storage.session` durante 10 minutos, incluido entre recargas de pestaña en la misma sesión del navegador. Mientras está activo el cooldown, el bridge también bloquea búsquedas de catálogo no cacheadas antes de que puedan renovar sesión o enviar una solicitud.
+
+**Límites del diagnóstico:** la causa exacta del 4294 de la cuenta no puede atribuirse solo a una recarga ni a una llamada concreta sin registros de red previos. Esta auditoría sí encontró que la POC generaba tráfico extra evitable. No se borra ni acorta el cooldown devuelto por Crunchyroll y no se intenta sortear el bloqueo; la reproducción puede probarse de nuevo cuando termine el intervalo indicado por el servicio. Los segmentos de CDN y la licencia siguen siendo solicitudes normales de cada reproducción.
+
 ## Audio y subtítulos (2026-12-01)
 
 Las capturas del reproductor oficial muestran varios idiomas de audio y subtítulos, mientras que la reproducción independiente mostraba una pista de audio y ningún subtítulo. La POC consultaba únicamente las pistas que Shaka encuentra dentro del manifiesto DASH. En la reproducción capturada, el manifiesto anuncia un audio y cero textos; las opciones adicionales se deben obtener del catálogo de versiones y subtítulos del playback.
