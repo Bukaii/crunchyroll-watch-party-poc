@@ -4,6 +4,12 @@ Primera etapa de una web independiente para reproducir contenido de una cuenta C
 
 La POC funcional usa una extensión local de Firefox como puente entre la página en `localhost` y la sesión iniciada en Crunchyroll. El objetivo de esta etapa es comprobar reproducción, renovación de sesión, audio, subtítulos y calidad sin copiar credenciales desde F12.
 
+## Independencia y licencia
+
+Este es un proyecto independiente y no oficial. **No está afiliado, autorizado, patrocinado ni respaldado por Crunchyroll, LLC.** «Crunchyroll» se menciona para identificar el servicio con el que interactúa la prueba; su nombre, marcas y contenido pertenecen a sus respectivos titulares. Este repositorio no incluye episodios, claves DRM ni credenciales.
+
+El código original y la documentación de este repositorio se publican bajo la [licencia MIT](LICENSE). Esa licencia permite usar, modificar y redistribuir **este proyecto** conservando el aviso de licencia; no concede derechos sobre la marca, el servicio o el contenido de Crunchyroll. [Shaka Player](https://github.com/shaka-project/shaka-player/blob/main/LICENSE) se carga como dependencia externa y conserva su propia licencia. El acceso al servicio sigue sujeto a los [Términos de Crunchyroll](https://www.crunchyroll.com/es-es/tos/). El aviso de no afiliación aclara la procedencia del proyecto, pero no sustituye un permiso que pudiera requerirse para una integración o un uso concreto.
+
 ## Estructura
 
 | Ruta | Función |

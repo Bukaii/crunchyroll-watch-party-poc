@@ -7,3 +7,4 @@
 - Mantén los destinos de red y tipos de mensaje limitados a los necesarios para playback, manifiesto, CDN, licencia y subtítulos. No amplíes permisos del complemento sin justificar su función.
 - Antes de publicar cambios, comprueba sintaxis de los scripts, el JSON del manifiesto, `extension/tests/auth-refresh.cjs` y las rutas servidas. Actualiza `docs/RESULTADOS_POC.md` cuando un resultado real cambie la conclusión técnica.
 - El alcance actual es reproducción integrada. Salas, sincronización y persistencia pertenecen a una etapa posterior.
+- Conserva el aviso de no afiliación en `README.md`, `web/player.html` y `extension/popup.html`. La licencia MIT se aplica al código y documentación originales del repositorio, no a marcas, contenido ni dependencias de terceros.
