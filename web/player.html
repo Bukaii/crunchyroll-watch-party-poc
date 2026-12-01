@@ -11,13 +11,11 @@
   <header class="site-header">
     <div class="header-inner">
       <h1 class="brand-name">watchparty<span>.</span></h1>
-      <form id="episode-search" class="header-search" role="search">
-        <label class="visually-hidden" for="episode">Buscar título o pegar ID de episodio</label>
+      <form id="episode-search" class="header-search" role="search" autocomplete="off">
+        <label class="visually-hidden" for="episode">Buscar anime en Crunchyroll o pegar un ID de episodio</label>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.5 4.5"/></svg>
-        <input id="episode" type="search" value="GN7UD1427" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Buscar título o pegar ID de episodio">
-        <button id="start" class="header-search-submit" type="submit" aria-label="Abrir episodio">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>
-        </button>
+        <input id="episode" type="search" maxlength="80" spellcheck="false" placeholder="Buscar anime o pegar ID de episodio" aria-controls="search-results" aria-expanded="false">
+        <div id="search-results" class="search-results" role="listbox" aria-label="Resultados de Crunchyroll" hidden></div>
       </form>
     </div>
   </header>
@@ -26,21 +24,26 @@
       <aside class="title-sidebar" aria-labelledby="current-title-heading">
         <section class="title-summary">
           <h2 id="current-title-heading">Reproduciendo</h2>
-          <p id="current-title" class="current-title">Sin episodio seleccionado</p>
-          <p class="current-episode-label">ID de Crunchyroll</p>
-          <p id="current-episode" class="current-episode">—</p>
+          <p id="current-title" class="current-title">Elige un anime para ver sus episodios</p>
         </section>
-        <div class="title-actions">
-          <div class="field locale-field">
-            <label for="locale">Idioma inicial</label>
-            <select id="locale">
-              <option value="es-ES">Español</option>
-              <option value="es-419">Español latino</option>
-              <option value="ja-JP">Japonés</option>
-              <option value="en-US">Inglés</option>
-            </select>
+        <div class="catalog-pickers">
+          <div class="field">
+            <label id="season-picker-label" for="season-picker-trigger">Temporada</label>
+            <select id="season-picker" disabled hidden><option>Busca un anime</option></select>
+            <button id="season-picker-trigger" class="catalog-picker-trigger" type="button" role="combobox" aria-labelledby="season-picker-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="season-picker-options" disabled>
+              <span>Busca un anime</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+            </button>
+            <div id="season-picker-options" class="catalog-picker-options" role="listbox" aria-labelledby="season-picker-label" hidden></div>
           </div>
-          <button id="load-episode" class="primary-button" type="button">Reproducir episodio</button>
+          <div class="field">
+            <label id="episode-picker-label" for="episode-picker-trigger">Episodio</label>
+            <select id="episode-picker" disabled hidden><option>Selecciona una temporada</option></select>
+            <button id="episode-picker-trigger" class="catalog-picker-trigger" type="button" role="combobox" aria-labelledby="episode-picker-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="episode-picker-options" disabled>
+              <span>Selecciona una temporada</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+            </button>
+            <div id="episode-picker-options" class="catalog-picker-options" role="listbox" aria-labelledby="episode-picker-label" hidden></div>
+          </div>
+          <button id="start" type="button" hidden>Reproducir episodio</button>
         </div>
       </aside>
       <section class="player-column" aria-label="Reproductor">

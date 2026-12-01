@@ -1,26 +1,37 @@
 <!doctype html>
 <html lang="es">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Puente local de Crunchyroll</title>
-<style>
-  body { width: 300px; margin: 0; padding: 16px; color: #f3f3f5; background: #15161c; font: 14px system-ui, sans-serif; }
-  h1 { margin: 0 0 10px; font-size: 17px; }
-  p { line-height: 1.45; color: #c7c8cf; }
-  #version { margin: -3px 0 10px; color: #aeb0ba; font-size: 12px; }
-  #status { padding: 10px; border: 1px solid #3a3b45; border-radius: 8px; white-space: pre-wrap; }
-  button, a { display: inline-block; margin: 8px 8px 0 0; padding: 9px 11px; border: 0; border-radius: 6px; color: #111; background: #f47521; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
-  button.secondary { color: #fff; background: #444653; }
-</style>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>watchparty.</title>
+  <style>
+    :root { color-scheme: dark; --canvas: #101116; --surface: #1b1c24; --border: #373944; --text: #f1f1f4; --muted: #aeb0ba; --accent: #f47521; --success: #9ccab5; --error: #f0b6a8; font: 14px/1.45 system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { width: 320px; margin: 0; padding: 19px 20px 17px; background: var(--canvas); color: var(--text); }
+    header { display: flex; align-items: center; min-height: 36px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .brand { margin: 0; font-size: 19px; font-weight: 750; letter-spacing: -.055em; line-height: 1; }
+    .brand span { color: var(--accent); }
+    .session { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 11px; align-items: start; padding: 18px 0 16px; }
+    .indicator { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--muted); }
+    .session[data-state="ready"] .indicator { background: var(--success); }
+    .session[data-state="error"] .indicator { background: var(--error); }
+    #state { margin: 0; font-weight: 650; }
+    #details { margin: 3px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    button { min-height: 35px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 3px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button:hover { border-color: var(--muted); color: var(--text); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  </style>
+</head>
 <body>
-  <h1>Puente Crunchyroll → POC</h1>
-  <p id="version"></p>
-  <p>Proyecto independiente y no oficial; sin afiliación, autorización ni respaldo de Crunchyroll.</p>
-  <p id="status">Consultando estado…</p>
-  <a href="https://www.crunchyroll.com/" target="_blank" rel="noreferrer">Conectar / renovar sesión</a>
-  <a href="http://localhost:8081/web/player.html" target="_blank" rel="noreferrer">Reproductor 8081</a>
-  <a href="http://localhost:8080/web/player.html" target="_blank" rel="noreferrer">Reproductor 8080</a>
-  <button id="forget" class="secondary" type="button">Olvidar sesión</button>
+  <header><h1 class="brand">watchparty<span>.</span></h1></header>
+  <section id="session" class="session" data-state="loading" aria-live="polite">
+    <span class="indicator" aria-hidden="true"></span>
+    <div>
+      <p id="state">Sesión</p>
+      <p id="details">Comprobando estado…</p>
+    </div>
+  </section>
+  <button id="forget" type="button">Olvidar sesión</button>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -8,8 +8,14 @@
   const video = document.querySelector('#video');
   const startButton = document.querySelector('#start');
   const episodeInput = document.querySelector('#episode');
-  const currentEpisodeLabel = document.querySelector('#current-episode');
   const currentTitle = document.querySelector('#current-title');
+  const searchResults = document.querySelector('#search-results');
+  const seasonPicker = document.querySelector('#season-picker');
+  const episodePicker = document.querySelector('#episode-picker');
+  const catalogPickers = [
+    { select: seasonPicker, trigger: document.querySelector('#season-picker-trigger'), list: document.querySelector('#season-picker-options') },
+    { select: episodePicker, trigger: document.querySelector('#episode-picker-trigger'), list: document.querySelector('#episode-picker-options') },
+  ];
   const audioSelect = document.querySelector('#audio-track');
   const textSelect = document.querySelector('#text-track');
   const qualitySelect = document.querySelector('#quality-track');
@@ -32,6 +38,103 @@
   let audioSwitching = false;
   let qualityMode = 'max';
   let qualityMonitorTimer = 0;
+  let searchTimer = 0;
+  let selectedEpisodeId = '';
+  let selectedSeries = null;
+
+  function closeCatalogPickers(except = null) {
+    for (const picker of catalogPickers) {
+      if (picker === except) continue;
+      picker.list.hidden = true;
+      picker.trigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function renderCatalogPicker(picker) {
+    const { select, trigger, list } = picker;
+    const selected = [...select.options].find((option) => option.value === select.value);
+    trigger.querySelector('span').textContent = selected?.textContent || select.options[0]?.textContent || '';
+    trigger.disabled = select.disabled;
+    trigger.setAttribute('aria-disabled', String(select.disabled));
+    list.replaceChildren();
+    const options = [...select.options];
+    const start = options[0]?.value === '' ? 1 : 0;
+    options.slice(start).forEach((option, index) => {
+      const item = document.createElement('div');
+      item.className = 'catalog-picker-option';
+      item.id = `${list.id}-${index}`;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(option.value === select.value));
+      item.tabIndex = -1;
+      item.textContent = option.textContent;
+      item.addEventListener('click', () => {
+        select.value = option.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        renderCatalogPicker(picker);
+        list.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.focus();
+      });
+      item.addEventListener('keydown', (event) => {
+        const items = [...list.querySelectorAll('[role="option"]')];
+        const index = items.indexOf(item);
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+        } else if (event.key === 'Home' || event.key === 'End') {
+          event.preventDefault();
+          items[event.key === 'Home' ? 0 : items.length - 1]?.focus();
+        } else if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          item.click();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          list.hidden = true;
+          trigger.setAttribute('aria-expanded', 'false');
+          trigger.focus();
+        }
+      });
+      list.append(item);
+    });
+  }
+
+  for (const picker of catalogPickers) {
+    renderCatalogPicker(picker);
+    new MutationObserver(() => renderCatalogPicker(picker))
+      .observe(picker.select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    picker.select.addEventListener('change', () => renderCatalogPicker(picker));
+    picker.trigger.addEventListener('click', () => {
+      if (picker.select.disabled) return;
+      const opening = picker.list.hidden;
+      closeCatalogPickers(picker);
+      picker.list.hidden = !opening;
+      picker.trigger.setAttribute('aria-expanded', String(opening));
+      if (opening) picker.list.querySelector('[aria-selected="true"]')?.focus();
+    });
+    picker.trigger.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      picker.trigger.click();
+      const options = [...picker.list.querySelectorAll('[role="option"]')];
+      (event.key === 'ArrowUp' ? options.at(-1) : options[0])?.focus();
+    });
+  }
+
+  function updateUrl() {
+    const url = new URL(window.location.href);
+    for (const key of ['anime', 'title', 'series', 'season', 'episode']) url.searchParams.delete(key);
+    if (selectedSeries) {
+      const title = selectedSeries.title.trim();
+      const slug = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (slug) url.searchParams.set('anime', slug);
+      url.searchParams.set('title', title);
+      url.searchParams.set('series', selectedSeries.id);
+      if (seasonPicker.value) url.searchParams.set('season', seasonPicker.value);
+    }
+    if (selectedEpisodeId) url.searchParams.set('episode', selectedEpisodeId);
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
 
   function setFlow(stage, state, detail) {
     const element = flowStages.get(stage);
@@ -318,7 +421,7 @@
       try {
         const playback = await bridge('PLAYBACK', {
           episodeId: nextId,
-          locale: document.querySelector('#locale').value,
+          locale: 'es-419',
           replaceSessionKey: sessionKey,
         }, 45000);
         if (!playback.ok) throw new Error(playback.reason || `Playback HTTP ${playback.status ?? 'fallido'}`);
@@ -340,7 +443,7 @@
             status(statusBox.textContent + '\nCloudFront rechazó un segmento firmado. Renovando playback una vez…');
             const refreshed = await bridge('PLAYBACK', {
               episodeId: nextId,
-              locale: document.querySelector('#locale').value,
+              locale: 'es-419',
               replaceSessionKey: sessionKey,
             }, 45000);
             if (!refreshed.ok) throw new Error(refreshed.reason || `Playback HTTP ${refreshed.status ?? 'fallido'}`);
@@ -598,56 +701,205 @@
   }
 
   async function checkConnection() {
-    setFlow('extension', 'active', 'Comprobando el puente local');
+    setFlow('extension', 'active', 'Renovando sesión automáticamente');
     try {
       const ping = await bridge('PING', {}, 2500);
       if (!ping.ready) {
-        status('No se pudo conectar con la extensión desde esta página. Abre el reproductor en Firefox y recarga la pestaña después de cargar el complemento.');
-        setFlow('extension', 'error', 'El puente local no está disponible');
+        status('No se pudo iniciar la renovación automática de la sesión.');
+        setFlow('extension', 'error', 'Renovación no disponible');
         return;
       }
       let result;
       try {
-        result = await bridge('STATUS', {}, 5000);
+        status('Comprobando y renovando la sesión…');
+        result = await bridge('ENSURE_SESSION', {}, 45000);
       } catch {
-        status('No respondió el proceso de fondo de la extensión. Recarga el complemento en about:debugging y después recarga esta pestaña.');
-        setFlow('extension', 'error', 'El proceso de fondo no respondió');
+        status('La renovación automática tardó demasiado.');
+        setFlow('extension', 'error', 'Renovación agotó el tiempo');
         return;
       }
       status(result.connected
-        ? `Extensión conectada. La sesión temporal se capturó hace ${result.ageSeconds} s y le quedan ${result.expiresInSeconds} s de vigencia local.${result.directRefreshPrepared ? ' La extensión tiene datos para intentar renovarla sin abrir otra pestaña.' : ''}${result.lastRefreshMethod ? ` Última renovación: ${result.lastRefreshMethod === 'direct' ? 'directa' : 'desde la sesión oficial'}.` : ''}`
-        : result.reason === 'stale'
-          ? 'La sesión capturada caducó. Al pulsar Reproducir, la extensión intentará renovarla automáticamente.'
-          : 'La extensión aún no observó la sesión. Si ya iniciaste sesión en Crunchyroll, pulsa Reproducir para capturarla automáticamente.');
-      setFlow('extension', 'done', result.connected ? 'Complemento y sesión disponibles' : 'Complemento activo; sesión por capturar');
-      diagnosticState.textContent = result.connected ? 'Extensión conectada' : 'Extensión lista';
+        ? `Sesión disponible. Vigencia local: ${result.expiresInSeconds} s.${result.lastRefreshMethod ? ` Renovada ${result.lastRefreshMethod === 'direct' ? 'automáticamente' : 'desde Crunchyroll'}.` : ''}`
+        : 'La sesión no está disponible en este momento.');
+      setFlow('extension', result.connected ? 'done' : 'error', result.connected ? 'Sesión disponible' : 'Sesión no disponible');
+      diagnosticState.textContent = result.connected ? 'Sesión disponible' : 'Sesión no disponible';
     } catch (error) {
-      status(`No respondió la extensión en esta pestaña de Firefox. Recarga el complemento en about:debugging y después recarga esta página.\nDetalle técnico: ${error.message}`);
-      setFlow('extension', 'error', 'Sin respuesta del complemento');
+      status('No se pudo completar la renovación automática de la sesión.');
+      setFlow('extension', 'error', 'Renovación no disponible');
     }
   }
-  checkConnection();
+  const connectionReady = checkConnection();
 
+  function renderSearchMessage(message) {
+    const paragraph = document.createElement('p');
+    paragraph.className = 'search-message';
+    paragraph.textContent = message;
+    searchResults.replaceChildren(paragraph);
+    searchResults.hidden = false;
+    episodeInput.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeSearchResults() {
+    searchResults.hidden = true;
+    episodeInput.setAttribute('aria-expanded', 'false');
+  }
+
+  function looksLikeEpisodeId(value) {
+    return /^[A-Z0-9]{8,16}$/i.test(value) && /\d/.test(value);
+  }
+
+  async function searchSeries(query) {
+    if (query.length < 2) { closeSearchResults(); return; }
+    renderSearchMessage('Buscando en Crunchyroll…');
+    const result = await bridge('CATALOG_SEARCH', { query, locale: 'es-419' }, 15000);
+    if (episodeInput.value.trim() !== query) return;
+    if (!result.ok) { renderSearchMessage(`No se pudo buscar en Crunchyroll (${result.reason || result.status || 'error'}).`); return; }
+    if (!result.items.length) { renderSearchMessage('No se encontraron series con ese nombre.'); return; }
+    const buttons = result.items.map((item) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'search-result';
+      button.setAttribute('role', 'option');
+      const title = document.createElement('span');
+      title.textContent = item.title;
+      if (typeof item.image === 'string' && /^https:\/\/[\w.-]*crunchyroll\.com\//i.test(item.image)) {
+        const image = document.createElement('img');
+        image.src = item.image;
+        image.alt = '';
+        image.loading = 'lazy';
+        button.append(image);
+      }
+      button.append(title);
+      button.addEventListener('click', () => selectSeries(item));
+      return button;
+    });
+    searchResults.replaceChildren(...buttons);
+    searchResults.hidden = false;
+    episodeInput.setAttribute('aria-expanded', 'true');
+  }
+
+  async function selectSeries(series, restore = null) {
+    selectedSeries = series;
+    selectedEpisodeId = '';
+    currentTitle.textContent = series.title;
+    episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
+    episodePicker.disabled = true;
+    seasonPicker.replaceChildren(new Option('Cargando temporadas…', ''));
+    seasonPicker.disabled = true;
+    episodeInput.value = series.title;
+    if (!restore) updateUrl();
+    closeSearchResults();
+    status(`Buscando temporadas de «${series.title}»…`);
+    const result = await bridge('CATALOG_SEASONS', { seriesId: series.id, locale: 'es-419' }, 20000);
+    if (!result.ok) {
+      seasonPicker.replaceChildren(new Option('No se pudieron cargar las temporadas', ''));
+      status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`);
+      return;
+    }
+    seasonPicker.replaceChildren(new Option('Elige una temporada', ''), ...result.items.map((season) => new Option(season.title, season.id)));
+    seasonPicker.disabled = result.items.length === 0;
+    const restoredSeason = restore?.seasonId && result.items.some((season) => season.id === restore.seasonId)
+      ? restore.seasonId : '';
+    if (restoredSeason) {
+      seasonPicker.value = restoredSeason;
+      await loadSeasonEpisodes(restoredSeason, restore.episodeId);
+    } else if (result.items.length === 1) {
+      seasonPicker.value = result.items[0].id;
+      await loadSeasonEpisodes(result.items[0].id);
+    }
+    if (restore) updateUrl();
+    status(result.items.length ? `«${series.title}»: ${result.items.length} temporadas disponibles.` : `Crunchyroll no devolvió temporadas para «${series.title}».`);
+  }
+
+  async function loadSeasonEpisodes(seasonId, restoreEpisodeId = '') {
+    selectedEpisodeId = '';
+    episodePicker.replaceChildren(new Option('Cargando episodios…', ''));
+    episodePicker.disabled = true;
+    const result = await bridge('CATALOG_EPISODES', { seasonId, locale: 'es-419' }, 20000);
+    if (!result.ok) {
+      episodePicker.replaceChildren(new Option('No se pudieron cargar los episodios', ''));
+      status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`);
+      return;
+    }
+    episodePicker.replaceChildren(new Option('Elige un episodio', ''), ...result.items.map((episode, index) => {
+      const number = episode.number || index + 1;
+      return new Option(`${number}. ${episode.title}`, episode.id);
+    }));
+    episodePicker.disabled = result.items.length === 0;
+    if (restoreEpisodeId && result.items.some((episode) => episode.id === restoreEpisodeId)) {
+      episodePicker.value = restoreEpisodeId;
+      selectedEpisodeId = restoreEpisodeId;
+    }
+    updateUrl();
+    status(`${result.items.length} episodios disponibles en esta temporada.`);
+  }
+
+  episodeInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const query = episodeInput.value.trim();
+    if (looksLikeEpisodeId(query)) {
+      selectedEpisodeId = query.toUpperCase();
+      selectedSeries = null;
+      currentTitle.textContent = `Episodio ${selectedEpisodeId}`;
+      updateUrl();
+      seasonPicker.replaceChildren(new Option('Pegar un ID omite la temporada', ''));
+      seasonPicker.disabled = true;
+      episodePicker.replaceChildren(new Option('Pegar un ID omite la lista', ''));
+      episodePicker.disabled = true;
+      closeSearchResults();
+      return;
+    }
+    selectedEpisodeId = '';
+    selectedSeries = null;
+    updateUrl();
+    currentTitle.textContent = query ? 'Elige un resultado de Crunchyroll' : 'Elige un anime para ver sus episodios';
+    seasonPicker.replaceChildren(new Option('Busca un anime', ''));
+    seasonPicker.disabled = true;
+    episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
+    episodePicker.disabled = true;
+    searchTimer = window.setTimeout(() => searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`)), 350);
+  });
   document.querySelector('#episode-search').addEventListener('submit', (event) => {
     event.preventDefault();
+    clearTimeout(searchTimer);
+    const query = episodeInput.value.trim();
+    if (looksLikeEpisodeId(query)) {
+      selectedEpisodeId = query.toUpperCase();
+      selectedSeries = null;
+      updateUrl();
+      startButton.click();
+    } else searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`));
+  });
+  seasonPicker.addEventListener('change', () => {
+    selectedEpisodeId = '';
+    updateUrl();
+    if (seasonPicker.value) loadSeasonEpisodes(seasonPicker.value);
+  });
+  episodePicker.addEventListener('change', () => {
+    if (!episodePicker.value) return;
+    selectedEpisodeId = episodePicker.value;
+    updateUrl();
     startButton.click();
   });
-  document.querySelector('#load-episode').addEventListener('click', () => startButton.click());
-  episodeInput.addEventListener('input', () => {
-    currentEpisodeLabel.textContent = episodeInput.value.trim().toUpperCase() || '—';
+  document.addEventListener('pointerdown', (event) => {
+    if (!document.querySelector('#episode-search').contains(event.target)) closeSearchResults();
   });
-  currentEpisodeLabel.textContent = episodeInput.value.trim().toUpperCase();
 
   startButton.addEventListener('click', async () => {
     startButton.disabled = true;
     currentPhase = 'playback de Crunchyroll';
     licenseResponses = 0;
     lastLicenseFormat = 'todavía no recibida';
-    const episodeId = document.querySelector('#episode').value.trim().toUpperCase();
+    const episodeId = selectedEpisodeId || episodeInput.value.trim().toUpperCase();
     if (!/^[A-Z0-9]{8,16}$/.test(episodeId)) {
-      status('La búsqueda por título aún no está conectada. Por ahora, pega un ID de episodio de Crunchyroll (8–16 letras o números).');
+      status('No parece un ID de episodio válido. Busca el anime en el header o pega su ID de Crunchyroll.');
       startButton.disabled = false;
       return;
+    }
+    if (!selectedEpisodeId) {
+      selectedEpisodeId = episodeId;
+      selectedSeries = null;
+      updateUrl();
     }
     try {
       resetPlaybackFlow();
@@ -655,7 +907,7 @@
       status('Solicitando acceso al episodio mediante la extensión…');
       const playback = await bridge('PLAYBACK', {
         episodeId,
-        locale: document.querySelector('#locale').value,
+        locale: 'es-419',
         replaceSessionKey: sessionKey || undefined,
       }, 45000);
       if (!playback.ok) {
@@ -677,7 +929,7 @@
       }
       sessionKey = playback.sessionKey;
       currentEpisodeId = episodeId;
-      currentTitle.textContent = `Episodio ${episodeId}`;
+      currentTitle.textContent = selectedSeries?.title || `Episodio ${episodeId}`;
       audioVersions = playback.versions || [];
       subtitleCatalog = playback.subtitles || [];
       cleanupExternalTracks();
@@ -780,6 +1032,33 @@
       startButton.disabled = false;
     }
   });
+  async function restoreSelectionFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const seriesId = params.get('series') || '';
+    const episodeId = params.get('episode') || '';
+    if (seriesId && /^[\w-]{8,64}$/.test(seriesId)) {
+      const title = params.get('title') || (params.get('anime') || 'Anime').replace(/-/g, ' ');
+      episodeInput.value = title;
+      await selectSeries({ id: seriesId, title }, {
+        seasonId: params.get('season') || '',
+        episodeId: /^[A-Z0-9]{8,16}$/i.test(episodeId) ? episodeId : '',
+      });
+      return;
+    }
+    if (/^[A-Z0-9]{8,16}$/i.test(episodeId)) {
+      selectedEpisodeId = episodeId.toUpperCase();
+      episodeInput.value = selectedEpisodeId;
+      currentTitle.textContent = `Episodio ${selectedEpisodeId}`;
+      seasonPicker.replaceChildren(new Option('Pegar un ID omite la temporada', ''));
+      seasonPicker.disabled = true;
+      episodePicker.replaceChildren(new Option('Pegar un ID omite la lista', ''));
+      episodePicker.disabled = true;
+      updateUrl();
+    }
+  }
+  connectionReady
+    .then(restoreSelectionFromUrl)
+    .catch((error) => status(`No se pudo restaurar el anime del enlace: ${error.message}`));
   window.addEventListener('pagehide', () => {
     sessionKey = '';
     if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);

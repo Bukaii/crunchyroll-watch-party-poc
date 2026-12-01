@@ -80,6 +80,18 @@ python -m http.server 8080 --bind 127.0.0.1
 
 En Firefox, carga temporalmente `extension/manifest.json` desde `about:debugging#/runtime/this-firefox`, inicia sesión en Crunchyroll en ese perfil y abre `http://localhost:8080/web/player.html`. Si el servidor local está en `8081`, usa `http://localhost:8081/web/player.html`; el puente acepta ambos puertos. La extensión temporal desaparece al cerrar Firefox. Cambiar el código del complemento durante desarrollo requiere recargarlo una vez en `about:debugging` y recargar la pestaña del reproductor.
 
+## Distribución de Firefox
+
+La configuración del complemento está preparada para Firefox de escritorio 140 o posterior. El manifiesto declara información de autenticación, contenido de solicitudes, actividad limitada a Crunchyroll y términos de búsqueda para que Firefox presente su consentimiento integrado al instalar. La extensión no debe capturar ni usar credenciales antes de que Firefox conceda ese consentimiento.
+
+La distribución prevista es no listada: subir el paquete a AMO para que Mozilla lo firme como complemento autodistribuido y compartir el XPI firmado desde una publicación pública de GitHub. El XPI no se genera ni se firma en este repositorio; no se deben distribuir builds temporales ni paquetes sin firmar.
+
+La política de privacidad para AMO está en [docs/PRIVACIDAD_EXTENSION.md](docs/PRIVACIDAD_EXTENSION.md); al enviar el complemento, usar la URL pública equivalente de ese archivo en GitHub.
+
+Para actualizar instalaciones permanentes, conservar el ID `crunchyroll-local-session-bridge@localhost` y subir cada nueva versión firmada por AMO como `extension.xpi` a una publicación de GitHub con etiqueta `vX.Y.Z`. Después agregar a [`extension/updates.json`](extension/updates.json) una entrada con ese número de versión y el enlace HTTPS al asset de la publicación. Firefox consulta el feed alojado en GitHub aproximadamente cada 24 horas. El primer XPI se instala manualmente; las versiones posteriores pueden recibirse automáticamente. Mantener estable la URL `update_url` del manifiesto: las instalaciones existentes no detectan por sí solas si esa URL cambia.
+
+Las notas para la revisión de AMO deben explicar cómo ejecutar la POC local, qué datos de autenticación y solicitudes procesa la extensión, los endpoints de Crunchyroll a los que se envían para playback/licencia y qué pasos puede reproducir el revisor. No proporcionar credenciales personales; si Mozilla requiere una cuenta para revisar la función, preparar una cuenta de prueba separada o explicar la limitación al revisor.
+
 Pruebas locales sin contactar a Crunchyroll:
 
 ```powershell

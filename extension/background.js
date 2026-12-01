@@ -12,6 +12,7 @@ const MAX_PLAYBACK_SESSION_MS = 60 * 60 * 1000;
 const PLAYBACK_PREFIX = "volatilePlayback:";
 const SUBTITLE_CATALOG_PREFIX = "volatileSubtitleCatalog:";
 const SUBTITLE_CATALOG_TTL_MS = 30 * 60 * 1000;
+const CATALOG_TTL_MS = 10 * 60 * 1000;
 const MAX_RESOURCE_BYTES = 12 * 1024 * 1024;
 const LICENSE_URL = "https://cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine";
 const TOKEN_URL = "https://www.crunchyroll.com/auth/v1/token";
@@ -25,6 +26,7 @@ let lastAuthRefreshFailureAt = 0;
 let lastDirectRefreshFailureAt = 0;
 let directRefreshRateLimitedUntil = 0;
 let lastRefreshMethod = "";
+let cmsCatalogAuth = null;
 const authDeviceId = crypto.randomUUID();
 
 function validBearer(value) {
@@ -386,6 +388,78 @@ async function requestPlaybackData(episodeId, locale, authorization) {
     upstreamMessage: typeof data?.reason === "string" ? data.reason.slice(0, 160) : "",
     retryAfter: response.headers.get("retry-after") || "",
   };
+}
+
+async function catalogRequest(path, params, authorization) {
+  const url = new URL(`https://www.crunchyroll.com${path}`);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Authorization: authorization, Accept: "application/json" },
+    credentials: "omit",
+    cache: "no-store",
+  });
+  let data = null;
+  try { data = await response.json(); } catch {}
+  return { response, data };
+}
+
+async function getCmsCatalogAuth(authorization) {
+  if (cmsCatalogAuth && cmsCatalogAuth.expiresAt > Date.now()) return cmsCatalogAuth;
+  const { response, data } = await catalogRequest("/index/v2", {}, authorization);
+  if (!response.ok) throw new Error(`catalog_index_http_${response.status}`);
+  const cms = data?.cms_web || data?.cms || {};
+  if (![cms.policy, cms.signature, cms.key_pair_id].every((value) => typeof value === "string" && value)) {
+    throw new Error("catalog_cms_signing_missing");
+  }
+  cmsCatalogAuth = { policy: cms.policy, signature: cms.signature, keyPairId: cms.key_pair_id, expiresAt: Date.now() + CATALOG_TTL_MS };
+  return cmsCatalogAuth;
+}
+
+function catalogLocale(value) {
+  return ["es-ES", "es-419", "en-US", "ja-JP"].includes(value) ? value : "es-419";
+}
+
+function catalogItems(data) {
+  return Array.isArray(data?.data) ? data.data : [];
+}
+
+async function searchCatalog(message) {
+  const query = typeof message.query === "string" ? message.query.trim().slice(0, 80) : "";
+  if (query.length < 2) return { ok: true, items: [] };
+  const auth = await getCurrentAuth();
+  if (auth.error) return { ok: false, reason: auth.error };
+  const { response, data } = await catalogRequest("/content/v2/discover/search", {
+    q: query, n: 12, type: "series", locale: catalogLocale(message.locale),
+  }, auth.authorization);
+  if (!response.ok) return { ok: false, status: response.status, reason: "catalog_search_rejected" };
+  const items = (Array.isArray(data?.data) ? data.data.flatMap((group) => Array.isArray(group?.items) ? group.items : []) : [])
+    .filter((item) => item && typeof item === "object" && typeof item.id === "string")
+    .slice(0, 12)
+    .map((item) => ({ id: item.id, title: String(item.title || item.series_title || "Título sin nombre").slice(0, 180), description: String(item.description || "").slice(0, 320), image: String(item.images?.poster_tall?.[0]?.[0]?.source || "").slice(0, 1000), seasonCount: Number(item.series_metadata?.season_count) || 0 }));
+  return { ok: true, items };
+}
+
+async function getCatalogSeasons(message) {
+  if (typeof message.seriesId !== "string" || !/^[A-Z0-9-]{8,40}$/i.test(message.seriesId)) return { ok: false, reason: "invalid_series_id" };
+  const auth = await getCurrentAuth();
+  if (auth.error) return { ok: false, reason: auth.error };
+  const cms = await getCmsCatalogAuth(auth.authorization);
+  const path = `/content/v2/cms/series/${encodeURIComponent(message.seriesId)}/seasons`;
+  const { response, data } = await catalogRequest(path, { locale: catalogLocale(message.locale), Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
+  if (!response.ok) return { ok: false, status: response.status, reason: "catalog_seasons_rejected" };
+  return { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 80).map((item) => ({ id: item.id, title: String(item.title || item.season_title || "Temporada").slice(0, 180), number: Number(item.season_number) || 0 })) };
+}
+
+async function getCatalogEpisodes(message) {
+  if (typeof message.seasonId !== "string" || !/^[A-Z0-9-]{8,40}$/i.test(message.seasonId)) return { ok: false, reason: "invalid_season_id" };
+  const auth = await getCurrentAuth();
+  if (auth.error) return { ok: false, reason: auth.error };
+  const cms = await getCmsCatalogAuth(auth.authorization);
+  const path = `/content/v2/cms/seasons/${encodeURIComponent(message.seasonId)}/episodes`;
+  const { response, data } = await catalogRequest(path, { locale: catalogLocale(message.locale), Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
+  if (!response.ok) return { ok: false, status: response.status, reason: "catalog_episodes_rejected" };
+  return { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 200).map((item) => ({ id: item.id, title: String(item.title || item.episode_title || "Episodio").slice(0, 180), number: Number(item.episode_number) || 0, duration: Number(item.duration_ms) || 0, episode: Number(item.episode_number) || 0, seasonTitle: String(item.season_title || "").slice(0, 180) })) };
 }
 
 function retryDelayMs(retryAfter) {
@@ -769,6 +843,19 @@ async function currentStatus() {
   };
 }
 
+async function ensureSession() {
+  const auth = await getCurrentAuth(true);
+  if (auth.error) return { connected: false, reason: auth.error, renewing: false };
+  return {
+    connected: true,
+    renewed: Boolean(lastRefreshMethod),
+    ageSeconds: auth.ageSeconds,
+    expiresInSeconds: auth.expiresInSeconds,
+    expirySource: auth.expirySource,
+    lastRefreshMethod,
+  };
+}
+
 async function forgetStoredState() {
   const values = await browser.storage.session.get(null);
   const authValue = values[STORAGE_KEY];
@@ -796,8 +883,18 @@ browser.runtime.onMessage.addListener((message, sender) => {
   }
   if (!isLocalSender(sender)) return undefined;
   if (message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
+  if (message.type === "CR_LOCAL_BRIDGE_ENSURE_SESSION") return ensureSession();
   if (message.type === "CR_LOCAL_BRIDGE_FORGET") {
     return forgetStoredState();
+  }
+  if (message.type === "CR_LOCAL_BRIDGE_CATALOG_SEARCH") {
+    return searchCatalog(message).catch((error) => ({ ok: false, reason: error?.message || "catalog_search_failed" }));
+  }
+  if (message.type === "CR_LOCAL_BRIDGE_CATALOG_SEASONS") {
+    return getCatalogSeasons(message).catch((error) => ({ ok: false, reason: error?.message || "catalog_seasons_failed" }));
+  }
+  if (message.type === "CR_LOCAL_BRIDGE_CATALOG_EPISODES") {
+    return getCatalogEpisodes(message).catch((error) => ({ ok: false, reason: error?.message || "catalog_episodes_failed" }));
   }
   if (message.type === "CR_LOCAL_BRIDGE_PLAYBACK") {
     return fetchPlayback(message).catch((error) => ({
