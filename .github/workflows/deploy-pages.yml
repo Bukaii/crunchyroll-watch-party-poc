@@ -27,6 +27,8 @@ jobs:
       - name: Check extension scripts, manifests and Firefox regression tests
         run: |
           node --check web/player.js
+          node --check web/player-loader.js
+          node --check web/player-test-mode.js
           node --check web/player-controls.js
           node --check extension/firefox/background.js
           node --check extension/firefox/local-bridge.js
@@ -40,13 +42,20 @@ jobs:
           node diagnostics/firefox-extension-tests/toggle.cjs
           test -f web/player.html
           test -f web/player.js
+          test -f web/player-loader.js
+          test -f web/player-test-mode.js
           test -f web/player.css
           test -f web/player-controls.js
+          test -f web/assets/lab/sita-sings-the-blues-clip.mp4
+          test -f web/assets/lab/morevna-episode3-clip.mp4
+          test -f web/assets/lab/ATTRIBUTION.md
 
       - name: Prepare static player site
         run: |
           mkdir -p _site
-          cp web/player.html web/player.js web/player.css web/player-controls.js _site/
+          mkdir -p _site/assets
+          cp web/player.html web/player-loader.js web/player-test-mode.js web/player.js web/player.css web/player-controls.js _site/
+          cp -R web/assets/lab _site/assets/lab
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

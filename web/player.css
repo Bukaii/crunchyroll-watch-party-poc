@@ -61,7 +61,7 @@ main { padding-top: 26px; }
 .catalog-picker-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .catalog-picker-options[hidden] { display: none; }
 .catalog-picker-options { position: absolute; z-index: 12; top: calc(100% + 5px); right: 0; left: 0; max-height: min(360px, 48vh); overflow: auto; border: 1px solid #4a4b55; border-top: 2px solid var(--accent); background: #22232b; box-shadow: 0 10px 26px #0009; scrollbar-color: #666873 #22232b; }
-.catalog-picker-option { position: relative; min-height: 36px; padding: 8px 34px 8px 11px; color: var(--text); font-size: .79rem; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere; }
+.catalog-picker-option { position: relative; display: block; width: 100%; min-height: 36px; padding: 8px 34px 8px 11px; border: 0; border-radius: 0; background: transparent; color: var(--text); font-size: .79rem; line-height: 1.35; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .catalog-picker-option:hover, .catalog-picker-option:focus-visible { outline: 0; background: #34353e; }
 .catalog-picker-option[aria-selected="true"] { background: #3b3c45; }
 .catalog-picker-option[aria-selected="true"]::after { position: absolute; top: 50%; right: 13px; width: 6px; height: 10px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: translateY(-65%) rotate(45deg); content: ''; }
@@ -216,6 +216,8 @@ select {
 .site-footer p { margin: 0; color: var(--muted); font-size: .75rem; }
 .footer-github { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
 .footer-github:hover { color: var(--text); text-decoration-color: var(--accent); }
+.footer-test-link { margin-left: 10px; color: #777a84; font-size: .68rem; text-decoration: none; }
+.footer-test-link:hover { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Shaka puede dibujar subtítulos como overlay HTML o como cues nativos en Firefox. */
 .shaka-text-container {
