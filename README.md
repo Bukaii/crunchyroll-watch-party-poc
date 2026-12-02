@@ -56,6 +56,7 @@ Para cargar la variante Chrome durante desarrollo, abre `chrome://extensions`, a
 | `extension/firefox/README.md`, `extension/chrome/README.md` | Orígenes admitidos e instalación por navegador. |
 | `extension/firefox/` | Complemento Firefox y configuración AMO. |
 | `extension/chrome/` | Port Chrome MV3 del complemento; aún requiere prueba en Chrome real. |
+| `extension/icons/` | Marca vectorial y generador de iconos PNG para ambos navegadores. |
 | `diagnostics/firefox-extension-tests/` | Pruebas locales del background y el puente Firefox. |
 | `diagnostics/` | Experimentos aislados que no forman parte del flujo de reproducción. |
 | `docs/RESULTADOS_POC.md` | Evidencia e historial de las pruebas. |
