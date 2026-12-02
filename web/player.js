@@ -474,11 +474,18 @@
     return 'unknown';
   }
   function captionInset(vtt) {
-    return vtt.replace(/^[^\n]*-->[^\n]*$/gm, (cueTiming) => cueTiming.replace(/(^|\s)line:(-?\d+(?:\.\d+)?)%(?:,([^\s]+))?/i, (setting, space, value, align) => {
-      const percent = Number(value);
-      if (percent < 85) return setting;
-      return `${space}line:85%${align ? `,${align}` : ''}`;
-    }));
+    return vtt.replace(/^[^\n]*-->[^\n]*$/gm, (cueTiming) => {
+      const lineSetting = /(^|\s)line:(auto|-?\d+(?:\.\d+)?%?)(?:,([^\s]+))?/i;
+      if (!lineSetting.test(cueTiming)) return `${cueTiming} line:85%`;
+      return cueTiming.replace(lineSetting, (setting, space, value, align) => {
+        const percent = Number.parseFloat(value);
+        const fromBottom = value.toLowerCase() === 'auto'
+          || (value.endsWith('%') && percent >= 85)
+          || (!value.endsWith('%') && percent < 0);
+        if (!fromBottom) return setting;
+        return `${space}line:85%${align ? `,${align}` : ''}`;
+      });
+    });
   }
   function subtitleAsVtt(raw, format) {
     const source = String(raw).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
