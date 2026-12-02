@@ -581,16 +581,17 @@
     return 'unknown';
   }
   function captionInset(vtt) {
+    const preferredLine = 92;
     return vtt.replace(/^[^\n]*-->[^\n]*$/gm, (cueTiming) => {
       const lineSetting = /(^|\s)line:(auto|-?\d+(?:\.\d+)?%?)(?:,([^\s]+))?/i;
-      if (!lineSetting.test(cueTiming)) return `${cueTiming} line:89%`;
+      if (!lineSetting.test(cueTiming)) return `${cueTiming} line:${preferredLine}%`;
       return cueTiming.replace(lineSetting, (setting, space, value, align) => {
         const percent = Number.parseFloat(value);
         const fromBottom = value.toLowerCase() === 'auto'
           || (value.endsWith('%') && percent >= 89)
           || (!value.endsWith('%') && percent < 0);
         if (!fromBottom) return setting;
-        return `${space}line:89%${align ? `,${align}` : ''}`;
+        return `${space}line:${preferredLine}%${align ? `,${align}` : ''}`;
       });
     });
   }
