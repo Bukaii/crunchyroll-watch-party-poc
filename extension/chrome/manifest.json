@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Crunchyroll Local Session Bridge (Chrome)",
+  "version": "0.1.17",
+  "description": "Puente local de sesión Crunchyroll para la POC Shaka en Chrome.",
+  "minimum_chrome_version": "102",
+  "permissions": ["webRequest", "storage"],
+  "host_permissions": [
+    "https://www.crunchyroll.com/*",
+    "https://cr-license-proxy.prd.crunchyrollsvc.com/*",
+    "https://*.crunchyrollcdn.com/*",
+    "https://*.vrv.co/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost/web/player.html*",
+        "http://127.0.0.1/web/player.html*"
+      ],
+      "js": ["local-bridge.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "Estado de sesión Crunchyroll",
+    "default_popup": "popup.html"
+  }
+}

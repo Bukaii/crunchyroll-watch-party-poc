@@ -19,7 +19,7 @@ Los estados distinguen observaciones del usuario de comprobaciones locales; no i
 
 ## Ejecutar localmente
 
-1. En Firefox, abre `about:debugging#/runtime/this-firefox` y carga `extension/manifest.json` como complemento temporal.
+1. En Firefox, abre `about:debugging#/runtime/this-firefox` y carga `extension/firefox/manifest.json` como complemento temporal.
 2. Desde la raíz del repositorio, inicia el servidor:
 
    ```powershell
@@ -29,6 +29,8 @@ Los estados distinguen observaciones del usuario de comprobaciones locales; no i
 3. Inicia sesión en Crunchyroll en ese mismo perfil de Firefox y abre <http://localhost:8080/web/player.html>.
 
 El puente también acepta `127.0.0.1` y el puerto `8081`. El complemento temporal se elimina al cerrar Firefox.
+
+Para cargar la variante Chrome durante desarrollo, abre `chrome://extensions`, activa **Modo de desarrollador** y pulsa **Cargar descomprimida** sobre `extension/chrome/`. Esta variante usa Manifest V3 y todavía no se ha probado en Chrome real; cargarla para desarrollo no implica aprobación de Chrome Web Store.
 
 ## Flujo técnico
 
@@ -43,8 +45,9 @@ El puente también acepta `127.0.0.1` y el puerto `8081`. El complemento tempora
 | Ruta | Contenido |
 | --- | --- |
 | `web/` | Página, reproductor Shaka, controles y estilos. |
-| `extension/` | Captura temporal de sesión y puente de playback, medios, licencia y subtítulos. |
-| `extension/tests/` | Pruebas locales de renovación, interruptor y validación del origen. |
+| `extension/firefox/` | Complemento Firefox y configuración AMO. |
+| `extension/chrome/` | Port Chrome MV3 del complemento; aún requiere prueba en Chrome real. |
+| `diagnostics/firefox-extension-tests/` | Pruebas locales del background y el puente Firefox. |
 | `diagnostics/` | Experimentos aislados que no forman parte del flujo de reproducción. |
 | `docs/RESULTADOS_POC.md` | Evidencia e historial de las pruebas. |
 
@@ -53,10 +56,11 @@ Comprobaciones locales disponibles:
 ```powershell
 node --check web/player.js
 node --check web/player-controls.js
-node --check extension/background.js
-node extension/tests/auth-refresh.cjs
-node extension/tests/local-origin.cjs
-node extension/tests/toggle.cjs
+node --check extension/firefox/background.js
+node --check extension/chrome/background.js
+node diagnostics/firefox-extension-tests/auth-refresh.cjs
+node diagnostics/firefox-extension-tests/local-origin.cjs
+node diagnostics/firefox-extension-tests/toggle.cjs
 ```
 
 ## Alcance y licencia

@@ -5,8 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const bridgeSource = fs.readFileSync(path.join(__dirname, "..", "local-bridge.js"), "utf8");
-const backgroundSource = fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8");
+const bridgeSource = fs.readFileSync(path.join(__dirname, "..", "..", "extension", "firefox", "local-bridge.js"), "utf8");
+const backgroundSource = fs.readFileSync(path.join(__dirname, "..", "..", "extension", "firefox", "background.js"), "utf8");
 
 async function ping(pageUrl, messageOrigin = new URL(pageUrl).origin) {
   const location = new URL(pageUrl);

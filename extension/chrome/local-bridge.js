@@ -1,0 +1,39 @@
+"use strict";
+
+const ALLOWED_ORIGINS = new Set([
+  "http://localhost:8080", "http://127.0.0.1:8080",
+  "http://localhost:8081", "http://127.0.0.1:8081",
+]);
+const ALLOWED_TYPES = new Set([
+  "CR_LOCAL_BRIDGE_PING",
+  "CR_LOCAL_BRIDGE_STATUS",
+  "CR_LOCAL_BRIDGE_ENSURE_SESSION",
+  "CR_LOCAL_BRIDGE_FORGET",
+  "CR_LOCAL_BRIDGE_PLAYBACK",
+  "CR_LOCAL_BRIDGE_CATALOG_SEARCH",
+  "CR_LOCAL_BRIDGE_CATALOG_SEASONS",
+  "CR_LOCAL_BRIDGE_CATALOG_EPISODES",
+  "CR_LOCAL_BRIDGE_LICENSE",
+  "CR_LOCAL_BRIDGE_RESOURCE",
+  "CR_LOCAL_BRIDGE_SUBTITLE_DATA",
+]);
+
+window.addEventListener("message", async (event) => {
+  if (!ALLOWED_ORIGINS.has(window.location.origin) ||
+      window.location.pathname !== "/web/player.html") return;
+  if (event.source !== window || event.origin !== window.location.origin ||
+      !ALLOWED_ORIGINS.has(event.origin) || !event.data || typeof event.data !== "object" ||
+      !ALLOWED_TYPES.has(event.data.type) || typeof event.data.requestId !== "string") return;
+
+  const { requestId, type, ...payload } = event.data;
+  if (type === "CR_LOCAL_BRIDGE_PING") {
+    window.postMessage({ type: `${type}_RESULT`, requestId, ok: true, ready: true }, event.origin);
+    return;
+  }
+  try {
+    const result = await chrome.runtime.sendMessage({ type, ...payload });
+    window.postMessage({ type: `${type}_RESULT`, requestId, ...result }, event.origin);
+  } catch (error) {
+    window.postMessage({ type: `${type}_RESULT`, requestId, ok: false, reason: "extension_error" }, event.origin);
+  }
+});

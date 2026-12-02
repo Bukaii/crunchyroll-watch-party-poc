@@ -3,7 +3,7 @@ Total output lines: 745
 
 # Prueba local de viabilidad: Shaka + Widevine y Crunchyroll
 
-> Registro histórico. Las rutas `outputs/...` y los nombres de archivo anteriores se conservan para identificar las pruebas originales. El flujo actual está en `web/player.html` y `extension/`; la arquitectura y el estado vigente se explican en el README de la raíz.
+> Registro histórico. Las rutas `outputs/...` y los nombres de archivo anteriores se conservan para identificar las pruebas originales. El flujo Firefox está en `web/player.html` y `extension/firefox/`; el port Chrome está en `extension/chrome/` y aún necesita validación en Chrome real. La arquitectura y el estado vigente se explican en el README de la raíz.
 
 ## Estado funcional resumido (2026-12-01)
 
@@ -29,7 +29,7 @@ El usuario reportó `HTTP 429`, `x-cr-error-code 4294`, una pausa de 7018 segund
 
 El popup de Firefox tiene un interruptor compacto en el encabezado. Apagarlo pausa la captura de encabezados y bloquea las solicitudes del reproductor local, borra la sesión y los datos temporales de playback, y conserva el cooldown 429. El botón **Olvidar sesión** queda desactivado mientras el complemento está apagado. Esto elimina la sesión temporal de la extensión; no cierra la sesión oficial de Crunchyroll.
 
-La prueba local `extension/tests/toggle.cjs` comprueba el estado persistente, el borrado al apagar, el bloqueo de captura/playback y que la pausa 429 sobreviva al apagado.
+La prueba local `diagnostics/firefox-extension-tests/toggle.cjs` comprueba el estado persistente, el borrado al apagar, el bloqueo de captura/playback y que la pausa 429 sobreviva al apagado.
 
 ## Reducción de solicitudes tras HTTP 4294 (2026-12-01)
 
