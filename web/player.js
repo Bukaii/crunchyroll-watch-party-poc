@@ -473,11 +473,18 @@
     if (hint.includes('srt')) return 'srt';
     return 'unknown';
   }
+  function captionInset(vtt) {
+    return vtt.replace(/^[^\n]*-->[^\n]*$/gm, (cueTiming) => cueTiming.replace(/(^|\s)line:(-?\d+(?:\.\d+)?)%(?:,([^\s]+))?/i, (setting, space, value, align) => {
+      const percent = Number(value);
+      if (percent < 85) return setting;
+      return `${space}line:85%${align ? `,${align}` : ''}`;
+    }));
+  }
   function subtitleAsVtt(raw, format) {
     const source = String(raw).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-    if (format === 'vtt' || /^WEBVTT(?:\s|$)/m.test(source) || /^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->/m.test(source)) return source.startsWith('WEBVTT') ? source : `WEBVTT\n\n${source}`;
+    if (format === 'vtt' || /^WEBVTT(?:\s|$)/m.test(source) || /^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->/m.test(source)) return captionInset(source.startsWith('WEBVTT') ? source : `WEBVTT\n\n${source}`);
     if (format === 'srt' || /^\s*\d+\s*\n\d{2}:\d{2}:\d{2},\d{3}/.test(source)) {
-      return `WEBVTT\n\n${source.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`;
+      return captionInset(`WEBVTT\n\n${source.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`);
     }
     if (format !== 'ass') throw new Error(`Formato de subtítulos no compatible: ${format || 'desconocido'}`);
     let inEvents = false;
@@ -500,7 +507,7 @@
       if (start < end && escaped.trim()) cues.push(`${start} --> ${end}\n${escaped}`);
     }
     if (!cues.length) throw new Error('El archivo ASS no contiene diálogos WebVTT convertibles.');
-    return `WEBVTT\n\n${cues.join('\n\n')}`;
+    return captionInset(`WEBVTT\n\n${cues.join('\n\n')}`);
   }
   async function loadExternalSubtitle(index) {
     if (externalTextTracks.has(index)) return externalTextTracks.get(index);
