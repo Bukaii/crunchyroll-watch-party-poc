@@ -5,6 +5,10 @@ const state = document.querySelector("#state");
 const details = document.querySelector("#details");
 const toggle = document.querySelector("#toggle");
 const toggleState = document.querySelector("#toggle-state");
+const version = document.querySelector("#version");
+
+version.textContent = `v${browser.runtime.getManifest().version}`;
+version.setAttribute("aria-label", `Versión ${browser.runtime.getManifest().version}`);
 
 async function renderStatus() {
   try {

@@ -32,6 +32,9 @@
     .disclaimer { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; line-height: 1.4; }
     .github-link { display: inline-block; margin-top: 8px; color: var(--muted); font-size: 11px; text-underline-offset: 3px; }
     .github-link:hover { color: var(--text); }
+    .footer-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+    .footer-meta .github-link { margin-top: 0; }
+    .version { color: var(--muted); font-size: 11px; }
   </style>
 </head>
 <body>
@@ -54,7 +57,10 @@
   </div>
   <footer class="disclaimer">
     <p>Proyecto independiente y no oficial. Sin afiliación, autorización ni respaldo de Crunchyroll; marcas y contenido pertenecen a sus titulares.</p>
-    <a class="github-link" href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código en GitHub</a>
+    <div class="footer-meta">
+      <a class="github-link" href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código en GitHub</a>
+      <span id="version" class="version" aria-label="Versión"></span>
+    </div>
   </footer>
   <script src="popup.js"></script>
 </body>
