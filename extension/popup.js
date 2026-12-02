@@ -61,4 +61,3 @@ const statusTimer = window.setInterval(() => {
   if (!document.hidden) renderStatus();
 }, 1500);
 window.addEventListener("pagehide", () => window.clearInterval(statusTimer));
-

@@ -1268,4 +1268,3 @@
     if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);
   });
 })();
-

@@ -62,4 +62,3 @@ node extension/tests/toggle.cjs
 ## Alcance y licencia
 
 Proyecto independiente, no afiliado ni respaldado por Crunchyroll. No incluye ni aloja episodios; el acceso y playback dependen de Crunchyroll y de los permisos de la cuenta. La [licencia MIT](LICENSE) cubre el código y la documentación originales de este repositorio, no marcas, servicios, contenido ni dependencias de terceros.
-

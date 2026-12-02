@@ -1019,4 +1019,3 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
 });
 
 browser.runtime.onInstalled.addListener(() => browser.storage.session.remove([STORAGE_KEY, AUTH_CLIENT_KEY]));
-
