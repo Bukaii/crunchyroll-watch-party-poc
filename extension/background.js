@@ -11,8 +11,13 @@ const AUTH_REFRESH_FAILURE_COOLDOWN_MS = 2 * 60 * 1000;
 const DIRECT_REFRESH_FAILURE_COOLDOWN_MS = 15 * 60 * 1000;
 const MAX_PLAYBACK_SESSION_MS = 60 * 60 * 1000;
 const PLAYBACK_PREFIX = "volatilePlayback:";
-const CATALOG_TTL_MS = 10 * 60 * 1000;
-const CATALOG_CACHE_PREFIX = "volatileCatalogCache:";
+const CATALOG_SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
+const CATALOG_SEASONS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const CATALOG_EPISODES_TTL_MS = 12 * 60 * 60 * 1000;
+const CATALOG_MAX_STALE_MS = 30 * 24 * 60 * 60 * 1000;
+const CATALOG_CACHE_MAX_ENTRIES = 200;
+const CATALOG_CACHE_PREFIX = "catalogCache:";
+const LEGACY_CATALOG_CACHE_PREFIX = "volatileCatalogCache:";
 const MAX_RESOURCE_BYTES = 12 * 1024 * 1024;
 const LICENSE_URL = "https://cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine";
 const TOKEN_URL = "https://www.crunchyroll.com/auth/v1/token";
@@ -35,6 +40,9 @@ let lastDirectRefreshFailureAt = 0;
 let directRefreshRateLimitedUntil = 0;
 let lastRefreshMethod = "";
 let cmsCatalogAuth = null;
+const catalogRequestsInFlight = new Map();
+let catalogRequestQueue = Promise.resolve();
+let playbackRequestInFlight = false;
 const authDeviceId = crypto.randomUUID();
 
 function validBearer(value) {
@@ -412,7 +420,15 @@ async function catalogRequest(path, params, authorization) {
   });
   let data = null;
   try { data = await response.json(); } catch {}
-  return { response, data };
+  const retryAfter = response.headers.get("retry-after") || "";
+  const upstreamCode = response.headers.get("x-cr-error-code") || "";
+  const cooldownSeconds = await recordRateLimit(response.status, upstreamCode, retryAfter);
+  return {
+    response,
+    data,
+    retryAfter: retryAfter || (cooldownSeconds ? String(cooldownSeconds) : ""),
+    upstreamCode,
+  };
 }
 
 async function getCmsCatalogAuth(authorization) {
@@ -423,7 +439,7 @@ async function getCmsCatalogAuth(authorization) {
   if (![cms.policy, cms.signature, cms.key_pair_id].every((value) => typeof value === "string" && value)) {
     throw new Error("catalog_cms_signing_missing");
   }
-  cmsCatalogAuth = { policy: cms.policy, signature: cms.signature, keyPairId: cms.key_pair_id, expiresAt: Date.now() + CATALOG_TTL_MS };
+  cmsCatalogAuth = { policy: cms.policy, signature: cms.signature, keyPairId: cms.key_pair_id, expiresAt: Date.now() + 10 * 60 * 1000 };
   return cmsCatalogAuth;
 }
 
@@ -439,76 +455,100 @@ function catalogCacheKey(kind, value, locale) {
   return CATALOG_CACHE_PREFIX + [kind, locale, String(value).trim().toLowerCase()].map(encodeURIComponent).join(":");
 }
 
-async function getCatalogCache(key) {
-  const cached = (await browser.storage.session.get(key))[key];
-  if (!cached || !Number.isFinite(cached.createdAt) || Date.now() - cached.createdAt >= CATALOG_TTL_MS) return null;
-  return cached.value ?? null;
+async function getCatalogCache(key, ttlMs) {
+  const storage = browser.storage.local || browser.storage.session;
+  const cached = (await storage.get(key))[key];
+  if (!cached || !Number.isFinite(cached.createdAt) || cached.value == null) return { fresh: null, stale: null };
+  return {
+    fresh: Date.now() - cached.createdAt < ttlMs ? cached.value : null,
+    stale: Date.now() - cached.createdAt < CATALOG_MAX_STALE_MS ? cached.value : null,
+  };
 }
 
 async function setCatalogCache(key, value) {
-  await browser.storage.session.set({ [key]: { value, createdAt: Date.now() } });
+  const storage = browser.storage.local || browser.storage.session;
+  await storage.set({ [key]: { value, createdAt: Date.now() } });
+  if (!browser.storage.local) return;
+  const all = await browser.storage.local.get(null);
+  const entries = Object.entries(all)
+    .filter(([cacheKey, cached]) => cacheKey.startsWith(CATALOG_CACHE_PREFIX) && Number.isFinite(cached?.createdAt))
+    .sort((a, b) => b[1].createdAt - a[1].createdAt);
+  const expiredOrExcess = entries.slice(CATALOG_CACHE_MAX_ENTRIES);
+  if (expiredOrExcess.length) await browser.storage.local.remove(expiredOrExcess.map(([cacheKey]) => cacheKey));
+}
+
+function cachedCatalogRequest(key, ttlMs, load) {
+  if (catalogRequestsInFlight.has(key)) return catalogRequestsInFlight.get(key);
+  const request = catalogRequestQueue.then(async () => {
+    const cached = await getCatalogCache(key, ttlMs);
+    if (cached.fresh) return cached.fresh;
+    const cooldown = await activeRequestCooldown();
+    if (cooldown) return cached.stale || cooldown;
+    let result;
+    try { result = await load(); }
+    catch (error) {
+      if (cached.stale) return cached.stale;
+      throw error;
+    }
+    if (result?.ok) await setCatalogCache(key, result);
+    return result?.ok ? result : (cached.stale || result);
+  });
+  catalogRequestQueue = request.then(() => undefined, () => undefined);
+  catalogRequestsInFlight.set(key, request);
+  request.finally(() => {
+    if (catalogRequestsInFlight.get(key) === request) catalogRequestsInFlight.delete(key);
+  }).catch(() => {});
+  return request;
 }
 
 async function searchCatalog(message) {
   const query = typeof message.query === "string" ? message.query.trim().slice(0, 80) : "";
-  if (query.length < 2) return { ok: true, items: [] };
+  if (query.length < 3) return { ok: true, items: [] };
   const locale = catalogLocale(message.locale);
   const cacheKey = catalogCacheKey("search", query, locale);
-  const cached = await getCatalogCache(cacheKey);
-  if (cached) return cached;
-  const cooldown = await activeRequestCooldown();
-  if (cooldown) return cooldown;
-  const auth = await getCurrentAuth();
-  if (auth.error) return { ok: false, reason: auth.error };
-  const { response, data } = await catalogRequest("/content/v2/discover/search", {
-    q: query, n: 12, type: "series", locale,
-  }, auth.authorization);
-  if (!response.ok) return { ok: false, status: response.status, reason: "catalog_search_rejected" };
-  const items = (Array.isArray(data?.data) ? data.data.flatMap((group) => Array.isArray(group?.items) ? group.items : []) : [])
-    .filter((item) => item && typeof item === "object" && typeof item.id === "string")
-    .slice(0, 12)
-    .map((item) => ({ id: item.id, title: String(item.title || item.series_title || "Título sin nombre").slice(0, 180), description: String(item.description || "").slice(0, 320), image: String(item.images?.poster_tall?.[0]?.[0]?.source || "").slice(0, 1000), seasonCount: Number(item.series_metadata?.season_count) || 0 }));
-  const result = { ok: true, items };
-  await setCatalogCache(cacheKey, result);
-  return result;
+  return cachedCatalogRequest(cacheKey, CATALOG_SEARCH_TTL_MS, async () => {
+    const auth = await getCurrentAuth();
+    if (auth.error) return { ok: false, reason: auth.error };
+    const { response, data, retryAfter, upstreamCode } = await catalogRequest("/content/v2/discover/search", {
+      q: query, n: 12, type: "series", locale,
+    }, auth.authorization);
+    if (!response.ok) return { ok: false, status: response.status, upstreamCode, retryAfter, reason: "catalog_search_rejected" };
+    const items = (Array.isArray(data?.data) ? data.data.flatMap((group) => Array.isArray(group?.items) ? group.items : []) : [])
+      .filter((item) => item && typeof item === "object" && typeof item.id === "string")
+      .slice(0, 12)
+      .map((item) => ({ id: item.id, title: String(item.title || item.series_title || "Título sin nombre").slice(0, 180), description: String(item.description || "").slice(0, 320), image: String(item.images?.poster_tall?.[0]?.[0]?.source || "").slice(0, 1000), seasonCount: Number(item.series_metadata?.season_count) || 0 }));
+    return { ok: true, items };
+  });
 }
 
 async function getCatalogSeasons(message) {
   if (typeof message.seriesId !== "string" || !/^[A-Z0-9-]{8,40}$/i.test(message.seriesId)) return { ok: false, reason: "invalid_series_id" };
   const locale = catalogLocale(message.locale);
   const cacheKey = catalogCacheKey("seasons", message.seriesId, locale);
-  const cached = await getCatalogCache(cacheKey);
-  if (cached) return cached;
-  const cooldown = await activeRequestCooldown();
-  if (cooldown) return cooldown;
-  const auth = await getCurrentAuth();
-  if (auth.error) return { ok: false, reason: auth.error };
-  const cms = await getCmsCatalogAuth(auth.authorization);
-  const path = `/content/v2/cms/series/${encodeURIComponent(message.seriesId)}/seasons`;
-  const { response, data } = await catalogRequest(path, { locale, Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
-  if (!response.ok) return { ok: false, status: response.status, reason: "catalog_seasons_rejected" };
-  const result = { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 80).map((item) => ({ id: item.id, title: String(item.title || item.season_title || "Temporada").slice(0, 180), number: Number(item.season_number) || 0 })) };
-  await setCatalogCache(cacheKey, result);
-  return result;
+  return cachedCatalogRequest(cacheKey, CATALOG_SEASONS_TTL_MS, async () => {
+    const auth = await getCurrentAuth();
+    if (auth.error) return { ok: false, reason: auth.error };
+    const cms = await getCmsCatalogAuth(auth.authorization);
+    const path = `/content/v2/cms/series/${encodeURIComponent(message.seriesId)}/seasons`;
+    const { response, data, retryAfter, upstreamCode } = await catalogRequest(path, { locale, Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
+    if (!response.ok) return { ok: false, status: response.status, upstreamCode, retryAfter, reason: "catalog_seasons_rejected" };
+    return { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 80).map((item) => ({ id: item.id, title: String(item.title || item.season_title || "Temporada").slice(0, 180), number: Number(item.season_number) || 0 })) };
+  });
 }
 
 async function getCatalogEpisodes(message) {
   if (typeof message.seasonId !== "string" || !/^[A-Z0-9-]{8,40}$/i.test(message.seasonId)) return { ok: false, reason: "invalid_season_id" };
   const locale = catalogLocale(message.locale);
   const cacheKey = catalogCacheKey("episodes", message.seasonId, locale);
-  const cached = await getCatalogCache(cacheKey);
-  if (cached) return cached;
-  const cooldown = await activeRequestCooldown();
-  if (cooldown) return cooldown;
-  const auth = await getCurrentAuth();
-  if (auth.error) return { ok: false, reason: auth.error };
-  const cms = await getCmsCatalogAuth(auth.authorization);
-  const path = `/content/v2/cms/seasons/${encodeURIComponent(message.seasonId)}/episodes`;
-  const { response, data } = await catalogRequest(path, { locale, Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
-  if (!response.ok) return { ok: false, status: response.status, reason: "catalog_episodes_rejected" };
-  const result = { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 200).map((item) => ({ id: item.id, title: String(item.title || item.episode_title || "Episodio").slice(0, 180), number: Number(item.episode_number) || 0, duration: Number(item.duration_ms) || 0, episode: Number(item.episode_number) || 0, seasonTitle: String(item.season_title || "").slice(0, 180) })) };
-  await setCatalogCache(cacheKey, result);
-  return result;
+  return cachedCatalogRequest(cacheKey, CATALOG_EPISODES_TTL_MS, async () => {
+    const auth = await getCurrentAuth();
+    if (auth.error) return { ok: false, reason: auth.error };
+    const cms = await getCmsCatalogAuth(auth.authorization);
+    const path = `/content/v2/cms/seasons/${encodeURIComponent(message.seasonId)}/episodes`;
+    const { response, data, retryAfter, upstreamCode } = await catalogRequest(path, { locale, Policy: cms.policy, Signature: cms.signature, "Key-Pair-Id": cms.keyPairId }, auth.authorization);
+    if (!response.ok) return { ok: false, status: response.status, upstreamCode, retryAfter, reason: "catalog_episodes_rejected" };
+    return { ok: true, items: catalogItems(data).filter((item) => item && typeof item.id === "string").slice(0, 200).map((item) => ({ id: item.id, title: String(item.title || item.episode_title || "Episodio").slice(0, 180), number: Number(item.episode_number) || 0, duration: Number(item.duration_ms) || 0, episode: Number(item.episode_number) || 0, seasonTitle: String(item.season_title || "").slice(0, 180) })) };
+  });
 }
 
 function retryDelayMs(retryAfter) {
@@ -520,13 +560,31 @@ function retryDelayMs(retryAfter) {
 }
 
 async function setPlaybackCooldown(retryAfter) {
-  const until = Date.now() + retryDelayMs(retryAfter);
-  await browser.storage.session.set({ [COOLDOWN_KEY]: until });
+  const storage = browser.storage.local || browser.storage.session;
+  const { [COOLDOWN_KEY]: previousUntil } = await storage.get(COOLDOWN_KEY);
+  const until = Math.max(Date.now() + retryDelayMs(retryAfter), Number.isFinite(previousUntil) ? previousUntil : 0);
+  await storage.set({ [COOLDOWN_KEY]: until });
   return Math.ceil((until - Date.now()) / 1000);
 }
 
+async function recordRateLimit(status, upstreamCode, retryAfter) {
+  if (status !== 429 && upstreamCode !== "4294") return 0;
+  return setPlaybackCooldown(retryAfter);
+}
+
 async function activeRequestCooldown() {
-  const { [COOLDOWN_KEY]: cooldownUntil } = await browser.storage.session.get(COOLDOWN_KEY);
+  const storage = browser.storage.local || browser.storage.session;
+  const { [COOLDOWN_KEY]: storedCooldown } = await storage.get(COOLDOWN_KEY);
+  const { [COOLDOWN_KEY]: sessionCooldown } = browser.storage.session === storage
+    ? { [COOLDOWN_KEY]: storedCooldown }
+    : await browser.storage.session.get(COOLDOWN_KEY);
+  const cooldownUntil = Math.max(
+    Number.isFinite(storedCooldown) ? storedCooldown : 0,
+    Number.isFinite(sessionCooldown) ? sessionCooldown : 0,
+  );
+  if (cooldownUntil > (Number.isFinite(storedCooldown) ? storedCooldown : 0) && browser.storage.local) {
+    await browser.storage.local.set({ [COOLDOWN_KEY]: cooldownUntil });
+  }
   if (!Number.isFinite(cooldownUntil) || cooldownUntil <= Date.now()) return null;
   return {
     ok: false,
@@ -542,6 +600,7 @@ async function activeRequestCooldown() {
 async function invalidatePlayback(episodeId, token, authorization, usesStreamLimits) {
   if (!usesStreamLimits) return true;
   if (!token) return false;
+  if (await activeRequestCooldown()) return false;
   const url = "https://www.crunchyroll.com/playback/v1/token/" +
     encodeURIComponent(episodeId) + "/" + encodeURIComponent(token);
   try {
@@ -551,6 +610,7 @@ async function invalidatePlayback(episodeId, token, authorization, usesStreamLim
       credentials: "omit",
       cache: "no-store",
     });
+    await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", response.headers.get("retry-after") || "");
     return response.ok || response.status === 404;
   } catch {
     return false;
@@ -655,6 +715,8 @@ async function fetchLicense(message) {
     await browser.storage.session.remove(storageKey);
     return { ok: false, reason: "playback_session_expired" };
   }
+  const cooldown = await activeRequestCooldown();
+  if (cooldown) return cooldown;
 
   const response = await fetch(LICENSE_URL, {
     method: "POST",
@@ -669,6 +731,8 @@ async function fetchLicense(message) {
     credentials: "omit",
     cache: "no-store",
   });
+  const retryAfter = response.headers.get("retry-after") || "";
+  const rateLimitSeconds = await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", retryAfter);
   const bytes = new Uint8Array(await response.arrayBuffer());
   const contentType = response.headers.get("content-type") || "application/octet-stream";
   let licenseFormat = "binary";
@@ -705,6 +769,7 @@ async function fetchLicense(message) {
     licenseFormat,
     bodyBase64: bytesToBase64(licenseBytes),
     upstreamCode: response.headers.get("x-cr-error-code") || "",
+    retryAfter: retryAfter || (rateLimitSeconds ? String(rateLimitSeconds) : ""),
   };
 }
 
@@ -729,6 +794,8 @@ async function fetchPlaybackResource(message) {
     return { ok: false, reason: "resource_host_or_path_not_allowed" };
   }
   if (message.method && message.method !== "GET") return { ok: false, reason: "resource_method_not_allowed" };
+  const cooldown = await activeRequestCooldown();
+  if (cooldown) return cooldown;
   const headers = { Accept: "*/*" };
   if (isPrimaryHostResource) {
     const auth = await getCurrentAuth();
@@ -748,6 +815,8 @@ async function fetchPlaybackResource(message) {
     cache: "no-store",
     redirect: "follow",
   });
+  const retryAfter = response.headers.get("retry-after") || "";
+  const rateLimitSeconds = await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", retryAfter);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_RESOURCE_BYTES) return { ok: false, status: response.status, reason: "resource_too_large" };
   if (target.pathname.endsWith("/manifest.mpd") && response.ok) {
@@ -782,6 +851,7 @@ async function fetchPlaybackResource(message) {
     edgeDiagnostics,
     bodyBase64: bytesToBase64(bytes),
     upstreamCode: response.headers.get("x-cr-error-code") || "",
+    retryAfter: retryAfter || (rateLimitSeconds ? String(rateLimitSeconds) : ""),
   };
 }
 
@@ -799,6 +869,8 @@ async function fetchSubtitleData(message) {
   }
   const track = playback.subtitleTracks?.[message.trackIndex];
   if (!track || !allowedSubtitleUrl(track.url)) return { ok: false, reason: "subtitle_not_in_playback_catalog" };
+  const cooldown = await activeRequestCooldown();
+  if (cooldown) return cooldown;
   const response = await fetch(track.url, {
     method: "GET",
     headers: { Accept: "text/vtt, text/plain, application/octet-stream, */*" },
@@ -806,6 +878,8 @@ async function fetchSubtitleData(message) {
     cache: "no-store",
     redirect: "follow",
   });
+  const retryAfter = response.headers.get("retry-after") || "";
+  const rateLimitSeconds = await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", retryAfter);
   const finalUrl = new URL(response.url || track.url);
   if (!allowedSubtitleUrl(finalUrl.href)) return { ok: false, status: response.status, reason: "subtitle_redirect_host_not_allowed" };
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -816,14 +890,18 @@ async function fetchSubtitleData(message) {
     contentType: response.headers.get("content-type") || "text/plain",
     format: track.format,
     bodyBase64: bytesToBase64(bytes),
+    upstreamCode: response.headers.get("x-cr-error-code") || "",
+    retryAfter: retryAfter || (rateLimitSeconds ? String(rateLimitSeconds) : ""),
   };
 }
 
 async function currentStatus() {
   await extensionStateReady;
   const auth = await getCurrentAuth(false);
+  const cooldown = await activeRequestCooldown();
+  const cooldownSeconds = cooldown ? Number(cooldown.retryAfter) || 0 : 0;
   const { [AUTH_CLIENT_KEY]: client } = await browser.storage.session.get(AUTH_CLIENT_KEY);
-  return auth.error ? { enabled: extensionEnabled, connected: false, reason: auth.error } : {
+  return auth.error ? { enabled: extensionEnabled, connected: false, reason: auth.error, cooldownSeconds } : {
     enabled: extensionEnabled,
     connected: true,
     ageSeconds: auth.ageSeconds,
@@ -831,6 +909,7 @@ async function currentStatus() {
     expirySource: auth.expirySource,
     directRefreshPrepared: typeof client === "string",
     lastRefreshMethod,
+    cooldownSeconds,
   };
 }
 
@@ -862,7 +941,8 @@ async function forgetStoredState() {
   const authValue = values[STORAGE_KEY];
   let released = 0;
   let releaseFailures = 0;
-  if (extensionEnabled && authValue && validBearer(authValue.authorization)) {
+  const cooldown = await activeRequestCooldown();
+  if (!cooldown && extensionEnabled && authValue && validBearer(authValue.authorization)) {
     for (const [key, playback] of Object.entries(values)) {
       if (!key.startsWith(PLAYBACK_PREFIX) || !playback?.usesStreamLimits) continue;
       const ok = await invalidatePlayback(playback.episodeId, playback.playbackToken, authValue.authorization, true);
@@ -871,9 +951,14 @@ async function forgetStoredState() {
     }
   }
   await browser.storage.session.remove(Object.keys(values).filter((key) =>
-    key === STORAGE_KEY || key === AUTH_CLIENT_KEY || key.startsWith(PLAYBACK_PREFIX) || key.startsWith(CATALOG_CACHE_PREFIX)));
+    key === STORAGE_KEY || key === AUTH_CLIENT_KEY || key.startsWith(PLAYBACK_PREFIX) ||
+    key.startsWith(CATALOG_CACHE_PREFIX) || key.startsWith(LEGACY_CATALOG_CACHE_PREFIX)));
+  if (browser.storage.local && typeof browser.storage.local.remove === "function") {
+    const localValues = await browser.storage.local.get(null);
+    await browser.storage.local.remove(Object.keys(localValues).filter((key) => key.startsWith(CATALOG_CACHE_PREFIX)));
+  }
   lastRefreshMethod = "";
-  return { ok: true, released, releaseFailures };
+  return { ok: true, released, releaseFailures, skippedReleaseForCooldown: Boolean(cooldown) };
 }
 
 browser.runtime.onMessage.addListener(async (message, sender) => {
@@ -903,10 +988,14 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
     return getCatalogEpisodes(message).catch((error) => ({ ok: false, reason: error?.message || "catalog_episodes_failed" }));
   }
   if (message.type === "CR_LOCAL_BRIDGE_PLAYBACK") {
+    if (playbackRequestInFlight) {
+      return { ok: false, reason: "playback_request_in_progress" };
+    }
+    playbackRequestInFlight = true;
     return fetchPlayback(message).catch((error) => ({
       ok: false,
       reason: `${error?.name || "Error"}: ${error?.message || "network failure"}`,
-    }));
+    })).finally(() => { playbackRequestInFlight = false; });
   }
   if (message.type === "CR_LOCAL_BRIDGE_LICENSE") {
     return fetchLicense(message).catch((error) => ({
@@ -930,3 +1019,4 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
 });
 
 browser.runtime.onInstalled.addListener(() => browser.storage.session.remove([STORAGE_KEY, AUTH_CLIENT_KEY]));
+

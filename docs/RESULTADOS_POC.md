@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 30633)
+Total output lines: 745
+
 # Prueba local de viabilidad: Shaka + Widevine y Crunchyroll
 
 > Registro histórico. Las rutas `outputs/...` y los nombres de archivo anteriores se conservan para identificar las pruebas originales. El flujo actual está en `web/player.html` y `extension/`; la arquitectura y el estado vigente se explican en el README de la raíz.
@@ -34,7 +37,15 @@ La prueba local `extension/tests/toggle.cjs` comprueba el estado persistente, el
 
 **Auditoría local del código:** una recarga de un enlace con `episode=` iniciaba playback automáticamente. Además, si el payload de playback tenía pocas pistas de subtítulos, el background podía hacer hasta tres GET de playback y dos DELETE de liberación en un solo inicio. La restauración del selector volvía a consultar temporadas y episodios y los resultados no estaban cacheados entre recargas.
 
-**Cambios locales:** se quitó el autoplay al cargar un enlace; ahora hace falta una acción de reproducción. Se eliminó la consulta adicional de playback para descubrir subtítulos de la versión original, por lo que cada inicio normal vuelve a una solicitud de playback (más la posible liberación de la sesión previa y las llamadas de licencia/segmentos normales). Estado de extensión al abrir la página ahora es de solo lectura y no intenta renovar credenciales. Búsquedas, temporadas y episodios se guardan en `browser.storage.session` durante 10 minutos, incluido entre recargas de pestaña en la misma sesión del navegador. Mientras está activo el cooldown, el bridge también bloquea búsquedas de catálogo no cacheadas antes de que puedan renovar sesión o enviar una solicitud.
+**Cambios locales anteriores:** se quitó el autoplay al cargar un enlace; ahora hace falta una acción de reproducción. Se eliminó la consulta adicional de playback para descubrir subtítulos de la versión original, por lo que cada inicio normal vuelve a una solicitud de playback (más la posible liberación de la sesión previa y las llamadas de licencia/segmentos normales). Estado de extensión al abrir la página ahora es de solo lectura y no intenta renovar credenciales. El catálogo se cacheaba en `browser.storage.session` durante 10 minutos. Mientras está activo el cooldown, el bridge bloquea búsquedas de catálogo no cacheadas antes de que puedan renovar sesión o enviar una solicitud.
+
+## Reducción adicional de consultas de catálogo (2026-12-01)
+
+La revisión posterior encontró que el autocompletado podía consultar por cada pausa de escritura desde dos caracteres y que su caché de 10 minutos desaparecía al cerrar Firefox. La búsqueda ahora espera 800 ms y requiere tres caracteres. Búsquedas repetidas, temporadas y episodios se guardan sin credenciales en `browser.storage.local`, con vencimientos de 24 horas, 7 días y 12 horas respectivamente, y un máximo de 200 claves. Solicitudes iguales comparten una sola operación; las distintas se procesan de una en una. Si el dato venció pero existe uno de menos de 30 días, se usa como respaldo ante el cooldown o un fallo del servicio. **Olvidar sesión** elimina también ese catálogo local.
+
+El cooldown también se persiste en `browser.storage.local` para no perderse al reiniciar Firefox; se mantiene aunque se olvide la sesión y cualquier `Retry-After` nuevo se respeta. Se activa ante 429/4294 observados en catálogo, playback, liberación, licencia, manifiesto/segmentos y subtítulos. El complemento permite un inicio de playback a la vez entre pestañas del mismo perfil, sin compartir tokens ni sesiones de reproducción.
+
+Esto baja consultas repetidas en un perfil de Firefox y permite mostrar catálogo cacheado durante una pausa. No coordina la caché entre navegadores o dispositivos: como el límite reportado es por cuenta, una caché local no puede controlar el tráfico de otras personas. El playback nuevo, la licencia y los segmentos requieren solicitudes propias del servicio por reproducción y no se cachean. La investigación encontró clientes comunitarios que consultan metadatos con autenticación anónima, pero esa vía requiere credenciales Basic de cliente que el proyecto prohíbe guardar; tampoco está confirmado que funcione con la sesión web capturada ni que evite límites por IP. No se incorporó ni se probó esa vía. La cuota exacta, el peso de cada endpoint y el efecto de concurrencia entre dispositivos siguen sin medirse; no se puede prometer que estos cambios eviten todo 429.
 
 **Límites del diagnóstico:** la causa exacta del 4294 de la cuenta no puede atribuirse solo a una recarga ni a una llamada concreta sin registros de red previos. Esta auditoría sí encontró que la POC generaba tráfico extra evitable. No se borra ni acorta el cooldown devuelto por Crunchyroll y no se intenta sortear el bloqueo; la reproducción puede probarse de nuevo cuando termine el intervalo indicado por el servicio. Los segmentos de CDN y la licencia siguen siendo solicitudes normales de cada reproducción.
 
@@ -272,253 +283,7 @@ Fuentes:
 Conclusión de esta ronda: el login embebido es un avance técnico concreto, pero no desbloquea un player embebido. No declaro imposible toda solución futura: un SDK/embed oficial, OAuth público con permisos de playback o cambios del player podrían cambiar el resultado. Con lo comprobado hoy no puedo afirmar que una página web independiente pueda reproducir un título Crunchyroll con solo iniciar sesión; las implementaciones comunitarias prueban que hay clientes alternativos, pero dependen de flujos privados/no oficiales que no se ejecutaron aquí.
 ### POST real sin autenticación (2026-11-30)
 
-Creé `license-post-check.html` para enviar desde `http://localhost:8080` un `POST` vacío al endpoint Widevine con `credentials: "omit"` y `Content-Type: application/octet-stream`. No se usaron Authorization, cookies ni un challenge Widevine.
-
-| Observación | Resultado |
-| --- | --- |
-| `fetch()` desde el navegador | `TypeError: Failed to fetch`. |
-| Mismo POST con `curl.exe`, cabecera `Origin: http://localhost:8080` | HTTP 401; código de error `x-cr-error-code: 4014`; la respuesta observada no incluía `Access-Control-Allow-Origin`. |
-| Preflight OPTIONS medido previamente | HTTP 204 y ACAO para localhost, con POST y Authorization permitidos. |
-
-Esto confirma un impedimento adicional en la ruta anónima: el preflight pasa, pero el POST no autenticado recibe 401 y su respuesta no es legible por JavaScript debido a CORS. **No permite concluir** si una licencia válida, con autorización de cuenta y challenge real, incluiría ACAO o podría completarse. Tampoco se intentó ese pedido: no se contaba con un flujo de playback autorizado ni se enviaron credenciales/challenge.
-
-### Estado de sesión para la prueba autenticada
-
-Al revisar el mismo navegador de prueba en una pestaña oficial de episodio, Crunchyroll mostró la opción `Acceder` y la oferta de Premium; no había sesión autenticada disponible en ese perfil. Por tanto, el POST de licencia autenticado y la prueba de cookies en contexto embebido siguen pendientes. La pantalla SSO pública permanece abierta dentro de la página local para que el usuario pueda introducir allí la cuenta directamente; no se solicita compartir contraseña, código de verificación ni token por chat.
-
-### Resultado tras el intento de acceso del usuario (2026-11-30)
-
-Después de que el usuario intentara iniciar sesión en el iframe, el frame seguía en `sso.crunchyroll.com/es-es/login?return_url=.../authorize` y la forma aparecía vacía, sin error accesible/visible. Abrí una segunda pestaña oficial de Crunchyroll dentro del mismo navegador de prueba: también mostró `Acceder` y `Prueba Premium gratis`, sin sesión autenticada. Por ello, no quedó autenticación persistente en este perfil. La evidencia no permite decidir si el formulario no se envió, si la validación falló o si un problema de cookies de terceros interrumpió el callback; no se recogió información de formulario ni se inspeccionó ningún token.
-
-Para aislar esas causas quedó abierta la página de inicio oficial de SSO en contexto principal, con campos vacíos. La siguiente comprobación requiere que el usuario complete él mismo ese formulario; después se comprobará si el acceso funciona en contexto principal y si el iframe local hereda sesión. Esto es una prueba diagnóstica temporal, no el flujo propuesto para uso normal.
-
-## Pruebas autenticadas y APIs comunitarias (2026-11-30, actualización)
-
-Esta sección reemplaza las notas anteriores que decían que no había sesión iniciada: el usuario inició sesión directamente en la página oficial, y el navegador confirmó una sesión activa en esa pestaña. No exporté cookies, contraseñas, códigos OAuth, tokens de sesión ni datos del perfil. La POC local no recibió credenciales.
-
-| Prueba | Evidencia observada | Diagnóstico |
-| --- | --- | --- |
-| Reproducción oficial autenticada | El episodio oficial se reprodujo. El reloj avanzó de aproximadamente 0:25 a 1:20 y después se pausó desde el reproductor oficial. | La sesión y la cuenta permiten playback normal en Crunchyroll. |
-| El mismo episodio dentro de `episode-check.html` en localhost | El subframe volvió a mostrar `chrome-error://chromewebdata/` y “www.crunchyroll.com rechazó la conexión”. | La sesión iniciada no elimina el bloqueo de framing de la página de episodio. La respuesta anónima observada previamente para esa URL incluía `X-Frame-Options: DENY`. |
-| Formulario SSO oficial en iframe local | El frame local volvió a mostrar el formulario de acceso vacío, aunque el dominio oficial tenía una sesión activa en la página superior. | No se propagó una sesión observable al contexto embebido. Esto es consistente con aislamiento de cookies entre contextos, pero no permite identificar por sí solo qué política o paso de retorno causó el resultado. No se introdujeron credenciales en el formulario local. |
-| `GET https://www.crunchyroll.com/accounts/v1/me` desde localhost con `credentials: include` | `fetch()` devolvió `TypeError: Failed to fetch`; la respuesta de control sin autenticación fue HTTP 401 y no incluyó ACAO. El cuerpo se canceló sin leerlo. | La página local no puede leer esta API usando las cookies de la sesión del dominio oficial en esta prueba. |
-| `POST` vacío a `/license/v1/license/widevine` desde localhost | `fetch()` devolvió `TypeError: Failed to fetch`. Control con curl sin Authorization/cookies/challenge: HTTP 401 (`x-cr-error-code: 4014`) y sin ACAO. | El OPTIONS 204 favorable no se extiende al POST fallido. No se pidió licencia válida ni se envió un challenge Widevine. |
-| `OPTIONS` del servicio privado `GET /playback/v3/GN7UD1427/web/chrome/play` desde localhost | HTTP 204; ACAO `http://localhost:8080`; autoriza métodos/cabeceras solicitados. | El preflight permite técnicamente una petición del origen local. |
-| GET del mismo servicio de playback, sin credenciales | HTTP 401 y sin ACAO en la respuesta. | CORS/preflight no otorga sesión ni derecho de playback. No se obtuvo manifiesto, token de stream ni metadatos de licencia. |
-| `OPTIONS` y POST a los endpoints `/auth/v1/token` y `https://beta-api.crunchyroll.com/auth/v1/token`, sin credenciales | OPTIONS respondió HTTP 200 sin ACAO/ACAM/ACAH; POST vacío respondió HTTP 401 sin ACAO. Una prueba de navegador con un bearer sintético inválido terminó en `TypeError: Failed to fetch` durante el preflight. | La página web local no tiene un camino CORS observado para autenticarse directamente en esas rutas. El bearer usado fue una cadena inválida de prueba, no un secreto. |
-| Variantes OAuth anónimas con redirect localhost | El SSO devolvió HTML genérico “Something went wrong” para los redirects locales ensayados; no se envió ni recibió código de autorización. | No se validó un redirect OAuth local utilizable para la web independiente. Las variantes de response type probadas no constituyen un protocolo público confirmado. |
-
-### Vigencia y alcance de la alternativa no oficial
-
-La biblioteca comunitaria `crunchyroll-rs` continúa publicada (versión visible en Docs.rs: 0.19.1) y se declara explícitamente como cliente de una API no documentada, sin afiliación ni autorización de Crunchyroll. Su documentación describe login por OAuth code, refresh token o cookie de navegador `etp_rt`; también avisa que las credenciales Basic de plataforma rotan, que cambia la compatibilidad por plataforma y que Cloudflare puede bloquear solicitudes automatizadas. Su módulo de playback implementa el endpoint privado `/playback/v3/.../play` y modela una URL de manifiesto, token de stream e información DRM Widevine. Eso demuestra que hay clientes comunitarios activos que hablan con partes del servicio privado; no equivale a un SDK web oficial ni demuestra que su sesión o tokens puedan usarse desde un navegador externo.
-
-No probé `login_with_etp_rt`: la propia biblioteca requiere copiar una cookie de sesión desde el navegador, y extraerla no era necesario para diagnosticar la POC web. Tampoco ejecuté el login comunitario con contraseña/OAuth, ni pedí un manifiesto o licencia con la cuenta del usuario. Esa ruta implicaría mover un secreto de sesión a un cliente no oficial, depende de credenciales de plataforma privadas/rotativas y el flujo de OAuth local ya no obtuvo un callback funcional. No incluir cookies, refresh tokens, códigos OAuth ni credenciales de plataforma en el repositorio es una condición expresa de esta POC.
-
-### Resultado técnico actualizado
-
-- **La reproducción Premium funciona** en la página oficial, en la sesión del navegador probada.
-- **La integración por iframe del episodio falla** incluso en la misma sesión: el navegador rechaza el frame.
-- **La página local no lee las APIs autenticadas** en las pruebas realizadas: las respuestas de error 401 no habilitan CORS; el endpoint de sesión devolvió error de red a `fetch()`.
-- **Hay una API privada de playback implementada por clientes comunitarios**, pero su existencia no prueba compatibilidad como página web simple. Requiere autenticación de cliente/sesión y devuelve información DRM; la llamada anónima local fue 401. La ruta OAuth localhost probada no produjo un callback aprovechable.
-- **Shaka/Widevine genérico funciona** en la prueba pública; no se realizó playback Crunchyroll en Shaka. No se enviaron challenges reales a Crunchyroll, no se solicitaron licencias válidas, no se extrajeron claves y no se alteró el DRM.
-
-**Conclusión de la prueba local:** con los resultados presentes, no hay una ruta de navegador web independiente verificada que permita abrir solo la watch party, autenticar la cuenta y presentar un reproductor propio de Crunchyroll. Los impedimentos comprobados son separados: framing del episodio, acceso CORS a APIs en respuestas autenticadas/401, y ausencia de un flujo público OAuth local probado. Los clientes no oficiales muestran que existe ingeniería comunitaria de la API privada, por lo que no concluyo que todo cliente técnicamente imaginable sea imposible; no prueban que pueda hacerse sin un componente privilegiado o una ruta de autenticación privada ni que esté autorizada para integrar/transmitir el catálogo. Para avanzar sin ese riesgo técnico y de autorización se necesitaría un embed/SDK o acuerdo de playback de Crunchyroll. No se usó acceso de credenciales copiado del navegador ni se guardaron secretos.
-
-Fuentes técnicas para la revisión comunitaria:
-
-- [README de crunchyroll-rs en Docs.rs](https://docs.rs/crate/crunchyroll-rs/latest/source/README.md)
-- [Métodos de autenticación de CrunchyrollBuilder](https://crunchy-labs.github.io/crunchyroll-rs/crunchyroll_rs/auth/struct.CrunchyrollBuilder.html)
-- [Implementación comunitaria del modelo de playback y DRM](https://github.com/crunchy-labs/crunchyroll-rs/blob/master/src/media/stream.rs)
-
-## Búsqueda de motores e integraciones alternativas a Shaka (2026-11-30)
-
-Revisé alternativas de reproductor web, clientes de escritorio y addons existentes. Esto amplía las opciones técnicas; no modifica los resultados locales de framing, CORS o autenticación. Las funciones de los proyectos comunitarios se documentan como afirmaciones de sus propios autores y no como pruebas ejecutadas aquí.
-
-| Opción | Plataforma y evidencia | ¿Ayuda al objetivo de reproductor propio en una web? |
-| --- | --- | --- |
-| **dash.js** | Cliente de referencia DASH; documenta EME/Widevine, URL de licencia, cabeceras propias y niveles de robustez. | Es el reemplazo web más directo para probar si se obtiene un MPD válido. No resuelve sesión Crunchyroll, acceso al endpoint privado ni políticas CORS. Buena alternativa técnica a Shaka, sin ventaja de autorización. |
-| **Video.js + VHS + videojs-contrib-eme** | Reproductor web con soporte EME/Widevine, encabezados de licencia y DASH/HLS mediante sus componentes. El plugin se declara en estado “Stable”. | Puede sustituir UI y motor de Shaka; mantiene las mismas dependencias de navegador/EME, manifiesto, autorización de licencia y CORS. No existe una integración de Crunchyroll confirmada por ese proyecto. |
-| **hls.js** | Cliente HLS con soporte EME para Widevine/PlayReady/FairPlay en las variantes compatibles. | Alternativa si el servicio devuelve HLS compatible. La implementación de Crunchyroll revisada por la comunidad modela streams DASH/MPD, por lo que HLS.js no es la primera apuesta para el episodio probado; hay que confirmar formato por stream. |
-| **Bitmovin Player Web (comercial)** | EME/Widevine, configuración de encabezados y transformación de solicitudes/respuestas de licencia. | Puede ahorrar trabajo de compatibilidad del motor, pero no entrega credenciales, permisos de playback ni una API de Crunchyroll. Requiere evaluar licencia/precio y probar el mismo endpoint autorizado. |
-| **Electron con runtime CastLabs Widevine** | El cliente abierto [Crunchyroll For Desktop](https://github.com/Zyhloh/Unofficial-Crunchyroll-For-Desktop) declara playback del catálogo en una build de Electron con Widevine y VMP firmado; requiere instalar la app, cuenta EVS para construir y la firma VMP. Su modo de desarrollo no reproduce DRM según su README. | Evidencia de una ruta de escritorio con DRM que mantiene Crunchyroll como sitio cargado dentro de una app. No es una web independiente ni coloca el video en el sitio de watch party. Puede servir como referencia si se aceptara una app instalada. No instalé ni ejecuté este proyecto. |
-| **Addon Crunchyroll para Kodi (smirgol)** | El repositorio [smirgol/plugin.video.crunchyroll](https://github.com/smirgol/plugin.video.crunchyroll) declara activación de cuenta por código/QR, playback Premium, perfiles y estadísticas sincronizadas. El historial visible llega a octubre de 2026 y la documentación recomienda Kodi actual. Kodi InputStream Adaptive admite DASH/HLS y Widevine cuando hay un CDM disponible. | Es el candidato comunitario más fuerte para afirmar que la API privada puede sostener un cliente no oficial de reproducción en una app separada. Requiere Kodi y no es un motor embebible para una página web. README e historial son evidencia del proyecto; no lo ejecuté con tu cuenta. |
-| **Kodi InputStream Adaptive por sí solo** | Módulo Kodi para DASH/HLS y DRM, incluido Widevine en plataformas compatibles con CDM instalado. | Es backend de reproducción para Kodi, no una librería web. Sirve para estudiar la integración comunitaria, no para eliminar la dependencia de app. |
-| **Abode / sincronización de players oficiales** | Su adapter controla el player oficial desde una extensión. En este proyecto solo pasó su suite unitaria (22 archivos, 268 pruebas); el usuario rechazó instalar la extensión y no se verificó E2E autenticado. | Evita construir el player/flujo DRM, pero cada participante usa su player oficial y hace falta una extensión. No cumple el requisito de una sola web sin instalación. |
-| **SharePlay oficial** | Sincronización oficial entre usuarios en apps/dispositivos Apple compatibles, con las condiciones indicadas por Crunchyroll. | Opción autorizada de watch party; cada participante ve en la app oficial y no en un reproductor propio. |
-
-### Diferencia práctica entre los motores web
-
-Cambiar Shaka por dash.js, Video.js o Bitmovin podría resolver un bug específico del parser DASH, un formato de challenge o la adaptación de una respuesta de licencia. No puede quitar `X-Frame-Options: DENY`, iniciar sesión por el usuario ni convertir un 401 sin ACAO en una respuesta utilizable. Si el backend privado devuelve un MPD y la licencia autoriza a ese CDM, cualquiera de los motores EME compatibles podría ser candidato; el proveedor de licencia decide si acepta el contexto/dispositivo. Es una inferencia del soporte EME documentado y de los resultados observados, no una prueba de playback Crunchyroll con esos motores.
-
-El camino de trabajo web más sensato, si se continúa la POC de reproductor propio, es mantener Shaka como primera opción porque ya se verificó su vector Widevine y el manejo de respuesta JSON, y probar dash.js como comparación real para DASH. Video.js/Bitmovin serían una tercera comparación si dash.js/EME da errores de interoperabilidad. Ninguna prueba debe interpretar una licencia aceptada en un motor alternativo como autorización para compartir el stream entre dos cuentas; autenticación y derecho de playback siguen siendo independientes.
-
-### Opciones ordenadas por cercanía al objetivo
-
-1. **Web sin instalación, player propio:** técnicamente plausible pero no demostrado. Requiere obtener un flujo de playback de Crunchyroll autenticado, conservar las verificaciones Widevine y encontrar una forma de manejar API/licencia que el navegador permita. Los motores alternativos no reducen esos requisitos.
-2. **App instalada, mantener el player oficial dentro de una ventana:** el proyecto Electron con CastLabs es una ruta publicada. Necesita distribución/instalación y VMP firmado; no da un player de Crunchyroll embebido en la web de la party.
-3. **App instalada, player nativo comunitario:** Kodi + addon es una ruta publicada con device activation, Premium y playback según el proyecto; también requiere instalación y su propia interfaz.
-4. **Sin app propia, sincronizar reproducción oficial:** SharePlay en el ecosistema soportado; fuera de él, las extensiones tipo Abode coordinan players oficiales, con instalación.
-
-### Alcance y siguiente comprobación técnica
-
-Esta búsqueda confirma más opciones que Shaka, pero no una alternativa mágica que quite las restricciones específicas de Crunchyroll. A nivel de reproductor web, dash.js es el siguiente motor con mayor valor de prueba; a nivel de integración real vigente, Kodi es el hallazgo comunitario más concreto; a nivel de DRM en una aplicación desktop, CastLabs/Electron es el hallazgo más directo. Los tres caminos requieren resolver autenticación y playback por separado y no convierten al sitio de Crunchyroll en un iframe permitido. No ejecuté instalaciones de Kodi/CastLabs ni envié solicitudes de playback autenticadas.
-
-Fuentes consultadas:
-
-- [dash.js: DRM y Widevine](https://github.com/Dash-Industry-Forum/dash.js/blob/development/docs/site/pages/usage/drm.md)
-- [Video.js EME](https://github.com/videojs/videojs-contrib-eme)
-- [Video.js HTTP Streaming (HLS/DASH)](https://github.com/videojs/http-streaming)
-- [hls.js: EME y DRM](https://github.com/video-dev/hls.js)
-- [Bitmovin: DRM protegido y transformaciones de licencia](https://developer.bitmovin.com/playback/docs/drm-protected-playback)
-- [CastLabs: Widevine y VMP](https://castlabs.com/security/widevine-certification/)
-- [Kodi InputStream Adaptive](https://github.com/xbmc/inputstream.adaptive)
-- [Addon comunitario de Crunchyroll para Kodi](https://github.com/smirgol/plugin.video.crunchyroll)
-- [Cliente desktop comunitario con Electron/CastLabs](https://github.com/Zyhloh/Unofficial-Crunchyroll-For-Desktop)
-
-## Pruebas locales comparativas de motores web (2026-11-30)
-
-Para no limitar la POC a Shaka, probé dash.js, Video.js con `videojs-contrib-eme` y hls.js en el navegador integrado, desde las páginas locales servidas por `http://localhost:8080`. Los tres utilizaron únicamente vectores públicos de demostración Widevine y el endpoint de ensayo de Shaka. No se conectaron a Crunchyroll ni se usaron credenciales. Las tres pruebas pausaron automáticamente cerca de los 6 segundos.
-
-| Motor | Vector | Resultado observado | Diagnóstico |
-| --- | --- | --- | --- |
-| dash.js 5.3.0 | Sintel Widevine DASH (`sintel-widevine/dash.mpd`) | Playback llegó a 6.048 s; `paused=true`, `readyState=4`, 1024×436 y 149 fotogramas. El estado confirmó manifiesto cargado y playback Widevine iniciado. | Funciona con DASH+Widevine en este navegador. |
-| Video.js 8.24.2 + `videojs-contrib-eme` 5.5.2 | Mismo Sintel Widevine DASH | Playback llegó a 6.052 s; `paused=true`, `readyState=4`, 640×273 y 108 fotogramas. El estado confirmó playback iniciado. | Funciona con DASH+EME/Widevine en este navegador. |
-| hls.js 1.7.4 | Angel One Widevine HLS (`angel-one-widevine-hls/hls.m3u8`) | Playback llegó a 6.049 s; `paused=true`, `readyState=4`, 192×144 y 156 fotogramas. El estado confirmó que se alcanzó el límite de pausa. | Funciona con HLS+EME/Widevine en este navegador. El vector público usado tiene resolución baja. |
-| Shaka 5.3.6 | Sintel Widevine DASH con respuesta JSON de ensayo adaptada, en prueba previa | Llegó a 6 s, `readyState=4`, 1282×546, 152 fotogramas, 2 solicitudes/respuestas de licencia y 0 errores. | También funciona; está verificado en la POC previa. |
-
-Esto **descarta que Shaka sea un requisito técnico exclusivo** para playback Widevine en el navegador. También confirma que hay motores alternativos para DASH y HLS. No demuestra acceso a Crunchyroll: todos los motores consumieron un manifiesto de demostración y una licencia de ensayo; ninguno obtuvo playback, manifiesto o licencia de Crunchyroll.
-
-Corrección de la nota inmediatamente anterior: entonces no había encontrado un manifiesto HLS Widevine para hls.js. Posteriormente se localizó el vector público `angel-one-widevine-hls/hls.m3u8` en el catálogo de assets de Shaka y la prueba de hls.js sí pasó.
-
-Quedan para investigación web sin instalación: probar un flujo autenticado de playback Crunchyroll con cada motor solo después de contar con el manifiesto y la autorización de licencia; comprobar si un backend de la aplicación puede hacer de puente CORS/autenticación manteniendo EME/Widevine en el navegador; y revisar otros motores comerciales si se necesita soporte/compatibilidad del proveedor. La sustitución de motor no elimina X-Frame-Options ni consigue credenciales o permisos de playback.
-
-Artefactos locales (servidos temporalmente en `localhost:8080`; no contienen credenciales):
-
-- `outputs/player-alternatives.html`
-- `outputs/dashjs-widevine-check.html`
-- `outputs/videojs-eme-widevine-check.html`
-- `outputs/hlsjs-widevine-check.html`
-
-Fuente del vector HLS localizado: [assets públicos Widevine/HLS de Shaka](https://storage.googleapis.com/shaka-demo-assets/angel-one-widevine-hls/hls.m3u8). Fuente general de EME/DRM hls.js: [repositorio hls.js](https://github.com/video-dev/hls.js).
-
-## Ronda adicional web-only: autenticación de dispositivo e iframe Vilos (2026-11-30)
-
-Se inspeccionó el flujo de autenticación por código que implementa el addon comunitario `smirgol/plugin.video.crunchyroll`, sin ejecutarlo ni usar sus secretos de plataforma. El código solicita y sondea el código desde un cliente HTTP nativo y usa un identificador Basic de plataforma Android TV. Esto evita las restricciones CORS del navegador por arquitectura; no es un flujo web público con el que una página pueda iniciar sesión sin obtener autorización de cliente. No reutilicé ese identificador ni pedí/guardé tokens.
-
-| Prueba | Evidencia observada | Diagnóstico |
-| --- | --- | --- |
-| Preflight `OPTIONS` desde curl a `/auth/v1/device/code`, `/auth/v1/device/token`, `/auth/v1/token` y el endpoint privado de playback, con `Origin: http://localhost:8080` | Cloudflare respondió HTTP 403 con `Cf-Mitigated: challenge`; no devolvió encabezados CORS útiles. | La solicitud directa sin contexto de navegador quedó frente a un desafío anti-bot. Esto no determina cómo respondería una solicitud autorizada desde un cliente aprobado. |
-| Fetches desde localhost a los tres endpoints de autenticación, usando solo Authorization ficticia y un código inválido | Los tres terminaron en `TypeError: Failed to fetch`; no se obtuvo estado HTTP legible por JavaScript. | El flujo de autenticación por dispositivo no se pudo completar desde una página web normal. La respuesta concreta queda oculta por la política de origen o el desafío de red. |
-| GET de playback desde localhost, con `credentials: include` pero sin Authorization | `fetch()` terminó en `TypeError: Failed to fetch`; no se expusieron en la página URLs de manifiesto ni valores de respuesta. | Las cookies del navegador no dieron una respuesta utilizable cross-origin. Esta prueba no sustituye el GET con access token aprobado ni prueba un manifiesto/licencia válidos. |
-| Carga directa en iframe de `https://static.crunchyroll.com/vilos-v2/web/vilos/player.html` | El iframe mostró “Failed to contact the origin”; `curl -I` al mismo URL devolvió HTTP 502 de CloudFront. | El player Vilos antiguo no entregó un reproductor utilizable al cargarlo aislado. Debido al 502 no se pudo evaluar de forma concluyente su política `frame-ancestors`. |
-| Proyecto Hunchyroll que documenta ese iframe Vilos | Su README indica que la página oficial pide playback a `/playback/v3/{id}/web/chrome/play`, que el iframe del player está aislado del documento padre y que su extensión modifica/redirige el bundle para exponer el worker. | Confirma una vía de extensión que modifica el reproductor oficial; requiere instalación y cambios al bundle, por lo que no satisface la condición de web sin instalaciones. No se aplicó esa modificación. |
-
-La cuenta que se había visto autenticada en una pestaña de Crunchyroll no apareció autenticada en las pestañas nuevas usadas en esta ronda. No se copiaron tokens ni cookies. El sandbox de evaluación de páginas de CUA tampoco expone `fetch` ni `localStorage`; por eso no pude ejecutar desde la sesión el GET con access token que el usuario había aprobado. La autorización no se amplió a extraer o imprimir el secreto ni a trasladarlo a otra herramienta.
-
-Fuente comunitaria para el reproductor aislado y su arquitectura: [Hunchyroll, README y explicación técnica](https://github.com/shiroi-usagi/hunchyroll). Fuente del flujo de autenticación por dispositivo: [addon Crunchyroll para Kodi, repositorio](https://github.com/smirgol/plugin.video.crunchyroll).
-
-### Diagnóstico incremental
-
-Los motores web alternativos ya probados sí decodifican vectores genéricos Widevine, así que el cuello de botella no es Shaka. La alternativa de cargar la página del episodio en iframe falla por la política de framing verificada anteriormente. La alternativa del iframe Vilos aislado devolvió 502 en esta ronda. La ruta comunitaria que sí declara playback Premium, el addon de Kodi, depende de un cliente local con autenticación privada; no aporta una ruta que una página sin instalación pueda llamar. En la web independiente siguen sin comprobarse un flujo de autenticación de navegador, manifiesto Crunchyroll y licencia Widevine real; no se enviaron solicitudes de licencia ni challenges DRM.
-
-Nuevo artefacto local: `outputs/vilos-frame-check.html`. La página de comprobación de CORS usa valores sintéticos inválidos en endpoints de autenticación. Un GET de playback sí permitió al navegador adjuntar automáticamente cookies propias del sitio mediante `credentials: include`; la página no las leyó ni mostró, y la respuesta no fue accesible por JavaScript.
-
-Al terminar la ronda, la pestaña original fue restaurada a `/es/discover`; el estado visible ya no mostraba la sesión autenticada. El servidor de prueba local de `localhost:8080` quedó detenido.
-
-## Prueba de concepto del límite entre orígenes y EME (2026-11-30)
-
-Para aislar el problema conceptual, armé dos orígenes locales distintos (`127.0.0.1:8080` para la sala y `localhost:8081` para un frame que simula el reproductor). El frame permitió EME con `allow="encrypted-media"`, sin pedir licencia ni cargar video. La página padre intentó leer el DOM del frame y fue rechazada; pudo mandarle una orden `postMessage` y recibir posición 42 solo cuando el frame implementaba voluntariamente un listener. Un segundo frame que no cooperaba no respondió.
-
-| Prueba de navegador | Resultado observado | Qué demuestra |
-| --- | --- | --- |
-| Solicitar `com.widevine.alpha` dentro del frame cross-origin con permiso `encrypted-media` | “Widevine EME disponible” | Un player alojado en otro origen puede usar EME dentro de su propio frame si el navegador lo permite. No se solicitó licencia, no se obtuvo contenido y el resultado no demuestra autorización de Crunchyroll. |
-| Padre lee `iframe.contentDocument.body` | `TypeError`; acceso al DOM del frame bloqueado | La página que contiene el frame no puede inspeccionar directamente el reproductor de otro origen. |
-| Padre manda `{action: "seek", seconds: 42}` por `postMessage` | El frame cooperativo respondió con posición 42 | Un player de tercero podría controlarse desde la web sin extensión si su propio frame documentara y atendiera una API de mensajes. |
-| Mismo mensaje al frame silencioso | Sin respuesta | Mandar `postMessage` no confiere control: el contenido remoto debe exponer explícitamente una interfaz cooperativa. |
-| POST de licencia vacío con `application/octet-stream`, `text/plain` y `application/x-www-form-urlencoded`, Origin localhost y sin credenciales | Los tres llegaron al servidor y recibieron HTTP 401, `x-cr-error-code: 4014`, sin ACAO. Los dos tipos “simples” no necesitaron preflight. | Cambiar a una solicitud CORS simple evita el preflight, pero no evita autorización ni hace legible una respuesta sin ACAO. No se envió challenge DRM. |
-
-### Lo que cambia en el diagnóstico
-
-Esto descarta una hipótesis demasiado amplia: **Widevine no exige por sí mismo que la página que contiene el reproductor sea del mismo origen**. El browser puede permitir EME dentro de un subframe y un sitio puede coordinarlo mediante `postMessage`. El cuello de botella específico es que el proveedor debe permitir que su player se enmarque, darle permiso EME, y ofrecer una interfaz que el contenedor pueda invocar; la app externa además necesita acceso autorizado a playback y licencias. En las pruebas previas Crunchyroll rechazó el frame del episodio y el iframe directo de Vilos falló con 502. La prueba local no modifica ninguno de esos hechos; sí identifica una arquitectura técnica web-only que funcionaría si el player de tercero cooperara.
-
-Nuevo artefacto experimental: `outputs/cross-origin-boundary-check.html`, con sus frames de prueba `outputs/cross-origin-player-sim.html` y `outputs/cross-origin-silent-sim.html`. Se sirvieron localmente en puertos 8080 y 8081 durante la prueba y luego se cerraron.
-
-## Player EME cross-origin controlado desde una sala web (2026-11-30)
-
-Profundicé el laboratorio anterior y sustituí el frame simulado por un reproductor Shaka real alojado en `localhost:8081`, mientras la página de la sala corre en `127.0.0.1:8080`. El iframe permite `encrypted-media` y expone únicamente comandos `play`, `pause` y `seek` mediante `postMessage`. Shaka cargó el manifiesto DASH Widevine público de Sintel y recibió la licencia de prueba de Shaka; no hubo conexión a Crunchyroll ni se usó ninguna cuenta.
-
-| Control de la sala | Resultado observado |
-| --- | --- |
-| Cargar vector desde el botón del reproductor | El video informó 640×272 y `readyState=4` después de iniciar. |
-| Play desde el padre | El tiempo avanzó hasta 6.06 s; `paused=false`, `readyState=4`, 640×272. |
-| Seek a 10 s y luego Pause desde el padre | Estado final: 11.18 s, `paused=true`, `readyState=4`, 640×272. |
-
-Esto confirma con playback EME real que **una página web puede alojar un único reproductor DRM de otro origen y controlarlo sin extensión**, si ese reproductor permite el iframe, recibe permiso EME y ofrece una API cooperativa. Por tanto, la limitación no es “DRM + cross-origin = imposible”; el requisito que falta para Crunchyroll es poder cargar su player en el frame y controlarlo sin modificar su código. La prueba de episodio dio `X-Frame-Options: DENY`, y la ruta directa Vilos probada devolvió 502; ninguna de ellas se resolvió con este experimento local.
-
-Artefactos de esta prueba funcional: `outputs/cross-origin-shaka-room.html` (sala/controles) y `outputs/cross-origin-shaka-player.html` (player DRM cooperativo). Al acabar el ensayo se detuvieron los servidores locales de ambos orígenes.
-
-También inspeccioné el mecanismo concreto de Abode 0.6.1 en `work/abode-reference/apps/extension/manifest.config.ts`, `src/content/video/frame-role.ts` y `src/content/video/bridge.ts`: declara acceso al host de Crunchyroll, ejecuta content scripts con `all_frames: true` y pone un content script dentro del frame Vilos. Los scripts cooperan por `postMessage`: el hijo ve su elemento `<video>` y el padre mantiene la sala. Esto no es un protocolo que la web pueda activar por sí sola; la extensión es la autoridad que puede inyectar código en ambos orígenes. Esa implementación explica por qué sincronización sí funciona como extensión y por qué el mismo puente no se puede replicar desde una página local sin que el frame de Crunchyroll coopere.
-
-## Verificación con sesión activa y prueba de incrustación del episodio (2026-11-30)
-
-En el navegador integrado había una sesión Crunchyroll abierta. Abrí el episodio GN7UD1427 y pulsé el control oficial Reproducir. El episodio arrancó: el contador avanzó hasta 1:17, el elemento de video expuso `readyState=4` y resolución 1920×1080, y la captura mostró el fotograma del episodio. Luego pausé la reproducción. Esto confirma que en esa sesión funcionó el flujo oficial completo de autenticación, playback, manifiesto, DRM/licencia y decodificación dentro del reproductor de Crunchyroll; la observación no expuso ni copió credenciales, manifiesto, challenge o licencia.
-
-Después serví `outputs/iframe-watch-check.html` desde `localhost:8080`. El HTML incluyó el mismo episodio oficial como iframe, con `allow="autoplay; encrypted-media; fullscreen"`. La página externa cargó, pero el frame del episodio quedó en `about:blank` y su área visual mostró el icono de página no disponible; no llegó a un reproductor que pudiera controlar la sala. Como en la ronda anterior se observó `X-Frame-Options: DENY` para la página de episodio, la autorización EME del atributo `allow` no puede resolver el rechazo de framing. La prueba adicional se hizo mientras la sesión oficial estaba activa, aunque el navegador limita cookies en contextos de terceros; el encabezado de framing ya observado identifica una barrera independiente de autenticación.
-
-Intenté ejecutar desde el contexto de evaluación del navegador el GET oficial previamente autorizado a `/playback/v3/GN7UD1427/web/chrome/play`, reduciendo la respuesta a estado HTTP, nombres de campos y longitud. El evaluador aislado no proporciona `fetch` ni `AbortController` (`typeof fetch === "undefined"`), de modo que ese GET no llegó a enviarse desde la página de Crunchyroll. No reutilicé ni extraje token. Esto deja sin probar la llamada de API directa con credenciales de la sesión, aunque sí se comprobó que el reproductor oficial obtuvo lo necesario cuando la propia página lo hizo.
-
-| Capa | Estado en esta ronda | Implicación |
-| --- | --- | --- |
-| Cuenta/sesión y reproducción oficial | Confirmado, 1080p, tiempo avanzó y se pausó | La cuenta y el contenido funcionan en el reproductor original. |
-| Playback y licencia desde una página web externa | No confirmado mediante API: el contexto de prueba no ofrece `fetch`; intentos anteriores desde localhost quedaron ilegibles por CORS/Cloudflare o usaron valores sintéticos inválidos. | El OPTIONS favorable no basta para afirmar que una solicitud real autenticada funcione. |
-| EME/Widevine en frame externo | Confirmado con Shaka local y licencia pública de prueba, no Crunchyroll. | El navegador permite EME cross-origin si el frame lo autoriza y coopera. |
-| Página/player oficial de Crunchyroll en iframe externo | Falló incluso al probarlo con la sesión de Crunchyroll activa; frame en blanco. | El control `allow="encrypted-media"` no puede superar X-Frame-Options. |
-| Control desde la página contenedora | Funciona para el player Shaka cooperativo mediante `postMessage`; no existe puente en el frame oficial bloqueado. | Requiere un reproductor que coopere con el contenedor o una capacidad privilegiada fuera de una web normal. |
-
-Artefacto: `outputs/iframe-watch-check.html`. La página temporal de comprobación se cerró después de observar el resultado. El video oficial quedó pausado.
-
-## POC Shaka con GET autenticado y licencia oficial (2026-11-30)
-
-Para hacer comprobable el paso que faltaba sin leer ni exportar la sesión del sitio, creé `outputs/crunchyroll-shaka-auth-poc.html`. Es una página web local, no una extensión. Acepta un access token en un campo `type=password`, lo elimina del campo al iniciar, lo mantiene solo en memoria, hace un GET a `https://www.crunchyroll.com/playback/v3/GN7UD1427/web/chrome/play` y muestra únicamente estado HTTP, tipo de contenido, nombres de campos y el hostname del manifiesto. No guarda ni escribe tokens, URL firmadas ni respuestas completas. Si obtiene manifiesto y token de video, configura Shaka/Widevine y envía el challenge DRM al endpoint `cr-license-proxy.prd.crunchyrollsvc.com`; solo agrega Authorization a recursos del host `www.crunchyroll.com` y a ese servidor oficial de licencias.
-
-La abrí en el navegador y ejecuté el flujo con el valor sintético `poc-invalid-token`. El código se ejecutó, limpió el campo y realizó la solicitud; terminó en `TypeError: Failed to fetch`. Esto reproduce la limitación observada para una respuesta no autorizada: no permite distinguir por sí solo entre CORS en la respuesta 401, desafío de Cloudflare u otro error de red, y no demuestra qué devolverá el servidor con un token válido. No usé la sesión, no extraje un token y no se envió un challenge Widevine a Crunchyroll en esta prueba.
-
-La página ya está servida temporalmente en `http://localhost:8080/crunchyroll-shaka-auth-poc.html` para que se pueda probar con un token vigente introducido directamente ahí. El siguiente resultado concluyente requiere el token en el campo local: la respuesta resumida indicará si playback devuelve un manifiesto; si lo hace, Shaka intentará cargarlo y solicitar la licencia Widevine. No envíes el token por chat. El archivo no contiene credenciales.
-
-## Evidencia de red aportada desde el navegador oficial (2026-11-30)
-
-La captura del panel Red de Firefox, con filtro `playback`, muestra una petición `GET` al recurso `play?locale=es-ES` con HTTP 200 y una petición posterior a `manifest.mpd` con HTTP 200. También aparece un `DELETE` de limpieza con HTTP 204. El archivo de la ruta está truncado visualmente en la captura, así que no se afirma más detalle del URL a partir de ella. La evidencia confirma que el player oficial crea la sesión de playback y obtiene un manifiesto DASH válido en esa sesión. Aún no se observa la cabecera Authorization, no se dispone de un token utilizable en la POC externa, y no hay evidencia de que el manifiesto o la licencia sean accesibles desde `localhost`.
-
-Siguiente paso de diagnóstico: abrir la fila `GET play?locale=es-ES`, revisar **Cabeceras de la solicitud** y copiar únicamente el valor Bearer al campo de `crunchyroll-shaka-auth-poc.html`. El valor no debe enviarse por chat ni aparecer en una captura. La automatización de este entorno no pudo manejar la ventana Firefox por la política de URL de Windows, por lo que la lectura de esa cabecera requiere una acción manual del usuario.
-
-Ajuste derivado de la captura: el GET oficial visible usa `play?locale=es-ES` y responde 200; la POC ahora añade `?locale=es-ES` al GET `/playback/v3/{id}/web/chrome/play` para igualar la solicitud observada.
-
-## Validación del primer valor pegado en la POC (2026-11-30)
-
-El campo recibió un texto copiado, pero Firefox rechazó construir `RequestInit.headers` antes de abrir la red: `String contains non ISO-8859-1 code point`. Por lo tanto, ese intento no alcanzó Crunchyroll y no es un error de cuenta, CORS ni playback. La UI vació el campo y no mostró el valor.
-
-Actualicé la POC para aceptar tanto el token solo como la línea `Authorization: Bearer …`, quitar las etiquetas `Authorization:`/`Bearer` y validar caracteres antes de enviar. Si el valor contiene Unicode (por ejemplo, texto visual enmascarado o elipsis), la página ahora explica el problema y confirma que no envió solicitud. El campo continúa oculto y el código no imprime el valor.
-
-## Confirmación del formato de Authorization y ajuste de pegado (2026-11-30)
-
-La captura aportada muestra que Firefox presenta la cabecera como `authorization: Bearer …`. La POC ahora acepta el token solo, la línea completa `Authorization: Bearer …` o un valor copiado comenzando justo después del nombre e incluyendo el `:` inicial; retira las etiquetas y el separador antes de validar ASCII. El campo sigue siendo de tipo password y no se registra el valor.
-
-La captura hizo visible un token de acceso real. No lo copié a archivos ni lo repetí; se recomendó no compartir más capturas con esa cabecera y renovar la sesión al terminar la prueba. El error anterior indicó que una cadena con Unicode se rechazó en el navegador antes de enviar la solicitud. Todavía falta que la POC reciba una cadena cruda válida y obtenga respuesta del GET de playback.
-
-## Diagnóstico de `NetworkError` en el GET de playback (2026-11-30)
-
-La nueva captura muestra `TypeError: NetworkError when attempting to fetch resource`, después del error previo de validación de texto. Esto indica que el valor pasó la validación local y que el código intentó el `fetch`; no significa que el servidor haya respondido HTTP 200 ni que la licencia haya sido solicitada.
-
-Repetí desde el entorno local, sin credenciales ni cuerpo:
-
-| Solicitud | Resultado | Interpretación |
-| --- | --- | --- |
-| OPTIONS de `/playback/v3/GN7UD1427/web/chrome/play?locale=es-ES`, con Origin `http://localhost:8080`, método pedido GET y cabeceras `authorization,accept` | HTTP 204; ACAO `http://localhost:8080`; ACAC `true`; métodos GET y otros; Authorization/Accept permitidos | El preflight del endpoint de playback pasa en esta prueba. |
-| GET al mismo endpoint, con Origin localhost y sin Authorization | HTTP 401; el servidor no devolvió ACAO | El navegador no permite que el JS lea esa respuesta 401 y puede presentarla como `NetworkError`. No determina si el GET autenticado tuvo el mismo resultado. |
-
-La combinación reproduce una explicación específica y plausible para la captura: si el GET con el valor introducido recibió un 401 (token caducado/mal copiado, sesión no aceptada para ese endpoint u otro rechazo), la ausencia de ACAO en la respuesta puede ocultar el 401 como error de red. **No queda demostrado** que esa sea la causa de la petición autenticada. El espacio ASCII que sigue a `Bearer` no es un error; el parser lo elimina antes de construir la cabecera. El intento actual no produjo evidencia sobre manifiesto, segmentos o licencia.
-
-Actualicé la UI de `crunchyroll-shaka-auth-poc.html` para nombrar la etapa (GET playback, inicialización Shaka, manifiesto/segmentos o EME/licencia) cuando una operación arroja excepción. El mensaje no contiene el valor de Authorization ni el cuerpo de respuesta. En caso de repetir, un error en la etapa GET sigue sin revelar el status HTTP cuando CORS oculta la respuesta.
+Creé `license-post-che…10633 tokens truncated…playback, inicialización Shaka, manifiesto/segmentos o EME/licencia) cuando una operación arroja excepción. El mensaje no contiene el valor de Authorization ni el cuerpo de respuesta. En caso de repetir, un error en la etapa GET sigue sin revelar el status HTTP cuando CORS oculta la respuesta.
 
 ## Alternativa de sesión/cookies del navegador
 
@@ -734,3 +499,4 @@ Si el bearer caduca, el background abre una pestaña oficial inactiva de Crunchy
 Para reducir la espera de hasta 20 segundos al abrir una pestaña oficial, la build 0.1.12 intenta primero `POST /auth/v1/token` con el grant `etp_rt_cookie`, documentado en [una implementación comunitaria](https://github.com/CuteTenshii/crunchyroll-downloader/blob/master/token.go). La extensión solo lo intenta si antes observó el encabezado Basic del cliente web en una solicitud oficial a esa misma ruta. El valor no se fija en el repositorio y queda en `storage.session`; la solicitud directa usa `credentials: include` para que Firefox adjunte las cookies permitidas de la sesión. No copia cookies ni refresh tokens a la página. Si el navegador no envía la cookie o el servidor rechaza el grant, se conserva la renovación por pestaña como respaldo.
 
 El intento directo tiene límite de seis segundos y enfriamiento de 15 minutos tras fallo; un HTTP 429 detiene además la ruta de respaldo durante ese enfriamiento. Las solicitudes simultáneas de playback/licencia comparten un solo intento de renovación para reducir el riesgo de 429. La interfaz solo muestra si el cliente web fue observado y el último método exitoso. **Verificación local:** scripts y manifiesto parsean; `localhost:8080` responde HTTP 200. El test `tests/auth-refresh.cjs`, con respuestas de red simuladas, pasó cuatro caminos: éxito directo sin abrir pestaña, dos llamadas concurrentes con una sola renovación, HTTP 403 con respaldo por pestaña y HTTP 429 sin repetir la solicitud. **Prueba de red pendiente:** la respuesta real del endpoint desde la extensión en Firefox y si la cookie viaja desde el contexto de extensión. No se afirma que esta ruta ya funcione.
+

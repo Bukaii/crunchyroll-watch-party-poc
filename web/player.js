@@ -912,7 +912,11 @@
   }
 
   async function searchSeries(query) {
-    if (query.length < 2) { closeSearchResults(); return; }
+    if (query.length < 3) {
+      if (query.length) renderSearchMessage('Escribe al menos 3 caracteres para buscar.');
+      else closeSearchResults();
+      return;
+    }
     renderSearchMessage('Buscando en Crunchyroll…');
     const result = await bridge('CATALOG_SEARCH', { query, locale: 'es-419' }, 15000);
     if (episodeInput.value.trim() !== query) return;
@@ -1020,7 +1024,7 @@
     seasonPicker.disabled = true;
     episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
     episodePicker.disabled = true;
-    searchTimer = window.setTimeout(() => searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`)), 350);
+    searchTimer = window.setTimeout(() => searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`)), 800);
   });
   document.querySelector('#episode-search').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1089,7 +1093,9 @@
               ? '\nCrunchyroll limitó la renovación directa. La extensión no enviará más solicitudes de renovación durante 15 minutos.' : '';
         const extensionHint = playback.reason === 'extension_disabled'
           ? '\nEnciende el complemento desde su popup para reproducir.' : '';
-        status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}).${playback.upstreamMessage ? ` ${playback.upstreamMessage}.` : ''}\nMotivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}${extensionHint}`);
+        const playbackBusyHint = playback.reason === 'playback_request_in_progress'
+          ? '\nYa hay una solicitud de playback en curso en otra pestaña de este perfil. Espera a que termine antes de iniciar otra.' : '';
+        status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}).${playback.upstreamMessage ? ` ${playback.upstreamMessage}.` : ''}\nMotivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}${extensionHint}${playbackBusyHint}`);
         setFlow('access', 'error', `HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? ` · código ${playback.upstreamCode}` : ''}`);
         return;
       }
@@ -1262,3 +1268,4 @@
     if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);
   });
 })();
+

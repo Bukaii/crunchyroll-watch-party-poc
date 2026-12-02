@@ -33,10 +33,10 @@ El puente también acepta `127.0.0.1` y el puerto `8081`. El complemento tempora
 ## Flujo técnico
 
 1. El complemento observa solicitudes oficiales de `/accounts/v1/me` y `/playback/v3/{id}/web/{cliente}/play`, y conserva el encabezado bearer en `browser.storage.session`. La página local no recibe ese valor.
-2. Al solicitar un episodio, el complemento pide los datos de playback y mantiene los tokens de esa sesión en el almacenamiento temporal de Firefox. Búsquedas y listas de episodios se cachean durante diez minutos; los enlaces con episodio no inician playback automáticamente al recargar.
+2. Al solicitar un episodio, el complemento pide los datos de playback y mantiene los tokens de esa sesión en el almacenamiento temporal de Firefox. El catálogo se cachea sin credenciales en el perfil durante 24 horas para búsquedas, 7 días para temporadas y 12 horas para episodios; una respuesta vencida puede reutilizarse durante fallos o cooldown hasta 30 días. Los enlaces con episodio no inician playback automáticamente al recargar.
 3. Shaka carga el manifiesto y los segmentos. El complemento limita los destinos a Crunchyroll y a los CDN anunciados por la sesión, y no adjunta el bearer a los segmentos CDN.
 4. Shaka envía el desafío EME al complemento; Firefox entrega la respuesta al CDM Widevine. La POC no extrae claves DRM.
-5. Ante `429`/`4294`, el complemento respeta `Retry-After` y bloquea localmente nuevas solicitudes de playback y catálogo no cacheado durante la pausa.
+5. Ante `429`/`4294` de catálogo, playback, liberación, licencia o recursos, el complemento respeta `Retry-After` y persiste localmente la pausa para bloquear nuevas solicitudes de playback y catálogo no cacheado incluso tras reiniciar Firefox. También serializa inicios de playback simultáneos entre pestañas del mismo perfil.
 
 ## Archivos principales
 
@@ -62,3 +62,4 @@ node extension/tests/toggle.cjs
 ## Alcance y licencia
 
 Proyecto independiente, no afiliado ni respaldado por Crunchyroll. No incluye ni aloja episodios; el acceso y playback dependen de Crunchyroll y de los permisos de la cuenta. La [licencia MIT](LICENSE) cubre el código y la documentación originales de este repositorio, no marcas, servicios, contenido ni dependencias de terceros.
+

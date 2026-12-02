@@ -17,16 +17,21 @@ async function renderStatus() {
     const forget = document.querySelector("#forget");
     forget.disabled = result.enabled === false;
     forget.title = result.enabled === false ? "Enciende el complemento para gestionar la sesión" : "Borrar la sesión temporal";
+    const coolingDown = result.cooldownSeconds > 0;
     session.dataset.state = result.enabled === false ? "idle"
-      : result.connected ? "ready" : result.reason === "stale" ? "error" : "idle";
+      : coolingDown ? "error" : result.connected ? "ready" : result.reason === "stale" ? "error" : "idle";
     state.textContent = result.enabled === false ? "Complemento apagado"
-      : result.connected ? "Sesión activa" : result.reason === "stale" ? "Renovación pendiente" : "Sesión no disponible";
-    details.textContent = result.enabled === false
-      ? "Complemento apagado · sesión temporal borrada; la sesión oficial de Crunchyroll sigue abierta."
+      : coolingDown ? "Pausa por límite activo"
+        : result.connected ? "Sesión activa" : result.reason === "stale" ? "Renovación pendiente" : "Sesión no disponible";
+    const detail = result.enabled === false
+      ? "Sesión temporal borrada; la sesión oficial de Crunchyroll sigue abierta."
       : result.connected
         ? `Vigencia local: ${result.expiresInSeconds} s · actualizada hace ${result.ageSeconds} s`
         : result.reason === "stale" ? "Se intentará renovar al solicitar un episodio."
         : "La sesión se comprobará al solicitar un episodio.";
+    details.textContent = coolingDown
+      ? `No se enviarán nuevas solicitudes de catálogo, playback, licencia ni recursos durante ${result.cooldownSeconds} s. ${detail}`
+      : detail;
   } catch {
     session.dataset.state = "error";
     state.textContent = "Estado no disponible";
@@ -56,3 +61,4 @@ const statusTimer = window.setInterval(() => {
   if (!document.hidden) renderStatus();
 }, 1500);
 window.addEventListener("pagehide", () => window.clearInterval(statusTimer));
+
