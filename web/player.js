@@ -9,12 +9,14 @@
   const startButton = document.querySelector('#start');
   const episodeInput = document.querySelector('#episode');
   const currentTitle = document.querySelector('#current-title');
+  const episodeCurrent = document.querySelector('#episode-current');
+  const episodeListCount = document.querySelector('#episode-list-count');
+  const episodeNumberGrid = document.querySelector('#episode-picker-options');
   const searchResults = document.querySelector('#search-results');
   const seasonPicker = document.querySelector('#season-picker');
   const episodePicker = document.querySelector('#episode-picker');
   const catalogPickers = [
     { select: seasonPicker, trigger: document.querySelector('#season-picker-trigger'), list: document.querySelector('#season-picker-options') },
-    { select: episodePicker, trigger: document.querySelector('#episode-picker-trigger'), list: document.querySelector('#episode-picker-options') },
   ];
   const audioSelect = document.querySelector('#audio-track');
   const textSelect = document.querySelector('#text-track');
@@ -111,6 +113,31 @@
     });
   }
 
+  function renderEpisodeNumbers() {
+    const episodes = [...episodePicker.options].filter((option) => option.value !== '');
+    episodeNumberGrid.replaceChildren();
+    episodeNumberGrid.setAttribute('aria-disabled', String(episodePicker.disabled || episodes.length === 0));
+    episodeListCount.textContent = episodes.length ? `${episodes.length} episodios` : '';
+    const selected = episodes.find((option) => option.value === episodePicker.value);
+    episodeCurrent.textContent = selected ? `Episodio ${selected.textContent}` : 'Elige un episodio';
+    for (const option of episodes) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'episode-number-option';
+      button.setAttribute('role', 'option');
+      button.setAttribute('aria-label', `Episodio ${option.textContent}`);
+      button.setAttribute('aria-selected', String(option.value === episodePicker.value));
+      button.textContent = option.textContent;
+      button.disabled = episodePicker.disabled;
+      button.addEventListener('click', () => {
+        episodePicker.value = option.value;
+        episodePicker.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      episodeNumberGrid.append(button);
+    }
+    if (selected) episodeNumberGrid.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }
+
   for (const picker of catalogPickers) {
     renderCatalogPicker(picker);
     new MutationObserver(() => renderCatalogPicker(picker))
@@ -132,6 +159,11 @@
       (event.key === 'ArrowUp' ? options.at(-1) : options[0])?.focus();
     });
   }
+
+  renderEpisodeNumbers();
+  new MutationObserver(renderEpisodeNumbers)
+    .observe(episodePicker, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  episodePicker.addEventListener('change', renderEpisodeNumbers);
 
   function updateUrl() {
     const url = new URL(window.location.href);
@@ -1041,6 +1073,7 @@
     currentTitle.textContent = series.title;
     episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
     episodePicker.disabled = true;
+    renderEpisodeNumbers();
     seasonPicker.replaceChildren(new Option('Cargando temporadas…', ''));
     seasonPicker.disabled = true;
     episodeInput.value = series.title;
@@ -1072,21 +1105,24 @@
     selectedEpisodeId = restoreEpisodeId.toUpperCase();
     episodePicker.replaceChildren(new Option('Cargando episodios…', ''));
     episodePicker.disabled = true;
+    renderEpisodeNumbers();
     const result = await bridge('CATALOG_EPISODES', { seasonId, locale: 'es-419' }, 20000);
     if (!result.ok) {
       episodePicker.replaceChildren(new Option('No se pudieron cargar los episodios', ''));
+      renderEpisodeNumbers();
       if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`);
       return;
     }
     episodePicker.replaceChildren(new Option('Elige un episodio', ''), ...result.items.map((episode, index) => {
       const number = episode.number || index + 1;
-      return new Option(`${number}. ${episode.title}`, episode.id);
+      return new Option(String(number), episode.id);
     }));
     episodePicker.disabled = result.items.length === 0;
     if (restoreEpisodeId && result.items.some((episode) => episode.id === restoreEpisodeId)) {
       episodePicker.value = restoreEpisodeId;
       selectedEpisodeId = restoreEpisodeId;
     }
+    renderEpisodeNumbers();
     updateUrl();
     if (!quiet) status(`${result.items.length} episodios disponibles en esta temporada.`);
   }
@@ -1103,6 +1139,7 @@
       seasonPicker.disabled = true;
       episodePicker.replaceChildren(new Option('Pegar un ID omite la lista', ''));
       episodePicker.disabled = true;
+      renderEpisodeNumbers();
       closeSearchResults();
       return;
     }
@@ -1114,6 +1151,7 @@
     seasonPicker.disabled = true;
     episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
     episodePicker.disabled = true;
+    renderEpisodeNumbers();
     searchTimer = window.setTimeout(() => searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`)), 800);
   });
   document.querySelector('#episode-search').addEventListener('submit', (event) => {
@@ -1332,6 +1370,7 @@
       seasonPicker.disabled = true;
       episodePicker.replaceChildren(new Option('Pegar un ID omite la lista', ''));
       episodePicker.disabled = true;
+      renderEpisodeNumbers();
       updateUrl();
     }
   }
@@ -1358,6 +1397,7 @@
       seasonPicker.disabled = true;
       episodePicker.replaceChildren(new Option('El episodio sigue disponible por el enlace', ''));
       episodePicker.disabled = true;
+      renderEpisodeNumbers();
     });
   } else {
     connectionReady.then(restoreSelectionFromUrl).catch(() => {});

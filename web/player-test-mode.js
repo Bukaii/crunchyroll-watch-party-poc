@@ -11,8 +11,9 @@
   const seasonTrigger = document.querySelector('#season-picker-trigger');
   const seasonOptions = document.querySelector('#season-picker-options');
   const episodePicker = document.querySelector('#episode-picker');
-  const episodeTrigger = document.querySelector('#episode-picker-trigger');
   const episodeOptions = document.querySelector('#episode-picker-options');
+  const episodeCurrent = document.querySelector('#episode-current');
+  const episodeListCount = document.querySelector('#episode-list-count');
   const audioSelect = document.querySelector('#audio-track');
   const textSelect = document.querySelector('#text-track');
   const qualitySelect = document.querySelector('#quality-track');
@@ -27,6 +28,7 @@
       displayTitle: 'Sita Sings the Blues',
       episodes: [
         {
+          number: 1,
           title: 'Fragmento · 04:30–04:55',
           src: 'assets/lab/sita-sings-the-blues-clip.mp4',
           subtitles: { es: 'assets/lab/sita-test-es.vtt', en: 'assets/lab/sita-test-en.vtt' },
@@ -40,6 +42,7 @@
       displayTitle: 'Morevna',
       episodes: [
         {
+          number: 3,
           title: 'Episodio 3 · Fragmento 02:00–02:25',
           src: 'assets/lab/morevna-episode3-clip.mp4',
           subtitles: { es: 'assets/lab/morevna-episode3-es.vtt', en: 'assets/lab/morevna-episode3-en.vtt' },
@@ -47,6 +50,7 @@
           details: 'fragmento del episodio 3',
         },
         {
+          number: 4,
           title: 'Episodio 4 · Fragmento 01:57–02:19',
           src: 'assets/lab/morevna-episode4-clip.mp4',
           subtitles: { es: 'assets/lab/sample-es.vtt', en: 'assets/lab/sample-en.vtt' },
@@ -77,9 +81,7 @@
 
   function closeMenus() {
     seasonOptions.hidden = true;
-    episodeOptions.hidden = true;
     seasonTrigger.setAttribute('aria-expanded', 'false');
-    episodeTrigger.setAttribute('aria-expanded', 'false');
   }
 
   function updatePicker(select, trigger, list, onChoose) {
@@ -140,10 +142,33 @@
 
   function renderEpisodes() {
     const episodes = collections[seasonIndex].episodes;
-    episodePicker.replaceChildren(...episodes.map((episode, index) => new Option(episode.title, String(index))));
+    episodePicker.replaceChildren(...episodes.map((episode, index) => new Option(String(episode.number), String(index))));
     episodePicker.disabled = false;
     episodePicker.value = String(episodeIndex);
-    updatePicker(episodePicker, episodeTrigger, episodeOptions, selectEpisode);
+    renderEpisodeNumbers();
+  }
+
+  function renderEpisodeNumbers() {
+    const episodes = [...episodePicker.options];
+    episodeOptions.replaceChildren(...episodes.map((option) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'episode-number-option';
+      button.setAttribute('role', 'option');
+      button.setAttribute('aria-label', `Episodio ${option.textContent}`);
+      button.setAttribute('aria-selected', String(option.value === episodePicker.value));
+      button.textContent = option.textContent;
+      button.disabled = episodePicker.disabled;
+      button.addEventListener('click', () => {
+        episodePicker.value = option.value;
+        episodePicker.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      return button;
+    }));
+    episodeOptions.setAttribute('aria-disabled', String(episodePicker.disabled || episodes.length === 0));
+    episodeListCount.textContent = episodes.length ? `${episodes.length} episodios` : '';
+    const selected = episodes.find((option) => option.value === episodePicker.value);
+    episodeCurrent.textContent = selected ? `Episodio ${selected.textContent}` : 'Elige un episodio';
   }
 
   function selectSeason() {
@@ -158,7 +183,7 @@
   function selectEpisode() {
     episodeIndex = Number(episodePicker.value);
     currentTitle.textContent = collections[seasonIndex].displayTitle;
-    updatePicker(episodePicker, episodeTrigger, episodeOptions, selectEpisode);
+    renderEpisodeNumbers();
     updateUrlAndLoad();
   }
 
@@ -228,14 +253,8 @@
     seasonOptions.hidden = !open;
     seasonTrigger.setAttribute('aria-expanded', String(open));
   });
-  episodeTrigger.addEventListener('click', () => {
-    const open = episodeOptions.hidden;
-    closeMenus();
-    episodeOptions.hidden = !open;
-    episodeTrigger.setAttribute('aria-expanded', String(open));
-  });
   document.addEventListener('pointerdown', (event) => {
-    if (!event.target.closest('#season-picker-trigger, #season-picker-options, #episode-picker-trigger, #episode-picker-options')) closeMenus();
+    if (!event.target.closest('#season-picker-trigger, #season-picker-options')) closeMenus();
     if (!event.target.closest('#episode-search')) searchResults.hidden = true;
   });
   document.addEventListener('keydown', (event) => {

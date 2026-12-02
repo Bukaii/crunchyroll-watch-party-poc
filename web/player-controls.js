@@ -28,6 +28,7 @@
   let idleTimer = 0;
   let lastVolume = 1;
   let scrubbing = false;
+  let sourcePending = true;
 
   function formatTime(seconds) {
     if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -51,12 +52,21 @@
   }
 
   function syncPlayback() {
+    const mediaReady = !sourcePending && video.readyState >= HTMLMediaElement.HAVE_METADATA && video.videoWidth > 0;
     const playing = !video.paused && !video.ended;
+    controls.hidden = !mediaReady;
+    centerPlay.hidden = !mediaReady || playing;
     playToggle.dataset.playing = String(playing);
     playToggle.setAttribute('aria-label', playing ? 'Pausar' : 'Reproducir');
-    centerPlay.hidden = playing;
-    centerPlay.disabled = startButton.disabled && video.readyState === 0;
+    centerPlay.disabled = !mediaReady;
     scheduleIdle();
+  }
+
+  function markMediaPending() {
+    sourcePending = true;
+    settings.hidden = true;
+    settingsToggle.setAttribute('aria-expanded', 'false');
+    syncPlayback();
   }
 
   function syncVolume() {
@@ -164,7 +174,15 @@
   video.addEventListener('play', syncPlayback);
   video.addEventListener('pause', syncPlayback);
   video.addEventListener('ended', syncPlayback);
-  video.addEventListener('loadedmetadata', () => syncTime());
+  video.addEventListener('loadstart', markMediaPending);
+  video.addEventListener('emptied', markMediaPending);
+  video.addEventListener('loadedmetadata', () => {
+    sourcePending = false;
+    syncTime();
+    syncPlayback();
+  });
+  video.addEventListener('loadeddata', syncPlayback);
+  video.addEventListener('error', markMediaPending);
   video.addEventListener('durationchange', () => syncTime());
   video.addEventListener('timeupdate', () => { if (!scrubbing) syncTime(); });
   video.addEventListener('volumechange', syncVolume);
@@ -216,8 +234,8 @@
   shell.addEventListener('focusin', revealControls);
 
   video.removeAttribute('controls');
-  controls.hidden = false;
-  centerPlay.hidden = false;
+  controls.hidden = true;
+  centerPlay.hidden = true;
   syncTime();
   syncVolume();
   syncPlayback();
