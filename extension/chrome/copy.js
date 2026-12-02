@@ -1,7 +1,6 @@
 "use strict";
 
 globalThis.WATCHPARTY_COPY = Object.freeze({
-  "brand": "watchparty.",
   "toggleLabel": "Activar o pausar el complemento",
   "acceptAndEnable": "Acepto y activar",
   "acceptAndEnableTitle": "Acepto el uso de datos descrito y activo el complemento",
