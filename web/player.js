@@ -581,19 +581,29 @@
     return 'unknown';
   }
   function captionInset(vtt) {
-    const preferredLine = 92;
-    return vtt.replace(/^[^\n]*-->[^\n]*$/gm, (cueTiming) => {
+    const lines = vtt.split('\n');
+    for (let index = 0; index < lines.length; index += 1) {
+      const cueTiming = lines[index];
+      if (!cueTiming.includes('-->')) continue;
+      let textLines = 0;
+      for (let textIndex = index + 1; textIndex < lines.length && lines[textIndex].trim(); textIndex += 1) {
+        textLines += Math.max(1, (lines[textIndex].match(/<br\s*\/?>/gi) || []).length + 1);
+      }
+      const preferredLine = textLines <= 1 ? 97 : 92;
       const lineSetting = /(^|\s)line:(auto|-?\d+(?:\.\d+)?%?)(?:,([^\s]+))?/i;
-      if (!lineSetting.test(cueTiming)) return `${cueTiming} line:${preferredLine}%`;
-      return cueTiming.replace(lineSetting, (setting, space, value, align) => {
-        const percent = Number.parseFloat(value);
-        const fromBottom = value.toLowerCase() === 'auto'
-          || (value.endsWith('%') && percent >= 89)
-          || (!value.endsWith('%') && percent < 0);
-        if (!fromBottom) return setting;
-        return `${space}line:${preferredLine}%${align ? `,${align}` : ''}`;
-      });
-    });
+      const match = cueTiming.match(lineSetting);
+      if (!match) {
+        lines[index] = `${cueTiming} line:${preferredLine}%`;
+        continue;
+      }
+      const [, space, value, align] = match;
+      const percent = Number.parseFloat(value);
+      const fromBottom = value.toLowerCase() === 'auto'
+        || (value.endsWith('%') && percent >= 89)
+        || (!value.endsWith('%') && percent < 0);
+      if (fromBottom) lines[index] = cueTiming.replace(lineSetting, `${space}line:${preferredLine}%${align ? `,${align}` : ''}`);
+    }
+    return lines.join('\n');
   }
   function subtitleAsVtt(raw, format) {
     const source = String(raw).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
