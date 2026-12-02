@@ -161,15 +161,16 @@
       else await shell.requestFullscreen();
     } catch { /* El navegador puede rechazar pantalla completa fuera de un gesto del usuario. */ }
   }
+  function seekBy(seconds) {
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds));
+    }
+  }
 
   centerPlay.addEventListener('click', togglePlayback);
   playToggle.addEventListener('click', togglePlayback);
-  skipBack.addEventListener('click', () => {
-    if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = Math.max(0, video.currentTime - 10);
-  });
-  skipForward.addEventListener('click', () => {
-    if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = Math.min(video.duration, video.currentTime + 10);
-  });
+  skipBack.addEventListener('click', () => seekBy(-10));
+  skipForward.addEventListener('click', () => seekBy(10));
   video.addEventListener('click', togglePlayback);
   video.addEventListener('play', syncPlayback);
   video.addEventListener('pause', syncPlayback);
@@ -224,6 +225,13 @@
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !settings.hidden) openSettings(false);
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, button, a, [contenteditable="true"]')) return;
+    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+    event.preventDefault();
+    seekBy(event.key === 'ArrowRight' ? 10 : -10);
+    revealControls();
   });
   document.addEventListener('pointerdown', (event) => {
     if (!settings.hidden && !settings.contains(event.target) && !settingsToggle.contains(event.target)) openSettings(false);
