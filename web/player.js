@@ -582,29 +582,24 @@
   }
   function captionInset(vtt) {
     const lines = vtt.split('\n');
+    const preferredLine = '96%,end';
     for (let index = 0; index < lines.length; index += 1) {
       const cueTiming = lines[index];
       if (!cueTiming.includes('-->')) continue;
-      let textLines = 0;
-      for (let textIndex = index + 1; textIndex < lines.length && lines[textIndex].trim(); textIndex += 1) {
-        textLines += Math.max(1, (lines[textIndex].match(/<br\s*\/?>/gi) || []).length + 1);
-      }
-      // Negative WebVTT line numbers count rows from the bottom. Keep the
-      // final text row 0.25 line above the edge so one- and multi-line cues
-      // share a baseline and retain a small descender-safe margin.
-      const preferredLine = -(Math.max(1, textLines) + 0.25);
+      // Anchor the cue box's bottom edge to a continuous 96% viewport offset.
+      // This gives one- and multi-line cues the same 4% bottom inset.
       const lineSetting = /(^|\s)line:(auto|-?\d+(?:\.\d+)?%?)(?:,([^\s]+))?/i;
       const match = cueTiming.match(lineSetting);
       if (!match) {
         lines[index] = `${cueTiming} line:${preferredLine}`;
         continue;
       }
-      const [, space, value, align] = match;
+      const [, space, value] = match;
       const percent = Number.parseFloat(value);
       const fromBottom = value.toLowerCase() === 'auto'
         || (value.endsWith('%') && percent >= 89)
         || (!value.endsWith('%') && percent < 0);
-      if (fromBottom) lines[index] = cueTiming.replace(lineSetting, `${space}line:${preferredLine}${align ? `,${align}` : ''}`);
+      if (fromBottom) lines[index] = cueTiming.replace(lineSetting, `${space}line:${preferredLine}`);
     }
     return lines.join('\n');
   }
