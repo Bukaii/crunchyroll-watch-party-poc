@@ -26,6 +26,8 @@ const LOCAL_ORIGINS = new Set([
   "http://localhost:8080", "http://127.0.0.1:8080",
   "http://localhost:8081", "http://127.0.0.1:8081",
 ]);
+const GITHUB_PAGES_ORIGIN = "https://bukaii.github.io";
+const GITHUB_PAGES_PLAYER_PATH = "/crunchyroll-watch-party-poc/player.html";
 let extensionEnabled = false;
 let extensionStateReady = Promise.resolve();
 if (chrome.storage.local) {
@@ -107,10 +109,11 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
     ["requestHeaders", "extraHeaders"],
 );
 
-function isLocalSender(sender) {
+function isPlayerPageSender(sender) {
   try {
     const url = new URL(sender.url || "");
-    return LOCAL_ORIGINS.has(url.origin) && url.pathname === "/web/player.html";
+    return (LOCAL_ORIGINS.has(url.origin) && url.pathname === "/web/player.html") ||
+      (url.origin === GITHUB_PAGES_ORIGIN && url.pathname === GITHUB_PAGES_PLAYER_PATH);
   } catch {
     return false;
   }
@@ -984,7 +987,7 @@ async function handleRuntimeMessage(message, sender) {
   if (isPopupSender(sender) && message.type === "CR_LOCAL_BRIDGE_FORGET") {
     return forgetStoredState();
   }
-  if (!isLocalSender(sender)) return undefined;
+  if (!isPlayerPageSender(sender)) return undefined;
   if (message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
   await extensionStateReady;
   if (!extensionEnabled) return { ok: false, enabled: false, reason: "extension_disabled" };

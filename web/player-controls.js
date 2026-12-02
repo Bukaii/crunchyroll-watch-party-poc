@@ -56,8 +56,7 @@
     playToggle.setAttribute('aria-label', playing ? 'Pausar' : 'Reproducir');
     centerPlay.hidden = playing;
     centerPlay.disabled = startButton.disabled && video.readyState === 0;
-    if (!playing) controls.classList.remove('is-idle');
-    else scheduleIdle();
+    scheduleIdle();
   }
 
   function syncVolume() {
@@ -73,11 +72,12 @@
 
   function scheduleIdle(delay = 2800) {
     window.clearTimeout(idleTimer);
-    if (video.paused || !settings.hidden) return;
+    if (!settings.hidden) return;
     idleTimer = window.setTimeout(() => {
-      const keyboardFocusedButton = controls.querySelector('button:focus-visible');
-      if (!video.paused && settings.hidden && !keyboardFocusedButton) {
+      const keyboardFocusedButton = controls.querySelector('button:focus-visible') || centerPlay.matches(':focus-visible');
+      if (settings.hidden && !keyboardFocusedButton) {
         controls.classList.add('is-idle');
+        centerPlay.classList.add('is-idle');
         if (document.fullscreenElement === shell) shell.classList.add('cursor-idle');
       }
     }, delay);
@@ -85,6 +85,7 @@
 
   function revealControls() {
     controls.classList.remove('is-idle');
+    centerPlay.classList.remove('is-idle');
     shell.classList.remove('cursor-idle');
     scheduleIdle();
   }

@@ -1,0 +1,61 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Check extension scripts, manifests and Firefox regression tests
+        run: |
+          node --check web/player.js
+          node --check web/player-controls.js
+          node --check extension/firefox/background.js
+          node --check extension/firefox/local-bridge.js
+          node --check extension/firefox/popup.js
+          node --check extension/chrome/background.js
+          node --check extension/chrome/local-bridge.js
+          node --check extension/chrome/popup.js
+          node -e "for (const file of ['extension/firefox/manifest.json', 'extension/chrome/manifest.json']) JSON.parse(require('node:fs').readFileSync(file, 'utf8'))"
+          node diagnostics/firefox-extension-tests/auth-refresh.cjs
+          node diagnostics/firefox-extension-tests/local-origin.cjs
+          node diagnostics/firefox-extension-tests/toggle.cjs
+          test -f web/player.html
+          test -f web/player.js
+          test -f web/player.css
+          test -f web/player-controls.js
+
+      - name: Prepare static player site
+        run: |
+          mkdir -p _site
+          cp web/player.html web/player.js web/player.css web/player-controls.js _site/
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload player files
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

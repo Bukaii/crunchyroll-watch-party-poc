@@ -30,6 +30,8 @@
     .power-toggle[aria-checked="true"] .power-toggle-track { background: #557a68; }
     .power-toggle[aria-checked="true"] .power-toggle-knob { transform: translateX(10px); background: var(--text); }
     .disclaimer { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .page-note { margin: -4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .page-note a { color: inherit; text-underline-offset: 2px; }
     .github-link { display: inline-block; margin-top: 8px; color: var(--muted); font-size: 11px; text-underline-offset: 3px; }
     .github-link:hover { color: var(--text); }
     .footer-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
@@ -52,6 +54,7 @@
       <p id="details">Comprobando estado…</p>
     </div>
   </section>
+  <p class="page-note">Reproductor en <a href="https://bukaii.github.io/crunchyroll-watch-party-poc/player.html" target="_blank" rel="noopener noreferrer">GitHub Pages</a> o en localhost.</p>
   <div class="actions">
     <button id="forget" type="button" disabled>Olvidar sesión</button>
   </div>

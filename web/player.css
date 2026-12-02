@@ -73,9 +73,10 @@ main { padding-top: 26px; }
 .video-frame { position: relative; overflow: hidden; background: #050505; }
 video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh; object-fit: contain; background: #050505; }
 .player-controls[hidden], .player-settings[hidden], .center-play[hidden], .settings-content[hidden] { display: none; }
-.center-play { position: absolute; z-index: 4; top: 50%; left: 50%; display: grid; place-items: center; width: 74px; height: 74px; min-height: 0; padding: 0; transform: translate(-50%, -50%); border: 1px solid #ffffff55; border-radius: 50%; background: #101116c9; color: white; }
-.center-play:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.center-play svg { width: 30px; height: 30px; fill: currentColor; }
+.center-play { position: absolute; z-index: 7; top: 50%; left: 50%; display: grid; place-items: center; width: 112px; height: 112px; min-height: 0; padding: 0; transform: translate(-50%, -50%); border: 0; background: transparent; color: #fff; filter: drop-shadow(0 2px 5px #000b); transition: opacity .2s ease, color .16s ease, transform .16s ease; }
+.center-play:hover { transform: translate(-50%, -50%) scale(1.1); color: var(--accent); }
+.center-play.is-idle { opacity: 0; pointer-events: none; }
+.center-play svg { width: 54px; height: 54px; fill: currentColor; }
 .player-controls { position: absolute; z-index: 6; right: 0; bottom: 0; left: 0; padding: 38px 22px 14px; background: linear-gradient(transparent, #050506e8 45%, #050506f5); transition: opacity .2s ease; }
 .player-controls.is-idle { opacity: 0; pointer-events: none; }
 #player-shell:fullscreen.cursor-idle, #player-shell:fullscreen.cursor-idle * { cursor: none; }

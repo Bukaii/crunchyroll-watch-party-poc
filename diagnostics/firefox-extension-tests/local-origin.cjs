@@ -5,10 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const bridgeSource = fs.readFileSync(path.join(__dirname, "..", "..", "extension", "firefox", "local-bridge.js"), "utf8");
-const backgroundSource = fs.readFileSync(path.join(__dirname, "..", "..", "extension", "firefox", "background.js"), "utf8");
+const extensionRoot = path.join(__dirname, "..", "..", "extension");
 
-async function ping(pageUrl, messageOrigin = new URL(pageUrl).origin) {
+async function ping(bridgeSource, apiName, pageUrl, messageOrigin = new URL(pageUrl).origin) {
   const location = new URL(pageUrl);
   const replies = [];
   let onMessage;
@@ -17,45 +16,67 @@ async function ping(pageUrl, messageOrigin = new URL(pageUrl).origin) {
     addEventListener(type, listener) { if (type === "message") onMessage = listener; },
     postMessage(reply) { replies.push(reply); },
   };
-  const browser = { runtime: { async sendMessage() { throw new Error("PING must stay local"); } } };
-  vm.runInNewContext(bridgeSource, { window, browser });
+  const api = { runtime: { async sendMessage() { throw new Error("PING must stay local"); } } };
+  vm.runInNewContext(bridgeSource, { window, [apiName]: api });
   await onMessage({ source: window, origin: messageOrigin,
     data: { type: "CR_LOCAL_BRIDGE_PING", requestId: "test-ping" } });
   return replies[0];
 }
 
-function senderAllowed(pageUrl) {
-  const browser = {
+function senderAllowed(backgroundSource, apiName, pageUrl) {
+  const api = {
     webRequest: { onBeforeSendHeaders: { addListener() {} } },
     runtime: { onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
-    storage: { session: { get() {}, set() {}, remove() {} } },
+    storage: {
+      session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      local: { get: async () => ({}), set: async () => {} },
+    },
     tabs: { create() {}, remove() {} },
   };
-  const context = vm.createContext({ browser, URL, URLSearchParams, AbortController,
+  const context = vm.createContext({ [apiName]: api, URL, URLSearchParams, AbortController,
     setTimeout, clearTimeout, crypto: require("node:crypto"), atob, btoa });
   vm.runInContext(backgroundSource, context);
   context.pageUrl = pageUrl;
-  return vm.runInContext("isLocalSender({ url: pageUrl })", context);
+  return vm.runInContext("isPlayerPageSender({ url: pageUrl })", context);
 }
 
 async function main() {
-  for (const host of ["localhost", "127.0.0.1"]) {
-    for (const port of [8080, 8081]) {
-      const url = `http://${host}:${port}/web/player.html`;
-      assert.equal((await ping(url))?.ready, true, url);
-      assert.equal(senderAllowed(url), true, url);
+  for (const browser of ["firefox", "chrome"]) {
+    const apiName = browser === "firefox" ? "browser" : "chrome";
+    const bridgeSource = fs.readFileSync(path.join(extensionRoot, browser, "local-bridge.js"), "utf8");
+    const backgroundSource = fs.readFileSync(path.join(extensionRoot, browser, "background.js"), "utf8");
+    const manifest = JSON.parse(fs.readFileSync(path.join(extensionRoot, browser, "manifest.json"), "utf8"));
+    assert.ok(manifest.content_scripts.some((script) => script.matches.includes(
+      "https://bukaii.github.io/crunchyroll-watch-party-poc/player.html*",
+    )), `${browser}: manifest must inject only on the configured Pages player`);
+    const allowedPages = [
+      ...["localhost", "127.0.0.1"].flatMap((host) => [8080, 8081]
+        .map((port) => `http://${host}:${port}/web/player.html`)),
+      "https://bukaii.github.io/crunchyroll-watch-party-poc/player.html",
+      "https://bukaii.github.io/crunchyroll-watch-party-poc/player.html?anime=demo&episode=GN7UD1427",
+    ];
+    for (const url of allowedPages) {
+      assert.equal((await ping(bridgeSource, apiName, url))?.ready, true, `${browser}: ${url}`);
+      assert.equal(senderAllowed(backgroundSource, apiName, url), true, `${browser}: ${url}`);
     }
+    const rejectedPages = [
+      "http://localhost:8082/web/player.html",
+      "http://localhost:8081/other.html",
+      "http://example.com:8081/web/player.html",
+      "https://bukaii.github.io/other-repo/player.html",
+      "https://bukaii.github.io/crunchyroll-watch-party-poc/other.html",
+      "https://bukaii.github.io.evil.example/crunchyroll-watch-party-poc/player.html",
+      "http://bukaii.github.io/crunchyroll-watch-party-poc/player.html",
+    ];
+    for (const url of rejectedPages) {
+      assert.equal(await ping(bridgeSource, apiName, url), undefined, `${browser}: ${url}`);
+      assert.equal(senderAllowed(backgroundSource, apiName, url), false, `${browser}: ${url}`);
+    }
+    assert.equal(await ping(bridgeSource, apiName,
+      "https://bukaii.github.io/crunchyroll-watch-party-poc/player.html",
+      "https://evil.example"), undefined, `${browser}: origin spoof`);
   }
-  for (const url of [
-    "http://localhost:8082/web/player.html",
-    "http://localhost:8081/other.html",
-    "http://example.com:8081/web/player.html",
-  ]) {
-    assert.equal(await ping(url), undefined, url);
-    assert.equal(senderAllowed(url), false, url);
-  }
-  assert.equal(await ping("http://localhost:8081/web/player.html", "http://example.com:8081"), undefined);
-  console.log("local bridge: allowed ports, hosts, paths and origins passed");
+  console.log("player bridge: Firefox and Chrome origins, paths and sender checks passed");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

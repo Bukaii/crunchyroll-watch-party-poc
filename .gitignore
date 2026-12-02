@@ -21,3 +21,7 @@ node_modules/
 *.cookies
 *token*.json
 *session*.json
+
+# Openly licensed media samples used only by the visual player lab.
+!web/assets/lab/*.mp4
+!web/assets/lab/*.vtt

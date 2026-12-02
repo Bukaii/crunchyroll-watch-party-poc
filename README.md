@@ -28,7 +28,13 @@ Los estados distinguen observaciones del usuario de comprobaciones locales; no i
 
 3. Inicia sesión en Crunchyroll en ese mismo perfil de Firefox y abre <http://localhost:8080/web/player.html>.
 
+Para revisar el reproductor con animación sin usar la cuenta ni generar solicitudes externas, abre <http://localhost:8080/web/lab-player.html>. El catálogo local incluye fragmentos de *Sita Sings the Blues* y de los episodios 3 y 4 de *Morevna*, agrupados en colecciones. *Sita* usa una copia sin banda sonora y subtítulos de muestra visual; *Morevna* incluye subtítulos locales para el fragmento del episodio 3. Fuentes, modificaciones y licencias están en [atribuciones](web/assets/lab/ATTRIBUTION.md). El selector de calidad informa que cada muestra tiene una sola fuente.
+
 El puente también acepta `127.0.0.1` y el puerto `8081`. El complemento temporal se elimina al cerrar Firefox.
+
+## Publicación en GitHub Pages
+
+El workflow [Deploy GitHub Pages](.github/workflows/deploy-pages.yml) valida ambos complementos y publica `player.html` con sus archivos JS/CSS locales al hacer push a `main` o al ejecutarlo manualmente. La página queda en <https://bukaii.github.io/crunchyroll-watch-party-poc/player.html>; el laboratorio y sus videos de prueba permanecen fuera de la publicación. Firefox y Chrome admiten ese origen solo en la ruta del reproductor; las rutas locales siguen habilitadas. La primera vez, configura **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 Para cargar la variante Chrome durante desarrollo, abre `chrome://extensions`, activa **Modo de desarrollador** y pulsa **Cargar descomprimida** sobre `extension/chrome/`. Esta variante usa Manifest V3 y todavía no se ha probado en Chrome real; cargarla para desarrollo no implica aprobación de Chrome Web Store.
 
@@ -45,6 +51,9 @@ Para cargar la variante Chrome durante desarrollo, abre `chrome://extensions`, a
 | Ruta | Contenido |
 | --- | --- |
 | `web/` | Página, reproductor Shaka, controles y estilos. |
+| `web/lab-player.html` | Laboratorio visual sin servicios externos, con un fragmento de anime abierto y pistas locales. |
+| `.github/workflows/deploy-pages.yml` | Validación y publicación de `web/` en GitHub Pages. |
+| `extension/firefox/README.md`, `extension/chrome/README.md` | Orígenes admitidos e instalación por navegador. |
 | `extension/firefox/` | Complemento Firefox y configuración AMO. |
 | `extension/chrome/` | Port Chrome MV3 del complemento; aún requiere prueba en Chrome real. |
 | `diagnostics/firefox-extension-tests/` | Pruebas locales del background y el puente Firefox. |

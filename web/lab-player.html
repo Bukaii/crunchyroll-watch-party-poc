@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watch Party · Laboratorio de video</title>
+  <link rel="stylesheet" href="player.css">
+  <link rel="stylesheet" href="lab-player.css">
+</head>
+<body class="lab-page">
+  <header class="site-header">
+    <div class="header-inner">
+      <h1 class="brand-name">watchparty<span>.</span></h1>
+      <form id="episode-search" class="header-search" role="search" autocomplete="off">
+        <label class="visually-hidden" for="episode">Buscar muestras locales</label>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="episode" type="search" maxlength="80" spellcheck="false" placeholder="Buscar muestra local" aria-controls="search-results" aria-expanded="false">
+        <div id="search-results" class="search-results" role="listbox" aria-label="Muestras locales" hidden></div>
+      </form>
+    </div>
+  </header>
+  <div class="app-shell">
+    <main class="watch-layout">
+      <aside class="title-sidebar" aria-labelledby="current-title-heading">
+        <section class="title-summary">
+          <h2 id="current-title-heading">Reproduciendo</h2>
+        <p id="current-title" class="current-title">Sita Sings the Blues</p>
+        </section>
+        <div class="catalog-pickers">
+          <div class="field">
+            <label id="season-picker-label" for="season-picker-trigger">Colección</label>
+            <select id="season-picker" hidden></select>
+            <button id="season-picker-trigger" class="catalog-picker-trigger" type="button" role="combobox" aria-labelledby="season-picker-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="season-picker-options">
+              <span>Sita Sings the Blues · 2008</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+            </button>
+            <div id="season-picker-options" class="catalog-picker-options" role="listbox" aria-labelledby="season-picker-label" hidden></div>
+          </div>
+          <div class="field">
+            <label id="episode-picker-label" for="episode-picker-trigger">Episodio / fragmento</label>
+            <select id="episode-picker" hidden></select>
+            <button id="episode-picker-trigger" class="catalog-picker-trigger" type="button" role="combobox" aria-labelledby="episode-picker-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="episode-picker-options">
+              <span>Fragmento · 04:30–04:55</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+            </button>
+            <div id="episode-picker-options" class="catalog-picker-options" role="listbox" aria-labelledby="episode-picker-label" hidden></div>
+          </div>
+          <button id="start" type="button" hidden>Reproducir muestra</button>
+        </div>
+      </aside>
+      <section class="player-column" aria-label="Reproductor de prueba">
+        <section class="player-stage" aria-label="Reproductor de prueba">
+          <div class="video-frame" id="player-shell">
+            <video id="video" playsinline preload="metadata" aria-label="Video local de prueba" src="assets/lab/sita-sings-the-blues-clip.mp4">
+              <track kind="subtitles" srclang="es" label="Español · prueba visual" src="assets/lab/sita-test-es.vtt" default>
+              <track kind="subtitles" srclang="en" label="English" src="assets/lab/sita-test-en.vtt">
+            </video>
+            <button id="center-play" class="center-play" type="button" aria-label="Reproducir video" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>
+            </button>
+            <div id="player-controls" class="player-controls" hidden>
+              <input id="seek" class="seek-range" type="range" min="0" max="1000" value="0" aria-label="Posición del video" disabled>
+              <div class="player-control-row">
+                <div class="player-control-group">
+                  <button id="play-toggle" class="player-icon-button" type="button" aria-label="Reproducir">
+                    <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>
+                    <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zm7 0h3v14h-3z"/></svg>
+                  </button>
+                  <button id="skip-back" class="player-icon-button skip-button" type="button" aria-label="Retroceder 10 segundos" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 1.4 5.7M4 5v6h6"/><text x="12" y="16">10</text></svg></button>
+                  <button id="skip-forward" class="player-icon-button skip-button" type="button" aria-label="Adelantar 10 segundos" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-1.4 5.7M20 5v6h-6"/><text x="12" y="16">10</text></svg></button>
+                  <button id="mute-toggle" class="player-icon-button" type="button" aria-label="Silenciar">
+                    <svg class="icon-volume" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14"/></svg>
+                    <svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12 0 5 6m0-6-5 6"/></svg>
+                  </button>
+                  <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volumen">
+                  <span id="volume-percent" class="volume-percent" aria-hidden="true">100%</span>
+                  <span id="time-display" class="time-display">0:00 / 0:00</span>
+                </div>
+                <div class="player-control-group">
+                  <button id="settings-toggle" class="player-icon-button settings-toggle" type="button" aria-label="Ajustes de audio, subtítulos y calidad" aria-controls="player-settings" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.3 2 .9 2.1-1.1 2.8 2.8-1.1 2.1.9 2L23 11v4l-2.3.6-.9 2 1.1 2.1-2.8 2.8-2.1-1.1-2 .9L14 24h-4l-.6-2.3-.9-2-2.1 1.1-2.8-2.8 1.1-2.1-.9-2L0 15v-4l2.3-.6.9-2-1.1-2.1 2.8-2.8L7 4.6l2-.9L10 2zm2 6a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" transform="translate(1 -1) scale(.9)"/></svg>
+                  </button>
+                  <button id="fullscreen-toggle" class="player-icon-button" type="button" aria-label="Pantalla completa">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div id="player-settings" class="player-settings" hidden>
+              <div class="settings-header">
+                <strong>Ajustes</strong>
+                <button id="settings-close" class="settings-close" type="button" aria-label="Cerrar ajustes">×</button>
+              </div>
+              <div class="settings-tabs" aria-label="Secciones de ajustes">
+                <button id="settings-tab-tracks" type="button" aria-pressed="true" aria-controls="settings-tracks">Idiomas</button>
+                <button id="settings-tab-quality" type="button" aria-pressed="false" aria-controls="settings-quality">Calidad</button>
+              </div>
+              <div id="settings-tracks" class="settings-content track-columns">
+                <div class="track-column">
+                  <h3 id="audio-heading">Audio</h3>
+                    <select id="audio-track" hidden aria-hidden="true" tabindex="-1"><option value="none" disabled>Esta copia no incluye audio</option></select>
+                  <div id="audio-options" class="option-list" role="group" aria-labelledby="audio-heading"></div>
+                </div>
+                <div class="track-column">
+                  <h3 id="text-heading">Subtítulos</h3>
+                  <select id="text-track" hidden aria-hidden="true" tabindex="-1">
+                    <option value="es">Español</option><option value="en">English</option><option value="off">Desactivados</option>
+                  </select>
+                  <div id="text-options" class="option-list" role="group" aria-labelledby="text-heading"></div>
+                </div>
+                    <p id="track-status" class="supporting-text">La copia de Sita disponible para esta prueba no incluye banda sonora. Los subtítulos son de muestra visual.</p>
+              </div>
+              <div id="settings-quality" class="settings-content" hidden>
+                <h3 id="quality-heading">Calidad de video</h3>
+                <select id="quality-track" hidden aria-hidden="true" tabindex="-1"><option value="source">Fuente local · 540p</option></select>
+                <div id="quality-options" class="option-list" role="group" aria-labelledby="quality-heading"></div>
+                <p id="quality-status" class="supporting-text">Archivo de prueba local · 960 × 540</p>
+              </div>
+            </div>
+          </div>
+          <div class="playback-context">
+            <p id="playback-state" class="playback-state" role="status" aria-live="polite">Video local listo</p>
+          </div>
+          <details id="diagnostics" class="diagnostics" open>
+            <summary>
+              <span class="diagnostics-heading">Estado de la prueba local</span>
+              <span class="diagnostics-summary-state" id="diagnostic-state" role="status" aria-live="polite">Archivo preparado</span>
+            </summary>
+            <div class="diagnostics-content">
+              <ol class="flow-list" aria-label="Estado del reproductor local">
+                <li class="flow-step" data-flow-stage="extension" data-state="done" aria-label="Página local: lista">
+                  <strong>Página local</strong><span class="flow-state" aria-hidden="true">✓</span>
+                </li>
+                <li class="flow-step" data-flow-stage="access" data-state="done" aria-label="Archivo de muestra: listo">
+                  <strong>Archivo de muestra</strong><span class="flow-state" aria-hidden="true">✓</span>
+                </li>
+                <li class="flow-step" data-flow-stage="media" data-state="pending" aria-label="Pistas: listas">
+                  <strong>Pistas</strong><span class="flow-state" aria-hidden="true">○</span>
+                </li>
+                <li class="flow-step" data-flow-stage="license" data-state="done" aria-label="Sin licencia DRM">
+                  <strong>Sin DRM</strong><span class="flow-state" aria-hidden="true">—</span>
+                </li>
+                <li class="flow-step" data-flow-stage="render" data-state="pending" aria-label="Reproducción: en espera">
+                  <strong>Reproducción</strong><span class="flow-state" aria-hidden="true">○</span>
+                </li>
+              </ol>
+              <details class="log-panel" open>
+                <summary>Registro técnico</summary>
+              <pre id="status" class="technical-status">Muestras de animación 2D locales. No se contacta Crunchyroll ni otro servicio de streaming.</pre>
+              </details>
+            </div>
+          </details>
+        </section>
+      </section>
+      <aside class="chat-sidebar" aria-labelledby="chat-heading">
+        <h2 id="chat-heading">Chat</h2>
+        <p>El chat estará disponible en una etapa posterior.</p>
+      </aside>
+    </main>
+  </div>
+  <footer class="site-footer lab-footer">
+    <div class="footer-inner"><p>Muestras locales · Animación 2D · <a href="assets/lab/ATTRIBUTION.md">Fuentes y licencias</a>.</p></div>
+  </footer>
+  <script src="player-controls.js"></script>
+  <script src="lab-player.js"></script>
+</body>
+</html>
