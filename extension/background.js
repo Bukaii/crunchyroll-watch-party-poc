@@ -3,6 +3,7 @@
 const STORAGE_KEY = "volatileCrunchyrollPlaybackAuth";
 const AUTH_CLIENT_KEY = "volatileCrunchyrollWebClient";
 const COOLDOWN_KEY = "volatileCrunchyrollPlaybackCooldown";
+const EXTENSION_ENABLED_KEY = "crunchyrollBridgeEnabled";
 const OPAQUE_TOKEN_MAX_AGE_MS = 4 * 60 * 1000;
 const TOKEN_EXPIRY_MARGIN_MS = 30 * 1000;
 const AUTH_REFRESH_TIMEOUT_MS = 20 * 1000;
@@ -19,6 +20,14 @@ const LOCAL_ORIGINS = new Set([
   "http://localhost:8080", "http://127.0.0.1:8080",
   "http://localhost:8081", "http://127.0.0.1:8081",
 ]);
+let extensionEnabled = true;
+let extensionStateReady = Promise.resolve();
+if (browser.storage.local) {
+  extensionEnabled = false;
+  extensionStateReady = browser.storage.local.get(EXTENSION_ENABLED_KEY).then((values) => {
+    extensionEnabled = values[EXTENSION_ENABLED_KEY] !== false;
+  }).catch(() => { extensionEnabled = true; });
+}
 let authRefreshInFlight = null;
 let directRefreshInFlight = null;
 let lastAuthRefreshFailureAt = 0;
@@ -45,8 +54,8 @@ function isCaptureRequest(details) {
   }
 }
 
-browser.webRequest.onBeforeSendHeaders.addListener(
-  (details) => {
+function captureObservedHeaders(details) {
+    if (!extensionEnabled) return;
     if (details.tabId < 0) return;
     let requestUrl;
     try { requestUrl = new URL(details.url); } catch { return; }
@@ -64,7 +73,10 @@ browser.webRequest.onBeforeSendHeaders.addListener(
     browser.storage.session.set({
       [STORAGE_KEY]: { authorization: auth.value, observedAt: Date.now() },
     }).catch(() => {});
-  },
+}
+
+browser.webRequest.onBeforeSendHeaders.addListener(
+  (details) => { void extensionStateReady.then(() => captureObservedHeaders(details)); },
   { urls: [
     TOKEN_URL + "*",
     "https://www.crunchyroll.com/accounts/v1/me",
@@ -808,9 +820,11 @@ async function fetchSubtitleData(message) {
 }
 
 async function currentStatus() {
+  await extensionStateReady;
   const auth = await getCurrentAuth(false);
   const { [AUTH_CLIENT_KEY]: client } = await browser.storage.session.get(AUTH_CLIENT_KEY);
-  return auth.error ? { connected: false, reason: auth.error } : {
+  return auth.error ? { enabled: extensionEnabled, connected: false, reason: auth.error } : {
+    enabled: extensionEnabled,
     connected: true,
     ageSeconds: auth.ageSeconds,
     expiresInSeconds: auth.expiresInSeconds,
@@ -818,6 +832,15 @@ async function currentStatus() {
     directRefreshPrepared: typeof client === "string",
     lastRefreshMethod,
   };
+}
+
+async function setExtensionEnabled(enabled) {
+  await extensionStateReady;
+  if (typeof enabled !== "boolean") return { ok: false, reason: "invalid_enabled_state" };
+  extensionEnabled = enabled;
+  if (browser.storage.local) await browser.storage.local.set({ [EXTENSION_ENABLED_KEY]: enabled });
+  if (!enabled) await forgetStoredState();
+  return { ok: true, ...(await currentStatus()) };
 }
 
 async function ensureSession() {
@@ -834,11 +857,12 @@ async function ensureSession() {
 }
 
 async function forgetStoredState() {
+  await extensionStateReady;
   const values = await browser.storage.session.get(null);
   const authValue = values[STORAGE_KEY];
   let released = 0;
   let releaseFailures = 0;
-  if (authValue && validBearer(authValue.authorization)) {
+  if (extensionEnabled && authValue && validBearer(authValue.authorization)) {
     for (const [key, playback] of Object.entries(values)) {
       if (!key.startsWith(PLAYBACK_PREFIX) || !playback?.usesStreamLimits) continue;
       const ok = await invalidatePlayback(playback.episodeId, playback.playbackToken, authValue.authorization, true);
@@ -852,14 +876,19 @@ async function forgetStoredState() {
   return { ok: true, released, releaseFailures };
 }
 
-browser.runtime.onMessage.addListener((message, sender) => {
+browser.runtime.onMessage.addListener(async (message, sender) => {
   if (!message) return undefined;
   if (isPopupSender(sender) && message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
+  if (isPopupSender(sender) && message.type === "CR_LOCAL_BRIDGE_SET_ENABLED") {
+    return setExtensionEnabled(message.enabled);
+  }
   if (isPopupSender(sender) && message.type === "CR_LOCAL_BRIDGE_FORGET") {
     return forgetStoredState();
   }
   if (!isLocalSender(sender)) return undefined;
   if (message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
+  await extensionStateReady;
+  if (!extensionEnabled) return { ok: false, enabled: false, reason: "extension_disabled" };
   if (message.type === "CR_LOCAL_BRIDGE_ENSURE_SESSION") return ensureSession();
   if (message.type === "CR_LOCAL_BRIDGE_FORGET") {
     return forgetStoredState();

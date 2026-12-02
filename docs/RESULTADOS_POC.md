@@ -22,6 +22,12 @@ La captura de Authorization dentro de Firefox permitió el playback confirmado. 
 
 El usuario reportó `HTTP 429`, `x-cr-error-code 4294`, una pausa de 7018 segundos y bloqueo también en Crunchyroll oficial. La POC ahora guarda el cooldown, no reproduce automáticamente al recargar, cachea el catálogo y detiene solicitudes no cacheadas durante la pausa. No se hizo una nueva prueba de red; tampoco hay evidencia de que el acceso oficial se haya recuperado.
 
+## Interruptor del complemento (2026-12-01)
+
+El popup de Firefox tiene un interruptor compacto en el encabezado. Apagarlo pausa la captura de encabezados y bloquea las solicitudes del reproductor local, borra la sesión y los datos temporales de playback, y conserva el cooldown 429. El botón **Olvidar sesión** queda desactivado mientras el complemento está apagado. Esto elimina la sesión temporal de la extensión; no cierra la sesión oficial de Crunchyroll.
+
+La prueba local `extension/tests/toggle.cjs` comprueba el estado persistente, el borrado al apagar, el bloqueo de captura/playback y que la pausa 429 sobreviva al apagado.
+
 ## Reducción de solicitudes tras HTTP 4294 (2026-12-01)
 
 **Observación del usuario:** el bridge informó `HTTP 429`, `x-cr-error-code 4294` y un `Retry-After` equivalente a 7018 s; Crunchyroll oficial también dejó de estar accesible. No se enviaron solicitudes adicionales durante esta investigación para no prolongar el límite. El estado de la web oficial no fue comprobado desde esta sesión.

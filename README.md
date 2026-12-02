@@ -12,7 +12,7 @@ Reproductor web local con Shaka Player y Widevine, conectado a la sesión de Fir
 | 04 | Búsqueda y episodios | Usado en la POC | Se buscaron series y se cargaron temporadas y episodios. La restauración desde un enlace directo aún no se confirmó tras los últimos cambios. | [Resumen](docs/RESULTADOS_POC.md#búsqueda-y-episodios) |
 | 05 | Sesión | Captura confirmada; renovación no verificada | El bearer capturado permitió el playback. La renovación automática al caducar no se ha confirmado en Firefox real. | [Resumen](docs/RESULTADOS_POC.md#sesión-y-renovación) |
 | 06 | Límite 4294 | Bloqueo local implementado | Crunchyroll devolvió 4294 y un intervalo de espera. El código pausa solicitudes de la POC durante ese intervalo; el acceso oficial seguía limitado en el último reporte. | [Resumen](docs/RESULTADOS_POC.md#límite-de-solicitudes) |
-| 07 | Controles y preferencias | Implementados | Selector de calidad, audio y subtítulos; preferencias de pistas guardadas en el navegador. | [Código](web/player.js) |
+| 07 | Controles y preferencias | Implementados | Selector de calidad, audio y subtítulos; preferencias de pistas guardadas en el navegador; el popup pausa/reactiva el complemento y borra su sesión temporal al apagarlo. | [Código](web/player.js) |
 | 08 | Salas y sincronización | No implementadas | Esta versión es un reproductor local de una sola persona; no incluye salas, chat ni sincronización entre espectadores. | [Interfaz](web/player.html) |
 
 Los estados distinguen observaciones del usuario de comprobaciones locales; no implican una nueva prueba de regresión de cada función.
@@ -44,7 +44,7 @@ El puente también acepta `127.0.0.1` y el puerto `8081`. El complemento tempora
 | --- | --- |
 | `web/` | Página, reproductor Shaka, controles y estilos. |
 | `extension/` | Captura temporal de sesión y puente de playback, medios, licencia y subtítulos. |
-| `extension/tests/` | Pruebas locales de renovación y validación del origen. |
+| `extension/tests/` | Pruebas locales de renovación, interruptor y validación del origen. |
 | `diagnostics/` | Experimentos aislados que no forman parte del flujo de reproducción. |
 | `docs/RESULTADOS_POC.md` | Evidencia e historial de las pruebas. |
 
@@ -56,6 +56,7 @@ node --check web/player-controls.js
 node --check extension/background.js
 node extension/tests/auth-refresh.cjs
 node extension/tests/local-origin.cjs
+node extension/tests/toggle.cjs
 ```
 
 ## Alcance y licencia

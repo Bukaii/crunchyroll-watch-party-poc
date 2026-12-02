@@ -875,6 +875,12 @@
         return;
       }
       const result = await bridge('STATUS', {}, 5000);
+      if (result.enabled === false) {
+        status('Complemento apagado. Enciéndelo desde el popup de watchparty para usar el reproductor.');
+        setFlow('extension', 'idle', 'Complemento apagado');
+        diagnosticState.textContent = 'Complemento apagado';
+        return;
+      }
       status(result.connected
         ? `Sesión local disponible. Vigencia estimada: ${result.expiresInSeconds} s.`
         : 'No hay una sesión local vigente. Se comprobará al solicitar un episodio.');
@@ -1081,7 +1087,9 @@
             ? '\nLa renovación automática falló recientemente. La extensión volverá a intentarla después de dos minutos.'
             : playback.reason === 'direct_refresh_rate_limited'
               ? '\nCrunchyroll limitó la renovación directa. La extensión no enviará más solicitudes de renovación durante 15 minutos.' : '';
-        status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}).${playback.upstreamMessage ? ` ${playback.upstreamMessage}.` : ''}\nMotivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}`);
+        const extensionHint = playback.reason === 'extension_disabled'
+          ? '\nEnciende el complemento desde su popup para reproducir.' : '';
+        status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}).${playback.upstreamMessage ? ` ${playback.upstreamMessage}.` : ''}\nMotivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}${extensionHint}`);
         setFlow('access', 'error', `HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? ` · código ${playback.upstreamCode}` : ''}`);
         return;
       }

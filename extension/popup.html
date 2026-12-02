@@ -8,7 +8,7 @@
     :root { color-scheme: dark; --canvas: #101116; --surface: #1b1c24; --border: #373944; --text: #f1f1f4; --muted: #aeb0ba; --accent: #f47521; --success: #9ccab5; --error: #f0b6a8; font: 14px/1.45 system-ui, sans-serif; }
     * { box-sizing: border-box; }
     body { width: 320px; margin: 0; padding: 19px 20px 17px; background: var(--canvas); color: var(--text); }
-    header { display: flex; align-items: center; min-height: 36px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    header { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
     .brand { margin: 0; font-size: 19px; font-weight: 750; letter-spacing: -.055em; line-height: 1; }
     .brand span { color: var(--accent); }
     .session { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 11px; align-items: start; padding: 18px 0 16px; }
@@ -19,14 +19,29 @@
     #details { margin: 3px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
     button { min-height: 35px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 3px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
     button:hover { border-color: var(--muted); color: var(--text); }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    button:disabled:hover { border-color: var(--border); color: var(--muted); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .actions { display: flex; }
+    .power-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 6px; border-radius: 999px; font-size: 9px; line-height: 1; }
+    .power-toggle[data-enabled="true"] { border-color: #557a68; color: var(--text); }
+    .power-toggle-track { position: relative; width: 23px; height: 13px; border-radius: 999px; background: var(--border); }
+    .power-toggle-knob { position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); transition: transform .15s ease, background-color .15s ease; }
+    .power-toggle[aria-checked="true"] .power-toggle-track { background: #557a68; }
+    .power-toggle[aria-checked="true"] .power-toggle-knob { transform: translateX(10px); background: var(--text); }
     .disclaimer { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; line-height: 1.4; }
     .github-link { display: inline-block; margin-top: 8px; color: var(--muted); font-size: 11px; text-underline-offset: 3px; }
     .github-link:hover { color: var(--text); }
   </style>
 </head>
 <body>
-  <header><h1 class="brand">watchparty<span>.</span></h1></header>
+  <header>
+    <h1 class="brand">watchparty<span>.</span></h1>
+    <button id="toggle" class="power-toggle" type="button" role="switch" aria-label="Complemento" aria-checked="true" title="Apagar complemento">
+      <span id="toggle-state">ON</span>
+      <span class="power-toggle-track" aria-hidden="true"><span class="power-toggle-knob"></span></span>
+    </button>
+  </header>
   <section id="session" class="session" data-state="loading" aria-live="polite">
     <span class="indicator" aria-hidden="true"></span>
     <div>
@@ -34,7 +49,9 @@
       <p id="details">Comprobando estado…</p>
     </div>
   </section>
-  <button id="forget" type="button">Olvidar sesión</button>
+  <div class="actions">
+    <button id="forget" type="button" disabled>Olvidar sesión</button>
+  </div>
   <footer class="disclaimer">
     <p>Proyecto independiente y no oficial. Sin afiliación, autorización ni respaldo de Crunchyroll; marcas y contenido pertenecen a sus titulares.</p>
     <a class="github-link" href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código en GitHub</a>
