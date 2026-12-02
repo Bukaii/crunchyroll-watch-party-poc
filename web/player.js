@@ -589,7 +589,7 @@
       for (let textIndex = index + 1; textIndex < lines.length && lines[textIndex].trim(); textIndex += 1) {
         textLines += Math.max(1, (lines[textIndex].match(/<br\s*\/?>/gi) || []).length + 1);
       }
-      const preferredLine = textLines <= 1 ? 97 : 92;
+      const preferredLine = textLines <= 1 ? 94 : 92;
       const lineSetting = /(^|\s)line:(auto|-?\d+(?:\.\d+)?%?)(?:,([^\s]+))?/i;
       const match = cueTiming.match(lineSetting);
       if (!match) {
