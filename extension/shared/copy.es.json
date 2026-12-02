@@ -1,0 +1,49 @@
+{
+  "manifest": {
+    "name": "watchparty. Puente local de Crunchyroll",
+    "version": "0.1.20",
+    "description": "Conecta tu sesión de Crunchyroll con watchparty y sincroniza el progreso. Proyecto independiente, sin afiliación ni respaldo."
+  },
+  "actionTitle": "watchparty. — Estado de sesión",
+  "popup": {
+    "brand": "watchparty.",
+    "toggleLabel": "Activar o pausar el complemento",
+    "acceptAndEnable": "Acepto y activar",
+    "acceptAndEnableTitle": "Acepto el uso de datos descrito y activo el complemento",
+    "pauseAndClear": "Pausar y borrar datos temporales",
+    "pauseAndClearTitle": "Pausar el complemento y borrar los datos temporales",
+    "statusOn": "ACTIVO",
+    "statusOff": "INACTIVO",
+    "stateLoading": "Estado de sesión",
+    "detailLoading": "Consultando el estado…",
+    "dataUseNotice": "Al activarlo, el complemento observa solicitudes concretas de Crunchyroll y procesa temporalmente encabezados Bearer y Basic para solicitar catálogo, reproducción y licencias. Envía a tu cuenta de Crunchyroll la posición y finalización de episodios. Al renovar, el navegador puede adjuntar cookies a Crunchyroll; el complemento no las lee ni guarda. Credenciales y progreso pendiente se guardan en el almacenamiento de sesión; la caché del catálogo y los tiempos de reintento, en el almacenamiento local. No se envían datos al desarrollador.",
+    "forget": "Borrar datos temporales",
+    "forgetTitleOff": "Activa el complemento para gestionar sus datos temporales",
+    "forgetTitleOn": "Borrar credenciales, progreso pendiente y caché del catálogo",
+    "stateDisabled": "Complemento apagado",
+    "stateCooldown": "Pausa por límite activo",
+    "stateConnected": "Sesión activa",
+    "stateStale": "Renovación pendiente",
+    "stateUnavailable": "Sesión no disponible",
+    "stateError": "Estado no disponible",
+    "detailError": "No se pudo consultar el estado de la sesión temporal.",
+    "detailDisabled": "La sesión de Crunchyroll sigue abierta; los datos temporales del complemento se borraron.",
+    "detailConnected": "Vigencia local: {expiresInSeconds} s · actualizada hace {ageSeconds} s",
+    "detailStale": "Se intentará renovar al solicitar reproducción.",
+    "detailUnavailable": "La sesión se comprobará al solicitar reproducción.",
+    "cooldownDetail": "Se pausan las solicitudes de catálogo, reproducción, licencia y recursos durante {cooldownSeconds} s. {detail}",
+    "forgetFailed": "No se pudieron borrar los datos temporales.",
+    "nonAffiliation": "Proyecto independiente, sin afiliación ni respaldo de Crunchyroll. Las marcas y el contenido pertenecen a sus titulares.",
+    "githubLink": "Código fuente en GitHub",
+    "versionLabel": "Versión {version}"
+  },
+  "store": {
+    "longDescription": "watchparty. conecta el reproductor local del proyecto con una sesión propia de Crunchyroll. El complemento solicita catálogo y datos de reproducción, procesa la licencia Widevine con el CDM del navegador y sincroniza con la cuenta del usuario la posición y finalización de episodios. Observa solicitudes concretas de Crunchyroll y procesa temporalmente encabezados de autenticación. Las credenciales y el progreso pendiente permanecen en el almacenamiento de sesión del navegador; la caché del catálogo y los tiempos de reintento se guardan localmente. El navegador puede adjuntar cookies a una solicitud de renovación; el complemento no las lee ni guarda. No se envían datos al desarrollador. Proyecto independiente, sin afiliación ni respaldo de Crunchyroll.",
+    "privacyPolicyPath": "docs/PRIVACIDAD_EXTENSION.md",
+    "permissionWebRequest": "Observa únicamente solicitudes concretas de Crunchyroll para capturar los encabezados de autenticación que necesita la función principal y obtener el token de reproducción.",
+    "permissionStorage": "Mantiene credenciales y progreso pendiente durante la sesión del navegador, y guarda localmente la caché del catálogo y los intervalos de reintento.",
+    "hostPermissions": "Se limita a Crunchyroll, su servicio de licencias y los CDN que entregan recursos anunciados por el manifiesto de reproducción.",
+    "firefoxDataCategories": ["authenticationInfo", "websiteContent", "browsingActivity", "searchTerms"],
+    "chromeDataCategories": ["Authentication information", "Website content", "Browsing activity", "Search terms"]
+  }
+}

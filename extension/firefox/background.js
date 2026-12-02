@@ -35,13 +35,13 @@ const LOCAL_ORIGINS = new Set([
 ]);
 const GITHUB_PAGES_ORIGIN = "https://bukaii.github.io";
 const GITHUB_PAGES_PLAYER_PATH = "/crunchyroll-watch-party-poc/player.html";
-let extensionEnabled = true;
+let extensionEnabled = false;
 let extensionStateReady = Promise.resolve();
 if (browser.storage.local) {
   extensionEnabled = false;
   extensionStateReady = browser.storage.local.get(EXTENSION_ENABLED_KEY).then((values) => {
-    extensionEnabled = values[EXTENSION_ENABLED_KEY] !== false;
-  }).catch(() => { extensionEnabled = true; });
+    extensionEnabled = values[EXTENSION_ENABLED_KEY] === true;
+  }).catch(() => { extensionEnabled = false; });
 }
 let authRefreshInFlight = null;
 let directRefreshInFlight = null;

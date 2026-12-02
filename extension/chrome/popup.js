@@ -1,59 +1,72 @@
 "use strict";
 
+const api = globalThis.browser || globalThis.chrome;
+const copy = globalThis.WATCHPARTY_COPY;
 const session = document.querySelector("#session");
 const state = document.querySelector("#state");
 const details = document.querySelector("#details");
 const toggle = document.querySelector("#toggle");
-const toggleState = document.querySelector("#toggle-state");
+const forget = document.querySelector("#forget");
 const version = document.querySelector("#version");
 
-version.textContent = `v${chrome.runtime.getManifest().version}`;
-version.setAttribute("aria-label", `Versión ${chrome.runtime.getManifest().version}`);
+for (const element of document.querySelectorAll("[data-copy]")) {
+  const key = element.dataset.copy;
+  if (copy[key]) element.textContent = copy[key];
+}
+
+version.textContent = `v${api.runtime.getManifest().version}`;
+version.setAttribute("aria-label", copy.versionLabel.replace("{version}", api.runtime.getManifest().version));
+toggle.setAttribute("aria-label", copy.toggleLabel);
+
+function format(template, values = {}) {
+  return template.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));
+}
 
 async function renderStatus() {
   try {
-    const result = await chrome.runtime.sendMessage({ type: "CR_LOCAL_BRIDGE_STATUS" });
+    const result = await api.runtime.sendMessage({ type: "CR_LOCAL_BRIDGE_STATUS" });
+    const enabled = result.enabled !== false;
     toggle.disabled = false;
-    toggle.dataset.enabled = String(result.enabled !== false);
-    toggle.setAttribute("aria-checked", String(result.enabled !== false));
-    toggle.title = result.enabled === false ? "Encender complemento" : "Apagar complemento";
-    toggleState.textContent = result.enabled === false ? "NO" : "SÍ";
-    const forget = document.querySelector("#forget");
-    forget.disabled = result.enabled === false;
-    forget.title = result.enabled === false ? "Enciende el complemento para gestionar la sesión" : "Borrar la sesión temporal";
+    toggle.dataset.enabled = String(enabled);
+    toggle.setAttribute("aria-pressed", String(enabled));
+    toggle.textContent = enabled ? copy.pauseAndClear : copy.acceptAndEnable;
+    toggle.title = enabled ? copy.pauseAndClearTitle : copy.acceptAndEnableTitle;
+    forget.disabled = !enabled;
+    forget.title = enabled ? copy.forgetTitleOn : copy.forgetTitleOff;
+
     const coolingDown = result.cooldownSeconds > 0;
-    session.dataset.state = result.enabled === false ? "idle"
+    session.dataset.state = !enabled ? "idle"
       : coolingDown ? "error" : result.connected ? "ready" : result.reason === "stale" ? "error" : "idle";
-    state.textContent = result.enabled === false ? "Complemento apagado"
-      : coolingDown ? "Pausa por límite activo"
-        : result.connected ? "Sesión activa" : result.reason === "stale" ? "Renovación pendiente" : "Sesión no disponible";
-    const detail = result.enabled === false
-      ? "Sesión temporal borrada; la sesión oficial de Crunchyroll sigue abierta."
+    state.textContent = !enabled ? copy.stateDisabled
+      : coolingDown ? copy.stateCooldown
+        : result.connected ? copy.stateConnected : result.reason === "stale" ? copy.stateStale : copy.stateUnavailable;
+    const detail = !enabled ? copy.detailDisabled
       : result.connected
-        ? `Vigencia local: ${result.expiresInSeconds} s · actualizada hace ${result.ageSeconds} s`
-        : result.reason === "stale" ? "Se intentará renovar al solicitar un episodio."
-        : "La sesión se comprobará al solicitar un episodio.";
+        ? format(copy.detailConnected, { expiresInSeconds: result.expiresInSeconds, ageSeconds: result.ageSeconds })
+        : result.reason === "stale" ? copy.detailStale : copy.detailUnavailable;
     details.textContent = coolingDown
-      ? `No se enviarán nuevas solicitudes de catálogo, playback, licencia ni recursos durante ${result.cooldownSeconds} s. ${detail}`
+      ? format(copy.cooldownDetail, { cooldownSeconds: result.cooldownSeconds, detail })
       : detail;
   } catch {
+    toggle.disabled = true;
+    forget.disabled = true;
     session.dataset.state = "error";
-    state.textContent = "Estado no disponible";
-    details.textContent = "No se pudo consultar la sesión temporal.";
+    state.textContent = copy.stateError;
+    details.textContent = copy.detailError;
   }
 }
 
-document.querySelector("#forget").addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "CR_LOCAL_BRIDGE_FORGET" });
+forget.addEventListener("click", async () => {
+  await api.runtime.sendMessage({ type: "CR_LOCAL_BRIDGE_FORGET" });
   await renderStatus();
 });
 
 toggle.addEventListener("click", async () => {
   toggle.disabled = true;
   try {
-    await chrome.runtime.sendMessage({
+    await api.runtime.sendMessage({
       type: "CR_LOCAL_BRIDGE_SET_ENABLED",
-      enabled: toggle.getAttribute("aria-checked") !== "true",
+      enabled: toggle.getAttribute("aria-pressed") !== "true",
     });
   } finally {
     await renderStatus();

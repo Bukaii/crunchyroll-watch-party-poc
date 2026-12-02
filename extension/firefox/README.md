@@ -1,6 +1,6 @@
 # Complemento Firefox
 
-El icono `watchparty.` de la barra y del administrador se genera desde `extension/icons/watchparty-mark.svg`. Para regenerar los PNG de ambos navegadores, ejecuta `node extension/icons/build-icons.cjs` desde la raíz del repositorio.
+Los textos compartidos, el nombre y la descripción del complemento se mantienen en `extension/shared/copy.es.json`. Para generar los archivos de ambas variantes y sus iconos, ejecuta `node extension/build.cjs` desde la raíz del repositorio.
 
 El complemento inyecta el puente solo en estos reproductores:
 
