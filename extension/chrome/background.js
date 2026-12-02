@@ -3,6 +3,14 @@
 const STORAGE_KEY = "volatileCrunchyrollPlaybackAuth";
 const AUTH_CLIENT_KEY = "volatileCrunchyrollWebClient";
 const COOLDOWN_KEY = "volatileCrunchyrollPlaybackCooldown";
+const PROGRESS_PENDING_KEY = "pendingCrunchyrollPlayheads";
+const PROGRESS_COMPLETIONS_KEY = "pendingCrunchyrollCompletions";
+const PROGRESS_ACCOUNT_KEY = "sessionCrunchyrollAccountId";
+const PROGRESS_ACCOUNT_RETRY_KEY = "sessionCrunchyrollAccountLookupRetryAt";
+const PROGRESS_NEXT_SYNC_KEY = "crunchyrollProgressNextSyncAt";
+const MIN_PROGRESS_SYNC_INTERVAL_MS = 10 * 60 * 1000;
+const MIN_COMPLETION_SYNC_INTERVAL_MS = 2 * 60 * 1000;
+const PROGRESS_FAILURE_BACKOFF_MS = 15 * 60 * 1000;
 const EXTENSION_ENABLED_KEY = "crunchyrollBridgeEnabled";
 const OPAQUE_TOKEN_MAX_AGE_MS = 4 * 60 * 1000;
 const TOKEN_EXPIRY_MARGIN_MS = 30 * 1000;
@@ -46,6 +54,8 @@ let cmsCatalogAuth = null;
 const catalogRequestsInFlight = new Map();
 let catalogRequestQueue = Promise.resolve();
 let playbackRequestInFlight = false;
+let progressSyncInFlight = null;
+let progressSyncQueue = Promise.resolve();
 const authDeviceIdPromise = chrome.storage.session.get(AUTH_DEVICE_ID_KEY).then(async (values) => {
   const existing = values[AUTH_DEVICE_ID_KEY];
   if (typeof existing === "string" && /^[0-9a-f-]{36}$/i.test(existing)) return existing;
@@ -568,6 +578,184 @@ async function getCatalogEpisodes(message) {
   });
 }
 
+function withProgressSyncLock(action) {
+  const task = progressSyncQueue.then(action, action);
+  progressSyncQueue = task.catch(() => undefined);
+  return task;
+}
+
+async function getProgressAccountId(authorization) {
+  const { [PROGRESS_ACCOUNT_KEY]: cachedId, [PROGRESS_ACCOUNT_RETRY_KEY]: retryAt } =
+    await chrome.storage.session.get([PROGRESS_ACCOUNT_KEY, PROGRESS_ACCOUNT_RETRY_KEY]);
+  if (typeof cachedId === "string" && /^[A-Z0-9-]{8,64}$/i.test(cachedId)) return cachedId;
+  if (Number.isFinite(retryAt) && retryAt > Date.now()) return "";
+  try {
+    const token = authorization.slice("Bearer ".length).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(token + "=".repeat((4 - token.length % 4) % 4)));
+    const tokenAccountId = payload?.account_id || payload?.external_id || "";
+    if (/^[A-Z0-9-]{8,64}$/i.test(tokenAccountId)) {
+      await chrome.storage.session.set({ [PROGRESS_ACCOUNT_KEY]: tokenAccountId });
+      return tokenAccountId;
+    }
+  } catch {}
+  if (await activeRequestCooldown()) return "";
+
+  const response = await fetch("https://www.crunchyroll.com/accounts/v1/me", {
+    headers: { Authorization: authorization, Accept: "application/json" },
+    credentials: "omit",
+    cache: "no-store",
+  });
+  const limited = await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", response.headers.get("retry-after") || "");
+  if (!response.ok) {
+    if (!limited) await chrome.storage.session.set({ [PROGRESS_ACCOUNT_RETRY_KEY]: Date.now() + PROGRESS_FAILURE_BACKOFF_MS });
+    return "";
+  }
+  const data = await response.json().catch(() => null);
+  const accountId = data?.account_id || data?.external_id || "";
+  if (!/^[A-Z0-9-]{8,64}$/i.test(accountId)) {
+    await chrome.storage.session.set({ [PROGRESS_ACCOUNT_RETRY_KEY]: Date.now() + PROGRESS_FAILURE_BACKOFF_MS });
+    return "";
+  }
+  await chrome.storage.session.set({ [PROGRESS_ACCOUNT_KEY]: accountId });
+  return accountId;
+}
+
+async function flushQueuedProgress() {
+  if (progressSyncInFlight) return progressSyncInFlight;
+  progressSyncInFlight = withProgressSyncLock(async () => {
+    const cooldown = await activeRequestCooldown();
+    if (cooldown) return { ...cooldown, queued: true };
+
+    const now = Date.now();
+    const { [PROGRESS_NEXT_SYNC_KEY]: nextSyncAt } = await chrome.storage.local.get(PROGRESS_NEXT_SYNC_KEY);
+    const values = await chrome.storage.session.get([PROGRESS_PENDING_KEY, PROGRESS_COMPLETIONS_KEY]);
+    const rawPending = values[PROGRESS_PENDING_KEY] && typeof values[PROGRESS_PENDING_KEY] === "object"
+      ? values[PROGRESS_PENDING_KEY] : {};
+    const pending = Object.fromEntries(Object.entries(rawPending).filter(([id, entry]) =>
+      allowedEpisode(id) && Number.isFinite(entry?.playhead) && entry.playhead >= 1 && entry.playhead <= 43200 &&
+      typeof entry.date_watched === "string" && Number.isFinite(Date.parse(entry.date_watched))));
+    const completions = Array.isArray(values[PROGRESS_COMPLETIONS_KEY])
+      ? values[PROGRESS_COMPLETIONS_KEY].filter((id) => /^[A-Z0-9-]{8,40}$/i.test(id)) : [];
+    const minInterval = completions.length ? MIN_COMPLETION_SYNC_INTERVAL_MS : MIN_PROGRESS_SYNC_INTERVAL_MS;
+    const allowedAt = Number.isFinite(nextSyncAt) ? Math.max(nextSyncAt - MIN_PROGRESS_SYNC_INTERVAL_MS + minInterval, now) : now;
+    if (Number.isFinite(nextSyncAt) && allowedAt > now) {
+      return { ok: true, queued: true, retryAfter: String(Math.ceil((allowedAt - now) / 1000)) };
+    }
+    if (!completions.length && !Object.keys(pending).length) return { ok: true, queued: false };
+
+    const auth = await getCurrentAuth();
+    if (auth.error) {
+      await chrome.storage.local.set({ [PROGRESS_NEXT_SYNC_KEY]: Date.now() + PROGRESS_FAILURE_BACKOFF_MS + MIN_PROGRESS_SYNC_INTERVAL_MS - MIN_COMPLETION_SYNC_INTERVAL_MS });
+      return { ok: false, queued: true, reason: auth.error };
+    }
+    const accountId = await getProgressAccountId(auth.authorization);
+    if (!accountId) {
+      const stillCooling = await activeRequestCooldown();
+      if (stillCooling) return { ...stillCooling, queued: true };
+      await chrome.storage.local.set({ [PROGRESS_NEXT_SYNC_KEY]: Date.now() + PROGRESS_FAILURE_BACKOFF_MS + MIN_PROGRESS_SYNC_INTERVAL_MS - MIN_COMPLETION_SYNC_INTERVAL_MS });
+      return { ok: false, queued: true, reason: "progress_account_unavailable" };
+    }
+    const cooldownBeforeSave = await activeRequestCooldown();
+    if (cooldownBeforeSave) return { ...cooldownBeforeSave, queued: true };
+
+    const completedBatch = completions.length > 0;
+    const sentCompletions = completedBatch ? completions : [];
+    const sentPlayheads = completedBatch ? {} : pending;
+    await chrome.storage.local.set({ [PROGRESS_NEXT_SYNC_KEY]: now + MIN_PROGRESS_SYNC_INTERVAL_MS });
+    let response;
+    try {
+      response = completedBatch
+      ? await fetch(`https://www.crunchyroll.com/content/v2/discover/${encodeURIComponent(accountId)}/mark_as_watched/${sentCompletions.map(encodeURIComponent).join(",")}`, {
+          method: "POST",
+          headers: { Authorization: auth.authorization, Accept: "*/*" },
+          credentials: "omit",
+          cache: "no-store",
+        })
+        : await fetch(`https://www.crunchyroll.com/content/v2/${encodeURIComponent(accountId)}/playheads/batch`, {
+          method: "POST",
+          headers: { Authorization: auth.authorization, Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify({ batch: sentPlayheads }),
+          credentials: "omit",
+          cache: "no-store",
+        });
+    } catch {
+      await chrome.storage.local.set({ [PROGRESS_NEXT_SYNC_KEY]: Date.now() + PROGRESS_FAILURE_BACKOFF_MS + MIN_PROGRESS_SYNC_INTERVAL_MS - MIN_COMPLETION_SYNC_INTERVAL_MS });
+      return { ok: false, queued: true, reason: "progress_network_failed" };
+    }
+
+    const rateLimitSeconds = await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", response.headers.get("retry-after") || "");
+    if (!response.ok) {
+      if (!rateLimitSeconds) await chrome.storage.local.set({ [PROGRESS_NEXT_SYNC_KEY]: Date.now() + PROGRESS_FAILURE_BACKOFF_MS + MIN_PROGRESS_SYNC_INTERVAL_MS - MIN_COMPLETION_SYNC_INTERVAL_MS });
+      return {
+        ok: false,
+        queued: true,
+        status: response.status,
+        reason: completedBatch ? "progress_completion_rejected" : "progress_save_rejected",
+        retryAfter: response.headers.get("retry-after") || (rateLimitSeconds ? String(rateLimitSeconds) : ""),
+      };
+    }
+
+    if (completedBatch) {
+      const current = await chrome.storage.session.get([PROGRESS_COMPLETIONS_KEY, PROGRESS_PENDING_KEY]);
+      const remainingCompletions = (current[PROGRESS_COMPLETIONS_KEY] || []).filter((id) => !sentCompletions.includes(id));
+      const remainingPending = current[PROGRESS_PENDING_KEY] && typeof current[PROGRESS_PENDING_KEY] === "object"
+        ? { ...current[PROGRESS_PENDING_KEY] } : {};
+      for (const id of sentCompletions) delete remainingPending[id];
+      await chrome.storage.session.set({
+        [PROGRESS_COMPLETIONS_KEY]: remainingCompletions,
+        [PROGRESS_PENDING_KEY]: remainingPending,
+      });
+    } else {
+      const current = await chrome.storage.session.get(PROGRESS_PENDING_KEY);
+      const remaining = current[PROGRESS_PENDING_KEY] && typeof current[PROGRESS_PENDING_KEY] === "object"
+        ? { ...current[PROGRESS_PENDING_KEY] } : {};
+      for (const [id, entry] of Object.entries(sentPlayheads)) {
+        if (remaining[id]?.date_watched === entry.date_watched) delete remaining[id];
+      }
+      await chrome.storage.session.set({ [PROGRESS_PENDING_KEY]: remaining });
+    }
+    return { ok: true, queued: false, completed: completedBatch };
+  }).finally(() => { progressSyncInFlight = null; });
+  return progressSyncInFlight;
+}
+
+async function savePlaybackProgress(message) {
+  const episodeId = message?.episodeId;
+  const playhead = Number(message?.playhead);
+  if (!allowedEpisode(episodeId) || !Number.isFinite(playhead) || playhead < 1 || playhead > 43200) {
+    return { ok: false, reason: "invalid_progress" };
+  }
+  await withProgressSyncLock(async () => {
+    const values = await chrome.storage.session.get(PROGRESS_PENDING_KEY);
+    const pending = values[PROGRESS_PENDING_KEY] && typeof values[PROGRESS_PENDING_KEY] === "object"
+      ? { ...values[PROGRESS_PENDING_KEY] } : {};
+    pending[episodeId] = { playhead: Math.floor(playhead), date_watched: new Date().toISOString() };
+    const recent = Object.entries(pending).sort((a, b) => Date.parse(b[1]?.date_watched || 0) - Date.parse(a[1]?.date_watched || 0));
+    for (const [oldestId] of recent.slice(100)) delete pending[oldestId];
+    await chrome.storage.session.set({ [PROGRESS_PENDING_KEY]: pending });
+  });
+  return flushQueuedProgress();
+}
+
+async function completePlaybackProgress(message) {
+  const episodeId = message?.episodeId;
+  if (!allowedEpisode(episodeId)) return { ok: false, reason: "invalid_progress" };
+  await withProgressSyncLock(async () => {
+    const values = await chrome.storage.session.get([PROGRESS_PENDING_KEY, PROGRESS_COMPLETIONS_KEY]);
+    const pending = values[PROGRESS_PENDING_KEY] && typeof values[PROGRESS_PENDING_KEY] === "object"
+      ? { ...values[PROGRESS_PENDING_KEY] } : {};
+    delete pending[episodeId];
+    const completions = Array.isArray(values[PROGRESS_COMPLETIONS_KEY]) ? values[PROGRESS_COMPLETIONS_KEY] : [];
+    if (!completions.includes(episodeId)) completions.push(episodeId);
+    await chrome.storage.session.set({
+      [PROGRESS_PENDING_KEY]: pending,
+      [PROGRESS_COMPLETIONS_KEY]: completions.slice(-100),
+    });
+  });
+  return flushQueuedProgress();
+}
+
+
 function retryDelayMs(retryAfter) {
   const numeric = Number(retryAfter);
   if (Number.isFinite(numeric) && numeric > 0) return Math.min(numeric * 1000, 24 * 60 * 60 * 1000);
@@ -969,7 +1157,9 @@ async function forgetStoredState() {
   }
   await chrome.storage.session.remove(Object.keys(values).filter((key) =>
     key === STORAGE_KEY || key === AUTH_CLIENT_KEY || key.startsWith(PLAYBACK_PREFIX) ||
-    key.startsWith(CATALOG_CACHE_PREFIX) || key.startsWith(LEGACY_CATALOG_CACHE_PREFIX)));
+    key.startsWith(CATALOG_CACHE_PREFIX) || key.startsWith(LEGACY_CATALOG_CACHE_PREFIX) ||
+    key === PROGRESS_PENDING_KEY || key === PROGRESS_COMPLETIONS_KEY ||
+    key === PROGRESS_ACCOUNT_KEY || key === PROGRESS_ACCOUNT_RETRY_KEY));
   if (chrome.storage.local && typeof chrome.storage.local.remove === "function") {
     const localValues = await chrome.storage.local.get(null);
     await chrome.storage.local.remove(Object.keys(localValues).filter((key) => key.startsWith(CATALOG_CACHE_PREFIX)));
@@ -992,6 +1182,9 @@ async function handleRuntimeMessage(message, sender) {
   await extensionStateReady;
   if (!extensionEnabled) return { ok: false, enabled: false, reason: "extension_disabled" };
   if (message.type === "CR_LOCAL_BRIDGE_ENSURE_SESSION") return ensureSession();
+  if (message.type === "CR_LOCAL_BRIDGE_PROGRESS_SAVE") return savePlaybackProgress(message);
+  if (message.type === "CR_LOCAL_BRIDGE_PROGRESS_COMPLETE") return completePlaybackProgress(message);
+  if (message.type === "CR_LOCAL_BRIDGE_PROGRESS_FLUSH") return flushQueuedProgress();
   if (message.type === "CR_LOCAL_BRIDGE_FORGET") {
     return forgetStoredState();
   }

@@ -41,6 +41,16 @@
   let searchTimer = 0;
   let selectedEpisodeId = '';
   let selectedSeries = null;
+  const PROGRESS_SAMPLE_MS = 30_000;
+  const PROGRESS_FIRST_SAVE_SECONDS = 120;
+  const PROGRESS_SAVE_INTERVAL_SECONDS = 600;
+  const PROGRESS_EVENT_MIN_DELTA_SECONDS = 15;
+  let activeProgressEpisodeId = '';
+  let progressSubmittedPosition = 0;
+  let progressPending = false;
+  let progressRequestInFlight = false;
+  let progressCompletedEpisodeId = '';
+  let progressTrackingEnabled = true;
   const TRACK_PREFERENCES_KEY = 'watchparty.track-preferences.v1';
   let applyingTrackPreferences = false;
   let trackPreferences = readTrackPreferences();
@@ -214,7 +224,72 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) markFocusLoss('pestaña oculta');
     else compareAfterFocusReturns();
+    if (document.hidden) void saveProgressCheckpoint(true);
   });
+
+  async function saveProgressCheckpoint(force = false) {
+    const episodeId = activeProgressEpisodeId;
+    const position = Math.floor(video.currentTime);
+    if (!progressTrackingEnabled || !episodeId || progressRequestInFlight || !video.currentSrc || !Number.isFinite(position) || position < 1 ||
+        progressCompletedEpisodeId === episodeId) return;
+    const minimumDelta = progressSubmittedPosition
+      ? (force ? PROGRESS_EVENT_MIN_DELTA_SECONDS : PROGRESS_SAVE_INTERVAL_SECONDS)
+      : PROGRESS_FIRST_SAVE_SECONDS;
+    const movedBack = force && progressSubmittedPosition > 0 && position < progressSubmittedPosition - PROGRESS_EVENT_MIN_DELTA_SECONDS;
+    if (!movedBack && position - progressSubmittedPosition < minimumDelta) return;
+
+    progressRequestInFlight = true;
+    try {
+      const result = await bridge('PROGRESS_SAVE', { episodeId, playhead: position }, 10000);
+      if (result.ok || result.queued) {
+        progressSubmittedPosition = position;
+        progressPending = Boolean(result.queued);
+      }
+    } catch {
+      // No retry loop here; a later playback tick or lifecycle event can retry.
+    } finally {
+      progressRequestInFlight = false;
+    }
+  }
+
+  async function completeProgressEpisode() {
+    const episodeId = activeProgressEpisodeId;
+    if (!episodeId || progressCompletedEpisodeId === episodeId) return;
+    progressCompletedEpisodeId = episodeId;
+    progressRequestInFlight = true;
+    try {
+      const result = await bridge('PROGRESS_COMPLETE', { episodeId }, 10000);
+      progressPending = Boolean(result.queued);
+    } catch {
+      progressPending = true;
+    } finally {
+      progressRequestInFlight = false;
+    }
+  }
+
+  async function flushQueuedProgress() {
+    if (!progressPending || progressRequestInFlight) return;
+    progressRequestInFlight = true;
+    try {
+      const result = await bridge('PROGRESS_FLUSH', {}, 10000);
+      progressPending = Boolean(result.queued);
+    } catch {
+      // Keep the pending flag; the next local timer tick can ask the extension again.
+    } finally {
+      progressRequestInFlight = false;
+    }
+  }
+
+  video.addEventListener('pause', () => { void saveProgressCheckpoint(true); });
+  video.addEventListener('seeked', () => { void saveProgressCheckpoint(true); });
+  video.addEventListener('ended', () => { void completeProgressEpisode(); });
+  window.addEventListener('pagehide', () => { void saveProgressCheckpoint(true); void flushQueuedProgress(); });
+  window.setInterval(() => {
+    if (video.paused) void flushQueuedProgress();
+    else void saveProgressCheckpoint(false);
+  }, PROGRESS_SAMPLE_MS);
+  progressPending = true;
+  void flushQueuedProgress();
 
   function languageName(language) {
     const code = String(language || '').trim();
@@ -589,6 +664,7 @@
       audioSwitching = true;
       const time = video.currentTime;
       const shouldResume = !video.paused;
+      void saveProgressCheckpoint(true);
       const preferredHeight = player.getVariantTracks().find((track) => String(track.id) === qualityMode)?.height || 0;
       audioSelect.disabled = true;
       trackStatus.textContent = 'Cambiando a otra versión de audio…';
@@ -1084,6 +1160,7 @@
       updateUrl();
     }
     try {
+      if (activeProgressEpisodeId && activeProgressEpisodeId !== episodeId) void saveProgressCheckpoint(true);
       resetPlaybackFlow();
       setFlow('access', 'active', 'Solicitando acceso al episodio');
       status('Solicitando acceso al episodio mediante la extensión…');
@@ -1197,7 +1274,14 @@
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
       setFlow('media', 'active', 'Cargando manifiesto y segmentos');
       status(statusBox.textContent + '\nCargando los primeros fragmentos de video y audio…');
+      progressTrackingEnabled = false;
       await player.load(manifest);
+      if (activeProgressEpisodeId !== episodeId) {
+        activeProgressEpisodeId = episodeId;
+        progressSubmittedPosition = 0;
+        progressCompletedEpisodeId = '';
+      }
+      progressTrackingEnabled = true;
       restoreQualityAfterLoad();
       setFlow('media', 'done', 'Manifiesto listo; flujo activo');
       refreshTrackControls();
@@ -1218,6 +1302,7 @@
       if (!video.paused) status(statusBox.textContent + `\nReproducción iniciada.${video.videoWidth && video.videoHeight ? ` Imagen actual: ${video.videoWidth}×${video.videoHeight}.` : ''}${licenseResponses ? ' La licencia Widevine respondió correctamente.' : ''}`);
       setFlow('render', 'done', video.paused ? 'Esperando que pulses reproducir' : `${video.videoWidth}×${video.videoHeight}`);
     } catch (error) {
+      progressTrackingEnabled = true;
       const hasShakaRequest = Number.isFinite(error?.code) || Array.isArray(error?.data);
       const requestDetails = hasShakaRequest ? `\n${shakaFailureDetails(error)}` : '';
       status(`Falló la reproducción.\n${error.name || 'Error'}: ${error.message || 'sin detalle'}\nFase actual: ${currentPhase}.${requestDetails}`);

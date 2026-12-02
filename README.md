@@ -76,3 +76,4 @@ node diagnostics/firefox-extension-tests/toggle.cjs
 ## Alcance y licencia
 
 Proyecto independiente, no afiliado ni respaldado por Crunchyroll. No incluye ni aloja episodios; el acceso y playback dependen de Crunchyroll y de los permisos de la cuenta. La [licencia MIT](LICENSE) cubre el código y la documentación originales de este repositorio, no marcas, servicios, contenido ni dependencias de terceros.
+6. El avance tiene un primer guardado a los dos minutos y luego se guarda en lotes como máximo cada diez minutos por perfil (hasta 6 por hora); también se intenta guardar al pausar, salir de la pestaña o cambiar de episodio. Al terminar el video se encola una marca de visto, con una separación mínima de dos minutos. Los eventos del reproductor se leen localmente; no producen una petición por segundo. Las escrituras respetan el cooldown y se agrupan entre pestañas del perfil.
