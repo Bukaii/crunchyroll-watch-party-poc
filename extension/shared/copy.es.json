@@ -1,7 +1,7 @@
 {
   "manifest": {
     "name": "watchparty. Puente local de Crunchyroll",
-    "version": "0.1.22",
+    "version": "0.1.23",
     "description": "Conecta tu sesión de Crunchyroll con watchparty y sincroniza el progreso. Proyecto independiente, sin afiliación ni respaldo."
   },
   "actionTitle": "watchparty. — Estado de sesión",
@@ -42,7 +42,17 @@
     "permissionWebRequest": "Observa únicamente solicitudes concretas de Crunchyroll para capturar los encabezados de autenticación que necesita la función principal y obtener el token de reproducción.",
     "permissionStorage": "Mantiene credenciales y progreso pendiente durante la sesión del navegador, y guarda localmente la caché del catálogo y los intervalos de reintento.",
     "hostPermissions": "Se limita a Crunchyroll, su servicio de licencias y los CDN que entregan recursos anunciados por el manifiesto de reproducción.",
-    "firefoxDataCategories": ["authenticationInfo", "websiteContent", "browsingActivity", "searchTerms"],
-    "chromeDataCategories": ["Authentication information", "Website content", "Browsing activity", "Search terms"]
+    "firefoxDataCategories": [
+      "authenticationInfo",
+      "websiteContent",
+      "browsingActivity",
+      "searchTerms"
+    ],
+    "chromeDataCategories": [
+      "Authentication information",
+      "Website content",
+      "Browsing activity",
+      "Search terms"
+    ]
   }
 }

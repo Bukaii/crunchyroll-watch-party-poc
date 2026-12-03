@@ -107,12 +107,12 @@ jobs:
           fi
           cat > "$RUNNER_TEMP/amo-metadata.json" <<'JSON'
           {
-            "default_locale": "en-US",
+            "default_locale": "es-ES",
             "name": {
-              "en-US": "Crunchyroll Watch Party Bridge"
+              "es-ES": "Crunchyroll Watch Party Bridge"
             },
             "summary": {
-              "en-US": "Connects your Crunchyroll session to the local Watch Party player and synchronizes playback progress."
+              "es-ES": "Conecta tu sesión de Crunchyroll con el reproductor local de Watch Party y sincroniza el progreso de reproducción."
             },
             "categories": {
               "firefox": ["other"]
