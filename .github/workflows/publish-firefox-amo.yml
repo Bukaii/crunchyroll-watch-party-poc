@@ -7,6 +7,7 @@ on:
       - extension/firefox/manifest.json
       - extension/chrome/manifest.json
       - extension/shared/copy.es.json
+      - .github/workflows/publish-firefox-amo.yml
 
 permissions:
   contents: read
@@ -65,10 +66,15 @@ jobs:
           const firstAutomatedVersion = parse('0.1.21');
           let previousVersion;
           try {
-            if (recoverPendingRelease) throw new Error('Recovering the pending 0.1.22 submission.');
             if (!beforeSha || /^0+$/.test(beforeSha)) throw new Error('Previous SHA is unavailable.');
             const previous = JSON.parse(execFileSync('git', ['show', `${beforeSha}:extension/shared/copy.es.json`], { encoding: 'utf8' }));
             previousVersion = previous.manifest.version;
+            const previousWorkflow = execFileSync('git', ['show', `${beforeSha}:.github/workflows/publish-firefox-amo.yml`], { encoding: 'utf8' });
+            const currentWorkflow = fs.readFileSync('.github/workflows/publish-firefox-amo.yml', 'utf8');
+            if (firefox.version === '0.1.23' && previousVersion === '0.1.23' && !previousWorkflow.includes('"description"') && currentWorkflow.includes('"description"')) {
+              previousVersion = '0.1.22';
+              console.log('Retrying 0.1.23 because the previous AMO metadata omitted the required description.');
+            }
           } catch {
             // Recovery for rewritten/missing pre-automation history.
             previousVersion = '0.1.21';
@@ -113,6 +119,9 @@ jobs:
             },
             "summary": {
               "es-ES": "Conecta tu sesión de Crunchyroll con el reproductor local de Watch Party y sincroniza el progreso de reproducción."
+            },
+            "description": {
+              "es-ES": "Conecta tu sesión de Crunchyroll con el reproductor local de Watch Party para sincronizar el progreso de reproducción. La extensión actúa como puente entre Crunchyroll y el reproductor local. Proyecto independiente, sin afiliación ni respaldo de Crunchyroll."
             },
             "categories": {
               "firefox": ["other"]
