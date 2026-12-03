@@ -7,7 +7,6 @@ on:
       - extension/firefox/manifest.json
       - extension/chrome/manifest.json
       - extension/shared/copy.es.json
-      - .github/workflows/publish-firefox-amo.yml
 
 permissions:
   contents: read
@@ -48,7 +47,7 @@ jobs:
           }
 
           const beforeSha = process.env.BEFORE_SHA;
-          const recoverPendingRelease = true;
+          const recoverPendingRelease = false;
 
           const parse = (value) => {
             if (!/^\d+(\.\d+)*$/.test(value)) throw new Error(`Unsupported extension version: ${value}`);
