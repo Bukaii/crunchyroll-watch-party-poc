@@ -136,3 +136,34 @@ jobs:
             --channel listed \
             --amo-metadata "$RUNNER_TEMP/amo-metadata.json" \
             --approval-timeout 0
+
+      - name: Upload Firefox listing icon to AMO
+        if: steps.version.outcome == 'success'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          token="$(node <<'NODE'
+          const crypto = require('node:crypto');
+          const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+          const now = Math.floor(Date.now() / 1000);
+          const header = encode({ alg: 'HS256', typ: 'JWT' });
+          const payload = encode({
+            iss: process.env.AMO_JWT_ISSUER,
+            jti: crypto.randomUUID(),
+            iat: now,
+            exp: now + 60
+          });
+          const signature = crypto
+            .createHmac('sha256', process.env.AMO_JWT_SECRET)
+            .update(`${header}.${payload}`)
+            .digest('base64url');
+          process.stdout.write(`${header}.${payload}.${signature}`);
+          NODE
+          )"
+
+          curl --silent --show-error --fail-with-body \
+            --request PATCH \
+            --header "Authorization: JWT $token" \
+            --form "icon=@extension/firefox/icons/watchparty-128.png;type=image/png" \
+            "https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/"
