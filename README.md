@@ -45,6 +45,7 @@ Para cargar la variante Chrome durante desarrollo, abre `chrome://extensions`, a
 3. Shaka carga el manifiesto y los segmentos. El complemento limita los destinos a Crunchyroll y a los CDN anunciados por la sesión, y no adjunta el bearer a los segmentos CDN.
 4. Shaka envía el desafío EME al complemento; Firefox entrega la respuesta al CDM Widevine. La POC no extrae claves DRM.
 5. Ante `429`/`4294` de catálogo, playback, liberación, licencia o recursos, el complemento respeta `Retry-After` y persiste localmente la pausa para bloquear nuevas solicitudes de playback y catálogo no cacheado incluso tras reiniciar Firefox. También serializa inicios de playback simultáneos entre pestañas del mismo perfil.
+6. El progreso se guarda por primera vez a los dos minutos y luego en lotes como máximo cada diez minutos por perfil (hasta seis veces por hora). También se intenta guardar al pausar, salir de la pestaña o cambiar de episodio. Al terminar el video se encola una marca de visto, con una separación mínima de dos minutos. Los eventos del reproductor se leen localmente; no producen una petición por segundo. Las escrituras respetan el cooldown y se agrupan entre pestañas del perfil.
 
 ## Archivos principales
 
@@ -76,4 +77,3 @@ node diagnostics/firefox-extension-tests/toggle.cjs
 ## Alcance y licencia
 
 Proyecto independiente, no afiliado ni respaldado por Crunchyroll. No incluye ni aloja episodios; el acceso y playback dependen de Crunchyroll y de los permisos de la cuenta. La [licencia MIT](LICENSE) cubre el código y la documentación originales de este repositorio, no marcas, servicios, contenido ni dependencias de terceros.
-6. El avance tiene un primer guardado a los dos minutos y luego se guarda en lotes como máximo cada diez minutos por perfil (hasta 6 por hora); también se intenta guardar al pausar, salir de la pestaña o cambiar de episodio. Al terminar el video se encola una marca de visto, con una separación mínima de dos minutos. Los eventos del reproductor se leen localmente; no producen una petición por segundo. Las escrituras respetan el cooldown y se agrupan entre pestañas del perfil.
