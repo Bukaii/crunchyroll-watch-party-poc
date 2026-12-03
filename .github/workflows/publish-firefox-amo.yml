@@ -5,8 +5,8 @@ on:
     branches: [main]
     paths:
       - extension/firefox/manifest.json
+      - extension/chrome/manifest.json
       - extension/shared/copy.es.json
-      - .github/workflows/publish-firefox-amo.yml
 
 permissions:
   contents: read
@@ -77,7 +77,7 @@ jobs:
 
           if (firefox.version === previousVersion) {
             console.log(`Firefox remains at ${firefox.version}; no AMO submission is needed.`);
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\n');
             process.exit(0);
           }
 
@@ -105,7 +105,15 @@ jobs:
             echo "::error::Configure AMO_JWT_ISSUER and AMO_JWT_SECRET in the repository Actions secrets."
             exit 1
           fi
+          cat > "$RUNNER_TEMP/amo-metadata.json" <<'JSON'
+          {
+            "version": {
+              "license": "MIT"
+            }
+          }
+          JSON
           npx --yes web-ext@10.8.0 sign \
             --source-dir extension/firefox \
             --channel listed \
+            --amo-metadata "$RUNNER_TEMP/amo-metadata.json" \
             --approval-timeout 0
