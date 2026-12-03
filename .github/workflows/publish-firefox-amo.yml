@@ -7,6 +7,7 @@ on:
       - extension/firefox/manifest.json
       - extension/chrome/manifest.json
       - extension/shared/copy.es.json
+      - .github/workflows/publish-firefox-amo.yml
 
 permissions:
   contents: read
