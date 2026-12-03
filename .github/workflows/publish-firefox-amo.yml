@@ -47,6 +47,7 @@ jobs:
           }
 
           const beforeSha = process.env.BEFORE_SHA;
+          const recoverPendingRelease = true;
 
           const parse = (value) => {
             if (!/^\d+(\.\d+)*$/.test(value)) throw new Error(`Unsupported extension version: ${value}`);
@@ -64,6 +65,7 @@ jobs:
           const firstAutomatedVersion = parse('0.1.21');
           let previousVersion;
           try {
+            if (recoverPendingRelease) throw new Error('Recovering the pending 0.1.22 submission.');
             if (!beforeSha || /^0+$/.test(beforeSha)) throw new Error('Previous SHA is unavailable.');
             const previous = JSON.parse(execFileSync('git', ['show', `${beforeSha}:extension/shared/copy.es.json`], { encoding: 'utf8' }));
             previousVersion = previous.manifest.version;
