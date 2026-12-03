@@ -1,0 +1,89 @@
+name: Publish Firefox version to AMO
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - extension/firefox/manifest.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firefox-amo-listed
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check version bump and browser version parity
+        id: version
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+
+          const firefox = JSON.parse(fs.readFileSync('extension/firefox/manifest.json', 'utf8'));
+          const chrome = JSON.parse(fs.readFileSync('extension/chrome/manifest.json', 'utf8'));
+          if (firefox.version !== chrome.version) {
+            throw new Error(`Firefox (${firefox.version}) and Chrome (${chrome.version}) versions must match.`);
+          }
+
+          const beforeSha = process.env.BEFORE_SHA;
+          if (!beforeSha || /^0+$/.test(beforeSha)) {
+            throw new Error('Could not read the previous commit to verify the AMO version bump.');
+          }
+
+          const previous = JSON.parse(execFileSync('git', ['show', `${beforeSha}:extension/firefox/manifest.json`], { encoding: 'utf8' }));
+          if (firefox.version === previous.version) {
+            console.log(`Firefox remains at ${firefox.version}; no AMO submission is needed.`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\n');
+            process.exit(0);
+          }
+
+          const parse = (value) => {
+            if (!/^\d+(\.\d+)*$/.test(value)) throw new Error(`Unsupported extension version: ${value}`);
+            return value.split('.').map(Number);
+          };
+          const currentParts = parse(firefox.version);
+          const previousParts = parse(previous.version);
+          const length = Math.max(currentParts.length, previousParts.length);
+          let comparison = 0;
+          for (let i = 0; i < length && comparison === 0; i += 1) {
+            comparison = (currentParts[i] || 0) - (previousParts[i] || 0);
+          }
+          if (comparison <= 0) {
+            throw new Error(`Firefox version ${firefox.version} must be greater than ${previous.version}.`);
+          }
+
+          console.log(`AMO submission enabled for ${previous.version} → ${firefox.version}.`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=true\n');
+          NODE
+
+      - name: Submit the listed version to Mozilla Add-ons
+        if: steps.version.outputs.changed == 'true'
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [[ -z "$WEB_EXT_API_KEY" || -z "$WEB_EXT_API_SECRET" ]]; then
+            echo "::error::Configure AMO_JWT_ISSUER and AMO_JWT_SECRET in the repository Actions secrets."
+            exit 1
+          fi
+          npx --yes web-ext@10.8.0 sign \
+            --source-dir extension/firefox \
+            --channel listed \
+            --approval-timeout 0
