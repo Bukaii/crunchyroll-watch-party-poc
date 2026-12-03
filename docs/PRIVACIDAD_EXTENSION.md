@@ -14,7 +14,9 @@ La extensión no lee la contraseña ni inspecciona el valor de las cookies. Para
 
 ## Destinatarios
 
-Las solicitudes de catálogo, autenticación, reproducción, licencias, subtítulos y recursos se envían directamente a Crunchyroll y a los servicios o CDN necesarios para las URLs anunciadas por la reproducción. Los términos de búsqueda se envían a la búsqueda de Crunchyroll. El progreso se envía directamente a la cuenta Crunchyroll del usuario. La extensión no opera un servidor de desarrollador que reciba esos datos y no incluye telemetría, analítica ni publicidad. GitHub aloja el código, el feed de actualización y los paquetes públicos; GitHub puede procesar los metadatos técnicos normales de esas solicitudes según sus propias políticas.
+Las solicitudes de catálogo, autenticación, reproducción, licencias, subtítulos y recursos se envían directamente a Crunchyroll y a los servicios o CDN necesarios para las URLs anunciadas por la reproducción. Los términos de búsqueda se envían a la búsqueda de Crunchyroll. El progreso se envía directamente a la cuenta Crunchyroll del usuario. La página web también descarga Shaka Player 5.3.6 desde cdnjs.cloudflare.com; ese servicio recibe la solicitud normal del navegador y sus metadatos técnicos, pero no recibe credenciales de Crunchyroll ni desafíos o respuestas de licencia por esa descarga. GitHub aloja el código fuente y la página pública del reproductor. El complemento Firefox distribuido mediante addons.mozilla.org consulta a Mozilla las actualizaciones; GitHub, Mozilla y Cloudflare pueden procesar metadatos técnicos normales de esas solicitudes según sus propias políticas.
+
+El uso de los datos que procesa la extensión se limita a conectar la sesión propia del usuario con el reproductor y sincronizar el progreso con su cuenta. No se venden ni se usan para publicidad, perfilado o fines no relacionados con esas funciones. No se envían al desarrollador; solo se transmiten a Crunchyroll/CDN cuando es necesario para las funciones descritas. Las divulgaciones de cada navegador deben reflejar estos usos y destinatarios.
 
 ## Almacenamiento y controles
 

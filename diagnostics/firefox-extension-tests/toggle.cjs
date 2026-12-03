@@ -49,7 +49,9 @@ async function main() {
   const popup = { id: browser.runtime.id, url: "moz-extension://test/popup.html" };
   const page = { url: "http://localhost:8081/web/player.html" };
   const initial = await onMessage({ type: "CR_LOCAL_BRIDGE_STATUS" }, popup);
-  assert.equal(initial.enabled, true);
+  assert.equal(initial.enabled, false, "a fresh installation must remain disabled until consent");
+  const consented = await onMessage({ type: "CR_LOCAL_BRIDGE_SET_ENABLED", enabled: true }, popup);
+  assert.equal(consented.enabled, true);
 
   Object.assign(sessionValues, {
     volatileCrunchyrollPlaybackAuth: { authorization: "Bearer abcdefghijklmnop", observedAt: Date.now() },

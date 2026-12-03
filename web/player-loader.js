@@ -2,11 +2,15 @@
   const params = new URLSearchParams(window.location.search);
   const testMode = params.get('mode') === 'test';
 
-  function loadScript(source) {
+  function loadScript(source, integrity = '') {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = source;
       script.async = false;
+      if (integrity) {
+        script.integrity = integrity;
+        script.crossOrigin = 'anonymous';
+      }
       script.addEventListener('load', resolve, { once: true });
       script.addEventListener('error', () => reject(new Error(`No se pudo cargar ${source}.`)), { once: true });
       document.head.append(script);
@@ -20,7 +24,10 @@
         return;
       }
 
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js');
+      await loadScript(
+        'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
+        'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
+      );
       await loadScript('player.js');
 
       const query = params.get('q')?.slice(0, 80) || '';
