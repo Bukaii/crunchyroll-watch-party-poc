@@ -48,7 +48,7 @@ jobs:
           }
 
           const beforeSha = process.env.BEFORE_SHA;
-          const recoverPendingRelease = false;
+          const recoverPendingRelease = true;
 
           const parse = (value) => {
             if (!/^\d+(\.\d+)*$/.test(value)) throw new Error(`Unsupported extension version: ${value}`);
