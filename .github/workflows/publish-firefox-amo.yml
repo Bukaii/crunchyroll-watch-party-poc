@@ -48,7 +48,7 @@ jobs:
           }
 
           const beforeSha = process.env.BEFORE_SHA;
-          const recoverPendingRelease = true;
+          const recoverPendingRelease = false;
 
           const parse = (value) => {
             if (!/^\d+(\.\d+)*$/.test(value)) throw new Error(`Unsupported extension version: ${value}`);
@@ -108,6 +108,16 @@ jobs:
           fi
           cat > "$RUNNER_TEMP/amo-metadata.json" <<'JSON'
           {
+            "default_locale": "en-US",
+            "name": {
+              "en-US": "watchparty. Crunchyroll Watch Party Bridge"
+            },
+            "summary": {
+              "en-US": "Connects your Crunchyroll session to the local Watch Party player and synchronizes playback progress."
+            },
+            "categories": {
+              "firefox": ["other"]
+            },
             "version": {
               "license": "MIT"
             }
