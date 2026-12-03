@@ -1,0 +1,167 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - extension/**/manifest.json
+      - extension/shared/copy.es.json
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extension-github-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check version parity and 24-hour delay
+        id: release
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+
+          const shared = JSON.parse(fs.readFileSync('extension/shared/copy.es.json', 'utf8'));
+          const version = shared.manifest.version;
+          const extensionDirectories = fs.readdirSync('extension', { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => 'extension/' + entry.name)
+            .filter((directory) => fs.existsSync(directory + '/manifest.json'));
+
+          if (extensionDirectories.length === 0) {
+            throw new Error('No browser extension manifests were found.');
+          }
+
+          for (const directory of extensionDirectories) {
+            const manifest = JSON.parse(fs.readFileSync(directory + '/manifest.json', 'utf8'));
+            if (manifest.version !== version) {
+              throw new Error(directory + ' has version ' + manifest.version + '; expected ' + version + '.');
+            }
+          }
+
+          const versionCommitTimestamp = execFileSync('git', [
+            'log', '-1', '--format=%ct', '-G', '"version"[[:space:]]*:',
+            '--', 'extension/shared/copy.es.json'
+          ], { encoding: 'utf8' }).trim();
+
+          if (!versionCommitTimestamp) {
+            throw new Error('Could not identify the commit that introduced the current version.');
+          }
+
+          const elapsedSeconds = Math.floor(Date.now() / 1000) - Number(versionCommitTimestamp);
+          const remainingSeconds = 86400 - elapsedSeconds;
+
+          if (remainingSeconds > 0) {
+            console.log('Version ' + version + ' is not 24 hours old yet. It will be checked again by the hourly schedule.');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ready=false\n');
+            process.exit(0);
+          }
+
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\nversion=' + version + '\n');
+          console.log('Version ' + version + ' passed the 24-hour waiting period.');
+          NODE
+
+      - name: Download and verify the approved Mozilla package
+        if: steps.release.outputs.ready == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          amo_json="$RUNNER_TEMP/amo-addon.json"
+          curl --fail --silent --show-error --retry 3 \
+            "https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/" \
+            --output "$amo_json"
+
+          if ! jq -e --arg expected "$VERSION" \
+            '.current_version.version == $expected and
+             .current_version.file.status == "public" and
+             (.current_version.file.url | strings | length > 0)' \
+            "$amo_json" >/dev/null; then
+            actual_version="$(jq -r '.current_version.version // "unavailable"' "$amo_json")"
+            actual_status="$(jq -r '.current_version.file.status // "unavailable"' "$amo_json")"
+            echo "::error::Mozilla Add-ons does not have version $VERSION approved and public (reported version: $actual_version; status: $actual_status)."
+            exit 1
+          fi
+
+          download_url="$(jq -r '.current_version.file.url' "$amo_json")"
+          asset_name="crunchyroll-watch-party-bridge-firefox-v$VERSION.xpi"
+          xpi_path="$RUNNER_TEMP/$asset_name"
+
+          curl --fail --location --silent --show-error --retry 3 \
+            "$download_url" --output "$xpi_path"
+
+          manifest="$(unzip -p "$xpi_path" manifest.json)"
+          printf '%s' "$manifest" | jq -e \
+            --arg version "$VERSION" \
+            --arg addon_id '{a786002f-4fd4-4fbf-915d-9131a840d2bb}' \
+            '.version == $version and .browser_specific_settings.gecko.id == $addon_id' \
+            >/dev/null
+
+          if ! unzip -Z1 "$xpi_path" | grep -Fxq 'META-INF/mozilla.rsa'; then
+            echo "::error::The downloaded XPI does not contain the expected Mozilla signature."
+            exit 1
+          fi
+
+          echo "ASSET_NAME=$asset_name" >> "$GITHUB_ENV"
+          echo "XPI_PATH=$xpi_path" >> "$GITHUB_ENV"
+          echo "AMO_PAGE_URL=$(jq -r '.url // empty' "$amo_json")" >> "$GITHUB_ENV"
+          echo "SHA256=$(sha256sum "$xpi_path" | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
+
+      - name: Create the GitHub Release
+        if: steps.release.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          title="Crunchyroll Watch Party Bridge v$VERSION"
+          generated_notes="$RUNNER_TEMP/generated-release-notes.json"
+          notes_file="$RUNNER_TEMP/release-notes.md"
+
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$tag" \
+            -f target_commitish=main \
+            > "$generated_notes"
+
+          cat > "$notes_file" <<EOF
+          ## Descargas
+
+          - **Firefox:** descarga el archivo \`$ASSET_NAME\` desde los recursos adjuntos a esta publicación.
+
+          ## Información
+
+          - **Versión:** \`$VERSION\`
+          - **Paquete:** extensión firmada y publicada en Mozilla Add-ons.
+          - **Instalación:** descarga el archivo \`.xpi\` y ábrelo con Firefox.
+          - **SHA-256:** \`$SHA256\`
+
+          [Ver en Mozilla Add-ons]($AMO_PAGE_URL)
+
+          ## Cambios
+
+          $(jq -r '.body // "Consulta los cambios incluidos en esta versión."' "$generated_notes")
+          EOF
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            existing_assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+            if printf '%s\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
+              echo "Release $tag already contains $ASSET_NAME; nothing to upload."
+            else
+              gh release upload "$tag" "$XPI_PATH#Firefox (.xpi)"
+            fi
+          else
+            gh release create "$tag" "$XPI_PATH#Firefox (.xpi)" \
+              --title "$title" \
+              --notes-file "$notes_file"
+          fi

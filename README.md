@@ -17,6 +17,10 @@ Reproductor web local con Shaka Player y Widevine, conectado a la sesión de Fir
 
 Los estados distinguen observaciones del usuario de comprobaciones locales; no implican una nueva prueba de regresión de cada función.
 
+## Descargas
+
+La última versión estable está disponible en [GitHub Releases](https://github.com/Bukaii/crunchyroll-watch-party-poc/releases/latest). Para Firefox, descarga el archivo `.xpi` desde la sección **Assets** de la versión más reciente. El paquete se publica después de comprobar que coincide con la versión aprobada y firmada en Mozilla Add-ons.
+
 ## Ejecutar localmente
 
 1. En Firefox, abre `about:debugging#/runtime/this-firefox` y carga `extension/firefox/manifest.json` como complemento temporal.
