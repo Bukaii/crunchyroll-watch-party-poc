@@ -110,7 +110,7 @@ jobs:
           {
             "default_locale": "en-US",
             "name": {
-              "en-US": "watchparty. Crunchyroll Watch Party Bridge"
+              "en-US": "watchparty. Puente local de Crunchyroll"
             },
             "summary": {
               "en-US": "Connects your Crunchyroll session to the local Watch Party player and synchronizes playback progress."
