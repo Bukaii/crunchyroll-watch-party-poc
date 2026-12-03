@@ -38,7 +38,7 @@ jobs:
           node --check extension/chrome/local-bridge.js
           node --check extension/chrome/popup.js
           node diagnostics/web-integrity.cjs
-          node -e "const fs = require('node:fs'); const manifests = ['extension/firefox/manifest.json', 'extension/chrome/manifest.json'].map((file) => JSON.parse(fs.readFileSync(file, 'utf8'))); if (manifests[0].version !== manifests[1].version) throw new Error('Firefox and Chrome extension versions must match')"
+          node -e "const fs = require('node:fs'); const manifests = ['extension/firefox/manifest.json', 'extension/chrome/manifest.json'].map((file) => JSON.parse(fs.readFileSync(file, 'utf8'))); const source = JSON.parse(fs.readFileSync('extension/shared/copy.es.json', 'utf8')); if (manifests[0].version !== manifests[1].version || manifests[0].version !== source.manifest.version) throw new Error('Firefox, Chrome and shared extension versions must match')"
           node diagnostics/firefox-extension-tests/auth-refresh.cjs
           node diagnostics/firefox-extension-tests/local-origin.cjs
           node diagnostics/firefox-extension-tests/toggle.cjs

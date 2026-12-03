@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - extension/firefox/manifest.json
+      - extension/shared/copy.es.json
 
 permissions:
   contents: read
@@ -38,8 +39,10 @@ jobs:
 
           const firefox = JSON.parse(fs.readFileSync('extension/firefox/manifest.json', 'utf8'));
           const chrome = JSON.parse(fs.readFileSync('extension/chrome/manifest.json', 'utf8'));
-          if (firefox.version !== chrome.version) {
-            throw new Error(`Firefox (${firefox.version}) and Chrome (${chrome.version}) versions must match.`);
+          const shared = JSON.parse(fs.readFileSync('extension/shared/copy.es.json', 'utf8'));
+          const versions = [firefox.version, chrome.version, shared.manifest.version];
+          if (!versions.every((version) => version === firefox.version)) {
+            throw new Error(`Firefox (${firefox.version}), Chrome (${chrome.version}), and shared source (${shared.manifest.version}) versions must match.`);
           }
 
           const beforeSha = process.env.BEFORE_SHA;
@@ -47,8 +50,9 @@ jobs:
             throw new Error('Could not read the previous commit to verify the AMO version bump.');
           }
 
-          const previous = JSON.parse(execFileSync('git', ['show', `${beforeSha}:extension/firefox/manifest.json`], { encoding: 'utf8' }));
-          if (firefox.version === previous.version) {
+          const previous = JSON.parse(execFileSync('git', ['show', `${beforeSha}:extension/shared/copy.es.json`], { encoding: 'utf8' }));
+          const previousVersion = previous.manifest.version;
+          if (firefox.version === previousVersion) {
             console.log(`Firefox remains at ${firefox.version}; no AMO submission is needed.`);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\n');
             process.exit(0);
@@ -58,18 +62,27 @@ jobs:
             if (!/^\d+(\.\d+)*$/.test(value)) throw new Error(`Unsupported extension version: ${value}`);
             return value.split('.').map(Number);
           };
+          const compare = (left, right) => {
+            const length = Math.max(left.length, right.length);
+            for (let i = 0; i < length; i += 1) {
+              const difference = (left[i] || 0) - (right[i] || 0);
+              if (difference !== 0) return difference;
+            }
+            return 0;
+          };
           const currentParts = parse(firefox.version);
-          const previousParts = parse(previous.version);
-          const length = Math.max(currentParts.length, previousParts.length);
-          let comparison = 0;
-          for (let i = 0; i < length && comparison === 0; i += 1) {
-            comparison = (currentParts[i] || 0) - (previousParts[i] || 0);
+          const firstAutomatedVersion = parse('0.1.21');
+          if (compare(currentParts, firstAutomatedVersion) <= 0) {
+            console.log(`Version ${firefox.version} is the initial AMO release; no automated submission is needed.`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\n');
+            process.exit(0);
           }
-          if (comparison <= 0) {
-            throw new Error(`Firefox version ${firefox.version} must be greater than ${previous.version}.`);
+          const previousParts = parse(previousVersion);
+          if (compare(currentParts, previousParts) <= 0) {
+            throw new Error(`Firefox version ${firefox.version} must be greater than ${previousVersion}.`);
           }
 
-          console.log(`AMO submission enabled for ${previous.version} → ${firefox.version}.`);
+          console.log(`AMO submission enabled for ${previousVersion} → ${firefox.version}.`);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=true\n');
           NODE
 
