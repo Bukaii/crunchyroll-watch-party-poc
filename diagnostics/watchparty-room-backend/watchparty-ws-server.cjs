@@ -140,11 +140,34 @@ function startWatchpartyServer(options = {}) {
     }
   }
 
+  function roomPresence(roomCode) {
+    const sockets = rooms.get(roomCode) || new Set();
+    let extensionVerifiedUsers = 0;
+    for (const candidate of sockets) {
+      if (clients.get(candidate)?.extensionVerified) extensionVerifiedUsers += 1;
+    }
+    return { connectedUsers: sockets.size, extensionVerifiedUsers };
+  }
+
+  function broadcastPresence(roomCode, skipSocket) {
+    const presence = roomPresence(roomCode);
+    broadcast(roomCode, {
+      type: 'ROOM_PRESENCE',
+      roomCode,
+      ...presence,
+      serverTime: now(),
+    }, skipSocket);
+  }
+
   function closeClient(socket) {
     const meta = clients.get(socket);
     if (meta && meta.roomCode) {
-      roomStore.leave(meta.roomCode, meta.clientId);
-      unregisterRoomClient(meta.roomCode, socket);
+      const roomCode = meta.roomCode;
+      roomStore.leave(roomCode, meta.clientId);
+      unregisterRoomClient(roomCode, socket);
+      clients.delete(socket);
+      broadcastPresence(roomCode);
+      return;
     }
     clients.delete(socket);
   }
@@ -179,16 +202,11 @@ function startWatchpartyServer(options = {}) {
       json(socket, {
         type: 'ROOM_STATE',
         roomCode,
-        state: snapshot,
+        clientId: meta.clientId,
+        state: { ...snapshot, ...roomPresence(roomCode) },
         serverTime: now(),
       });
-
-      broadcast(roomCode, {
-        type: 'ROOM_PRESENCE',
-        roomCode,
-        connectedUsers: snapshot.connectedUsers,
-        serverTime: now(),
-      }, socket);
+      broadcastPresence(roomCode, socket);
       return;
     }
 
@@ -205,6 +223,7 @@ function startWatchpartyServer(options = {}) {
       }
       meta.extensionVerified = true;
       json(socket, { type: 'SESSION_REGISTERED', roomCode: meta.roomCode, serverTime: now() });
+      broadcastPresence(meta.roomCode, socket);
       return;
     }
 
@@ -256,7 +275,7 @@ function startWatchpartyServer(options = {}) {
       broadcast(meta.roomCode, {
         type: 'ROOM_STATE',
         roomCode: meta.roomCode,
-        state: snapshot,
+        state: { ...snapshot, ...roomPresence(meta.roomCode) },
         sourceClientId: meta.clientId,
         serverTime: now(),
       });

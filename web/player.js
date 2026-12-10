@@ -207,7 +207,9 @@
         }
         return;
       }
-      const url = new URL(window.location.href);
+      const url = new URL('./player.html', window.location.href);
+      const explicitSocket = new URLSearchParams(window.location.search).get('ws');
+      if (explicitSocket) url.searchParams.set('ws', explicitSocket);
       url.searchParams.set('room', normalized);
       window.location.assign(url.toString());
     };
@@ -229,10 +231,13 @@
   let roomSocket = null;
   let roomSocketConnected = false;
   let roomSyncMuted = false;
+  let roomLatestPlayback = null;
   let roomPlaybackLoaded = false;
   let roomPlaybackManifest = '';
   let roomUsers = 0;
+  let roomExtensionVerifiedUsers = 0;
   let providerClientId = '';
+  let roomSyncMuteTimer = 0;
   const pendingRoomLicenses = new Map();
   const roomSocketReadyWaiters = [];
   let roomSessionToken = '';
@@ -319,9 +324,21 @@
   }
 
   function roomSocketUrl() {
-    const explicit = new URLSearchParams(window.location.search).get('ws') || '';
-    if (explicit) return explicit;
-    return 'ws://127.0.0.1:8787/watchparty/ws';
+    const params = new URLSearchParams(window.location.search);
+    const explicit = params.get('ws') || window.WATCHPARTY_WS_URL || '';
+    const localHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    const defaultUrl = localHost
+      ? 'ws://127.0.0.1:8787/watchparty/ws'
+      : (window.location.protocol === 'https:'
+        ? 'wss://bukaii.github.io/watchparty/ws'
+        : 'ws://127.0.0.1:8787/watchparty/ws');
+    const candidate = explicit || defaultUrl;
+    const parsed = new URL(candidate, window.location.href);
+    if (!['ws:', 'wss:'].includes(parsed.protocol)) throw new Error('El endpoint de sala debe usar ws:// o wss://.');
+    if (window.location.protocol === 'https:' && parsed.protocol !== 'wss:') {
+      throw new Error('Las páginas HTTPS requieren un endpoint WSS. Configura ?ws=wss://... o WATCHPARTY_WS_URL.');
+    }
+    return parsed.toString();
   }
 
   function roomSocketSend(payload) {
@@ -452,19 +469,57 @@
 
   function applyRoomPlayback(playback, serverTime = Date.now()) {
     if (!playback || !roomPlaybackLoaded || !video.currentSrc) return;
+    roomLatestPlayback = playback;
     const target = computeRoomPlayhead(playback, serverTime);
     roomSyncMuted = true;
+    if (roomSyncMuteTimer) window.clearTimeout(roomSyncMuteTimer);
     try {
       if (Number.isFinite(target) && Math.abs(video.currentTime - target) > ROOM_DRIFT_MAX_SECONDS) video.currentTime = target;
-      if (playback.state === 'playing' && video.paused) void video.play().catch(() => {});
+      if (playback.audioLocale) {
+        trackPreferences.audioLocale = playback.audioLocale;
+        void applySavedAudioPreference();
+      }
+      if (typeof playback.subtitleLocale === 'string') {
+        if (playback.subtitleLocale) trackPreferences.subtitleLocale = playback.subtitleLocale;
+        trackPreferences.subtitlesEnabled = Boolean(playback.subtitleLocale);
+        void applySavedSubtitlePreference();
+      }
+      if (playback.state === 'playing' && video.paused &&
+          (extensionAvailable || roomExtensionVerifiedUsers > 0)) void video.play().catch(() => {});
       else if (playback.state !== 'playing' && !video.paused) video.pause();
     } catch {}
-    window.setTimeout(() => { roomSyncMuted = false; }, 0);
+    roomSyncMuteTimer = window.setTimeout(() => {
+      roomSyncMuted = false;
+      roomSyncMuteTimer = 0;
+    }, 500);
+  }
+
+  function updateRoomProviderPresence(count) {
+    roomExtensionVerifiedUsers = Number.isFinite(count) ? Math.max(0, count) : 0;
+    if (roomExtensionVerifiedUsers > 0) {
+      setChatState(`Conectado · ${roomUsers} participante(s)`);
+      if (!extensionAvailable && roomMediaAvailable && roomLatestPlayback?.state === 'playing' && video.paused) {
+        status('Participante con extensión verificada conectado. La sesión DRM está disponible; reanudando reproducción…');
+        void video.play().catch(() => {});
+      } else if (!extensionAvailable && roomMediaAvailable) {
+        status('Participante con extensión verificada conectado. La sesión DRM está disponible.');
+      } else if (!extensionAvailable && !roomMediaAvailable) {
+        status('Hay un participante con extensión verificada. Esperando los medios de reproducción…');
+      }
+      return;
+    }
+    if (!extensionAvailable) {
+      setChatState(`Conectado · ${roomUsers} participante(s)`);
+      status('Esperando a que un participante con extensión active la sesión DRM. La reproducción comenzará cuando esté disponible.');
+    }
   }
 
   function handleRoomState(message) {
     const state = message.state || {};
+    providerClientId = typeof message.clientId === 'string' ? message.clientId : providerClientId;
     roomUsers = Number.isFinite(state.connectedUsers) ? state.connectedUsers : roomUsers;
+    setChatState(`Conectado · ${roomUsers} participante(s)`);
+    updateRoomProviderPresence(state.extensionVerifiedUsers);
     const saved = {
       series: state.series || null,
       seasonId: state.seasonId || '',
@@ -479,18 +534,24 @@
     void connectionReady.then(async (ready) => {
       if (!ready) {
         await restoreSelectionFromRoom(saved);
-        await loadRemoteRoomMedia(state);
+        await loadRemoteRoomMedia(state, message.serverTime);
       }
-    }).catch(() => {});
+    }).catch((error) => status('No se pudo restaurar la sala: ' + (error?.message || error)));
     if (state.playback) applyRoomPlayback(state.playback, message.serverTime);
   }
 
   function handleRoomSocketMessage(message) {
     if (!message || (message.roomCode && message.roomCode !== roomCode)) return;
     if (message.type === 'ROOM_STATE') handleRoomState(message);
-    else if (message.type === 'ROOM_PRESENCE') roomUsers = Number(message.connectedUsers) || 0;
-    else if (message.type === 'SYNC_STATE') applyRoomPlayback(message.playback, message.serverTime);
-    else if (message.type === 'CHAT_MESSAGE') appendChatMessage(message.text || '', false, message.sourceClientId || '');
+    else if (message.type === 'ROOM_PRESENCE') {
+      roomUsers = Number(message.connectedUsers) || 0;
+      updateRoomProviderPresence(message.extensionVerifiedUsers);
+    } else if (message.type === 'SYNC_STATE') {
+      if (message.sourceClientId && message.sourceClientId === providerClientId) return;
+      applyRoomPlayback(message.playback, message.serverTime);
+    } else if (message.type === 'CHAT_MESSAGE') {
+      appendChatMessage(message.text || '', message.sourceClientId === providerClientId, message.sourceClientId || '');
+    }
     else if (message.type === 'LICENSE_CHALLENGE') void answerRoomLicenseChallenge(message);
     else if (message.type === 'LICENSE_RESPONSE') handleRoomLicenseResponse(message);
     else if (message.type === 'SESSION_REGISTERED') {
@@ -528,6 +589,7 @@
       if (roomSocket !== socket) return;
       roomSocketConnected = true;
       roomSocketSend({ type: 'WS_JOIN', roomCode });
+      setChatState('Conectando al chat de la sala…');
       for (const waiter of roomSocketReadyWaiters.splice(0)) {
         window.clearTimeout(waiter.timer);
         waiter.resolve(true);
@@ -542,6 +604,7 @@
       if (roomSocket !== socket) return;
       roomSocketConnected = false;
       roomSessionRegistered = false;
+      setChatState('Desconectado · intentando reconectar…');
       if (roomRegistrationWaiter) {
         window.clearTimeout(roomRegistrationWaiter.timer);
         roomRegistrationWaiter.reject(new Error('Se perdió la conexión durante el registro de sesión.'));
@@ -550,7 +613,10 @@
       roomSocketReconnectTimer = window.setTimeout(connectRoomSocket, 2500);
     });
     socket.addEventListener('error', () => {
-      if (roomSocket === socket) roomSocketConnected = false;
+      if (roomSocket === socket) {
+        roomSocketConnected = false;
+        setChatState('Error de conexión · intentando reconectar…');
+      }
     });
   }
 
@@ -569,6 +635,17 @@
   video.addEventListener('play', () => publishRoomPlayerAction('play'));
   video.addEventListener('pause', () => publishRoomPlayerAction('pause'));
   video.addEventListener('seeked', () => publishRoomPlayerAction('seek'));
+
+  chatForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = String(chatInput?.value || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 400);
+    if (!text) return;
+    if (!roomSocketSend({ type: 'CHAT_MESSAGE', text })) {
+      setChatState('Chat desconectado · mensaje no enviado.');
+      return;
+    }
+    if (chatInput) chatInput.value = '';
+  });
 
   async function publishRoomCatalogUpdate() {
     if (!hasRoom || !roomSessionRegistered || !roomManifestDescriptor || !roomSocketConnected) return false;
@@ -1971,7 +2048,7 @@
     }
   }
 
-  async function loadRemoteRoomMedia(state) {
+  async function loadRemoteRoomMedia(state, serverTime = Date.now()) {
     if (extensionAvailable || !hasRoom || !state?.mediaSnapshot?.manifestUrlOrDescriptor) return;
     let descriptor;
     try { descriptor = JSON.parse(state.mediaSnapshot.manifestUrlOrDescriptor); } catch { return; }
@@ -2039,8 +2116,12 @@
     refreshTrackControls();
     if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
     qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
-    if (state.playback) applyRoomPlayback(state.playback, Date.now());
-    status('Medios recibidos de la sala. La licencia Widevine se solicitará a la extensión del anfitrión.');
+    if (state.playback) applyRoomPlayback(state.playback, serverTime);
+    if (roomExtensionVerifiedUsers > 0) {
+      status('Medios recibidos. Participante con extensión verificada disponible para el relay DRM.');
+    } else {
+      status('Medios recibidos. Esperando a que un participante con extensión active la sesión DRM.');
+    }
   }
 
   primeSelectionFromRoom();
@@ -2056,6 +2137,7 @@
     });
   }
   connectRoomSocket();
+  chatForm?.querySelector('button[type="submit"]')?.setAttribute('aria-label', 'Enviar mensaje a la sala');
   window.setInterval(() => {
     if (roomSocketConnected) roomSocketSend({ type: 'ROOM_PING' });
   }, 60000);

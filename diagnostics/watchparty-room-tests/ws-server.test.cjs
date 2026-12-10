@@ -48,9 +48,11 @@ test('flujo WS_JOIN + REGISTER_SESSION + PLAYER_ACTION + chat + relay de licenci
 
     // Cliente B se une sin extensión verificada
     b.send(JSON.stringify({ type: 'WS_JOIN', roomCode: 'A7K9M2' }));
-    await waitForMessage(b); // ROOM_STATE
+    const roomStateAtBJoin = await waitForMessage(b); // ROOM_STATE
+    assert.equal(roomStateAtBJoin.state.extensionVerifiedUsers, 1);
     const presenceAtA = await waitForMessage(a); // ROOM_PRESENCE broadcasted to A
     assert.equal(presenceAtA.type, 'ROOM_PRESENCE');
+    assert.equal(presenceAtA.extensionVerifiedUsers, 1);
 
     // PLAYER_ACTION funciona para todos
     b.send(JSON.stringify({ type: 'PLAYER_ACTION', action: 'play', playhead: 120, playbackRate: 1 }));

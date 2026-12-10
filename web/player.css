@@ -286,11 +286,10 @@ body.extension-locked .catalog-pickers { opacity: .45; pointer-events: none; }
 .chat-message {
   display: grid;
   gap: 4px;
-  padding: 7px 8px;
-  border: 1px solid #2e313f;
-  background: #21232d;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
 }
-.chat-message.self { border-color: #9a4f23; background: #33251b; }
+.chat-message.self .chat-meta { color: var(--accent); }
 .chat-meta { color: #b7bac4; font: 600 .68rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .chat-text { color: var(--text); font-size: .78rem; line-height: 1.4; overflow-wrap: anywhere; }
 .chat-form { display: flex; gap: 8px; margin-top: 10px; }
