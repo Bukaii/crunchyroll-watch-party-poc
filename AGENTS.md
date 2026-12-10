@@ -4,7 +4,13 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 
 ## Estructura y alcance
 - Mantén la POC de reproducción en `web/`, un directorio por navegador dentro de `extension/`, las pruebas de desarrollo aisladas de los paquetes instalables y la evidencia histórica en `docs/`.
-- El alcance actual es reproducción integrada. Salas, sincronización entre espectadores y persistencia compartida pertenecen a una etapa posterior; no las implementes sin aprobación del usuario.
+- El alcance actual incluye `Salas Sincronizadas / Watch Party` por fases: backend en tiempo real, puente de extensión y UI sincronizada.
+
+## Etapa actual: Salas Sincronizadas
+- Implementa backend de sala en `diagnostics/watchparty-room-backend/` con WebSocket y estado en memoria por `roomCode` con TTL de 10 minutos sin usuarios.
+- Mantén pruebas locales de salas en `diagnostics/watchparty-room-tests/`; cualquier `.cjs` nuevo ahí debe ejecutar con `node` sin dependencias externas.
+- Conserva en el estado de sala `series`, `seasonId`, `episodeId`, `seasonsCache`, `episodesCache`, `playback`, `mediaSnapshot` y `lastActivityAt`.
+- En Fase 1 no modifiques `extension/firefox/`, `extension/chrome/` ni `web/` salvo orden explícita del usuario para avanzar de fase.
 
 ## Contrato del puente
 - El puente acepta solo `/web/player.html` en `localhost` o `127.0.0.1`, puertos `8080` y `8081`, y `https://bukaii.github.io/crunchyroll-watch-party-poc/player.html` según `README.md` y ambos manifiestos.
