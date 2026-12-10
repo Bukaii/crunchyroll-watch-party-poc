@@ -612,10 +612,11 @@
     for (const token of rawText.split(/(\{[^}]*\})/g)) {
       if (!token) continue;
       if (token.startsWith('{') && token.endsWith('}')) {
-        for (const tag of token.slice(1, -1).split('\\')) {
+        for (const rawTag of token.slice(1, -1).split('\\')) {
+          const tag = rawTag.trim();
           if (!tag) continue;
           if (/^r(.*)$/i.test(tag)) {
-            const target = tag.slice(1).trim();
+            const target = tag.slice(1).replace(/^\*/, '').trim().toLowerCase();
             Object.assign(state, (target && styles.get(target)) || baseStyle);
           } else if (/^i[01]$/i.test(tag)) {
             state.i = tag[1] === '1';
@@ -669,7 +670,7 @@
       }
       if ((section === 'v4+ styles' || section === 'v4 styles') && /^\s*Style:/i.test(line) && styleFields.length) {
         const values = line.replace(/^\s*Style:\s*/i, '').split(',');
-        const name = values[styleFields.indexOf('name')]?.trim();
+        const name = values[styleFields.indexOf('name')]?.replace(/^\*/, '').trim().toLowerCase();
         if (!name) continue;
         const flag = (field) => {
           const idx = styleFields.indexOf(field);
@@ -682,7 +683,7 @@
       const values = line.replace(/^\s*Dialogue:\s*/i, '').split(',');
       const textIndex = eventFields.indexOf('text');
       if (textIndex < 0 || values.length < eventFields.length) continue;
-      const styleName = values[eventFields.indexOf('style')]?.trim() || '';
+      const styleName = values[eventFields.indexOf('style')]?.replace(/^\*/, '').trim().toLowerCase() || '';
       const formatted = assTextToVtt(values.slice(textIndex).join(','), styles.get(styleName) || emptyStyle, styles);
       const start = assTime(values[eventFields.indexOf('start')]);
       const end = assTime(values[eventFields.indexOf('end')]);
