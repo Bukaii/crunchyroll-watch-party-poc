@@ -253,8 +253,7 @@ video::cue {
 .room-badge { color: var(--muted); font: 600 .75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .04em; }
 
 body.extension-locked .header-search,
-body.extension-locked .catalog-pickers,
-body.extension-locked #player-shell { opacity: .45; pointer-events: none; }
+body.extension-locked .catalog-pickers { opacity: .45; pointer-events: none; }
 
 .main-stage { display: grid; place-items: center; min-height: calc(100vh - 131px); padding: 40px clamp(20px, 3vw, 48px); }
 .room-hub { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(760px, 100%); border: 1px solid var(--border); background: var(--surface); }
@@ -271,3 +270,37 @@ body.extension-locked #player-shell { opacity: .45; pointer-events: none; }
 .room-code-input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--text); font: 600 .95rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
 .room-code-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .room-error { color: var(--error); }
+
+.chat-status { margin: 0 0 10px; color: var(--muted); font-size: .78rem; }
+.chat-log {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-height: 220px;
+  max-height: 48vh;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: #171820;
+}
+.chat-message {
+  display: grid;
+  gap: 4px;
+  padding: 7px 8px;
+  border: 1px solid #2e313f;
+  background: #21232d;
+}
+.chat-message.self { border-color: #9a4f23; background: #33251b; }
+.chat-meta { color: #b7bac4; font: 600 .68rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.chat-text { color: var(--text); font-size: .78rem; line-height: 1.4; overflow-wrap: anywhere; }
+.chat-form { display: flex; gap: 8px; margin-top: 10px; }
+.chat-form input { min-height: 38px; padding: 7px 10px; }
+.chat-send {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #121214;
+  font-size: .75rem;
+  font-weight: 700;
+}

@@ -24,6 +24,16 @@
   const qualitySelect = document.querySelector('#quality-track');
   const trackStatus = document.querySelector('#track-status');
   const qualityStatus = document.querySelector('#quality-status');
+  const appShell = document.querySelector('.app-shell');
+  const roomGate = document.querySelector('#room-gate');
+  const createRoomButton = document.querySelector('#create-room');
+  const joinRoomForm = document.querySelector('#join-room-form');
+  const joinRoomInput = document.querySelector('#join-room-code');
+  const roomGateError = document.querySelector('#room-gate-error');
+  const chatStatus = document.querySelector('#chat-status');
+  const chatLog = document.querySelector('#chat-log');
+  const chatForm = document.querySelector('#chat-form');
+  const chatInput = document.querySelector('#chat-input');
   let sessionKey = '';
   let player = null;
   let currentEpisodeId = '';
@@ -168,18 +178,62 @@
 
   const ROOM_PREFIX = 'watchparty.room.';
   const ROOM_TTL_MS = 10 * 60 * 1000;
+  const ROOM_DRIFT_MAX_SECONDS = 0.5;
   const roomParam = new URLSearchParams(window.location.search).get('room') || '';
-  const roomCode = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'LOCAL';
-  const ROOM_STATE_KEY = `${ROOM_PREFIX}${roomCode}`;
+  const roomCode = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const hasRoom = /^[A-Z0-9]{6}$/.test(roomCode);
+  const ROOM_STATE_KEY = `${ROOM_PREFIX}${hasRoom ? roomCode : 'LOCAL'}`;
   const roomChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(ROOM_STATE_KEY) : null;
-  if (roomBadge && roomParam) {
+  if (roomBadge && hasRoom) {
     roomBadge.textContent = `SALA ${roomCode}`;
     roomBadge.hidden = false;
+  }
+  if (!hasRoom) {
+    if (appShell) appShell.hidden = true;
+    if (roomGate) roomGate.hidden = false;
+    const formatRoomCode = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    const randomRoomCode = () => {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let output = '';
+      for (let i = 0; i < 6; i += 1) output += alphabet[Math.floor(Math.random() * alphabet.length)];
+      return output;
+    };
+    const openRoom = (code) => {
+      const normalized = formatRoomCode(code);
+      if (!/^[A-Z0-9]{6}$/.test(normalized)) {
+        if (roomGateError) {
+          roomGateError.hidden = false;
+          roomGateError.textContent = 'El código debe tener 6 caracteres alfanuméricos.';
+        }
+        return;
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', normalized);
+      window.location.assign(url.toString());
+    };
+    createRoomButton?.addEventListener('click', () => openRoom(randomRoomCode()));
+    joinRoomInput?.addEventListener('input', () => {
+      joinRoomInput.value = formatRoomCode(joinRoomInput.value);
+      if (roomGateError) roomGateError.hidden = true;
+    });
+    joinRoomForm?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      openRoom(joinRoomInput?.value || '');
+    });
+    return;
   }
   let extensionAvailable = false;
   let currentSeasonId = '';
   let cachedSeasons = [];
   let cachedEpisodesBySeason = {};
+  let roomSocket = null;
+  let roomSocketConnected = false;
+  let roomSyncMuted = false;
+  let roomPlaybackLoaded = false;
+  let roomPlaybackManifest = '';
+  let roomUsers = 0;
+  let providerClientId = '';
+  const pendingRoomLicenses = new Map();
 
   function purgeExpiredRooms() {
     const now = Date.now();
@@ -234,6 +288,95 @@
       saved.lastSeenAt = Date.now();
       localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(saved));
     } catch {}
+  }
+
+  function setChatState(message) {
+    if (chatStatus) chatStatus.textContent = message;
+  }
+
+  function appendChatMessage(text, self = false, clientId = '') {
+    if (!chatLog) return;
+    const item = document.createElement('article');
+    item.className = `chat-message${self ? ' self' : ''}`;
+    const meta = document.createElement('span');
+    meta.className = 'chat-meta';
+    const author = self ? 'Tú' : clientId ? `Usuario ${clientId.slice(0, 6)}` : 'Sala';
+    meta.textContent = `${author} · ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
+    const body = document.createElement('span');
+    body.className = 'chat-text';
+    body.textContent = text;
+    item.append(meta, body);
+    chatLog.append(item);
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  function roomSocketUrl() {
+    const explicit = new URLSearchParams(window.location.search).get('ws') || '';
+    if (explicit) return explicit;
+    return 'ws://127.0.0.1:8787/watchparty/ws';
+  }
+
+  function roomSocketSend(payload) {
+    if (!roomSocketConnected || !roomSocket || roomSocket.readyState !== WebSocket.OPEN) return false;
+    roomSocket.send(JSON.stringify(payload));
+    return true;
+  }
+
+  function computeRoomPlayhead(playback, serverTime = Date.now()) {
+    const base = Number.isFinite(playback?.playhead) ? playback.playhead : 0;
+    if (playback?.state !== 'playing') return Math.max(0, base);
+    const updatedAt = Number.isFinite(playback?.updatedAt) ? playback.updatedAt : serverTime;
+    const rate = Number.isFinite(playback?.playbackRate) && playback.playbackRate > 0 ? playback.playbackRate : 1;
+    return Math.max(0, base + Math.max(0, (serverTime - updatedAt) / 1000) * rate);
+  }
+
+  function relayRoomLicenseChallenge(challengeBase64, timeoutMs = 45000) {
+    return new Promise((resolve, reject) => {
+      const requestId = crypto.randomUUID();
+      const timer = setTimeout(() => {
+        pendingRoomLicenses.delete(requestId);
+        reject(new Error('La sala no respondió al challenge de licencia.'));
+      }, timeoutMs);
+      pendingRoomLicenses.set(requestId, { resolve, reject, timer });
+      const sent = roomSocketSend({
+        type: 'LICENSE_CHALLENGE',
+        roomCode,
+        requestId,
+        challengeBase64,
+      });
+      if (!sent) {
+        clearTimeout(timer);
+        pendingRoomLicenses.delete(requestId);
+        reject(new Error('No hay conexión WS a la sala para pedir licencia.'));
+      }
+    });
+  }
+
+  async function answerRoomLicenseChallenge(message) {
+    if (!extensionAvailable || !message?.requestId || !message?.challengeBase64 || !message?.sourceClientId) return;
+    let response;
+    try {
+      response = await bridge('ROOM_LICENSE_CHALLENGE', {
+        roomCode,
+        requestId: message.requestId,
+        challengeBase64: message.challengeBase64,
+      }, 45000);
+    } catch (error) {
+      response = { ok: false, reason: error?.message || 'room_license_bridge_failed' };
+    }
+    roomSocketSend({
+      type: 'LICENSE_RESPONSE',
+      roomCode,
+      requestId: message.requestId,
+      targetClientId: message.sourceClientId,
+      ok: Boolean(response?.ok),
+      reason: typeof response?.reason === 'string' ? response.reason : '',
+      status: Number.isFinite(response?.status) ? response.status : undefined,
+      contentType: typeof response?.contentType === 'string' ? response.contentType : '',
+      licenseFormat: typeof response?.licenseFormat === 'string' ? response.licenseFormat : '',
+      bodyBase64: typeof response?.bodyBase64 === 'string' ? response.bodyBase64 : '',
+      upstreamCode: typeof response?.upstreamCode === 'string' ? response.upstreamCode : '',
+    });
   }
 
   function status(message) {

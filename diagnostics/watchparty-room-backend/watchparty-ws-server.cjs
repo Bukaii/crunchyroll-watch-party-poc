@@ -76,6 +76,10 @@ function errorMessage(code, detail) {
   };
 }
 
+function sanitizeChatText(value) {
+  return String(value || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 400);
+}
+
 function startWatchpartyServer(options = {}) {
   const host = options.host || '127.0.0.1';
   const port = Number.isFinite(options.port) ? options.port : 8787;
@@ -86,6 +90,13 @@ function startWatchpartyServer(options = {}) {
 
   const clients = new Map();
   const rooms = new Map();
+
+  function socketByClientId(clientId) {
+    for (const [socket, meta] of clients.entries()) {
+      if (meta.clientId === clientId) return socket;
+    }
+    return null;
+  }
 
   function registerRoomClient(roomCode, socket) {
     let sockets = rooms.get(roomCode);
@@ -189,6 +200,23 @@ function startWatchpartyServer(options = {}) {
       return;
     }
 
+    if (message.type === 'CHAT_MESSAGE') {
+      const text = sanitizeChatText(message.text);
+      if (!text) {
+        json(socket, errorMessage('invalid_chat_message', 'text is required'));
+        return;
+      }
+      roomStore.touch(meta.roomCode);
+      broadcast(meta.roomCode, {
+        type: 'CHAT_MESSAGE',
+        roomCode: meta.roomCode,
+        sourceClientId: meta.clientId,
+        text,
+        serverTime: now(),
+      });
+      return;
+    }
+
     if (message.type === 'CATALOG_UPDATE') {
       if (!meta.hasExtension) {
         json(socket, errorMessage('extension_required', 'catalog changes require an active extension'));
@@ -206,6 +234,84 @@ function startWatchpartyServer(options = {}) {
         sourceClientId: meta.clientId,
         serverTime: now(),
       });
+      return;
+    }
+
+    if (message.type === 'LICENSE_CHALLENGE') {
+      const requestId = typeof message.requestId === 'string'
+        ? message.requestId.trim().slice(0, 120)
+        : '';
+      const challengeBase64 = typeof message.challengeBase64 === 'string'
+        ? message.challengeBase64.trim()
+        : '';
+      if (!requestId || !challengeBase64 || challengeBase64.length > 2_800_000) {
+        json(socket, errorMessage('invalid_license_challenge', 'requestId or challengeBase64 is invalid'));
+        return;
+      }
+      const sockets = [...(rooms.get(meta.roomCode) || [])];
+      const providerSocket = sockets.find((candidate) => {
+        if (candidate === socket) return false;
+        const providerMeta = clients.get(candidate);
+        return Boolean(providerMeta?.hasExtension);
+      });
+      if (!providerSocket) {
+        json(socket, {
+          type: 'LICENSE_RESPONSE',
+          roomCode: meta.roomCode,
+          requestId,
+          ok: false,
+          reason: 'extension_provider_not_available',
+          serverTime: now(),
+        });
+        return;
+      }
+      json(providerSocket, {
+        type: 'LICENSE_CHALLENGE',
+        roomCode: meta.roomCode,
+        requestId,
+        challengeBase64,
+        sourceClientId: meta.clientId,
+        serverTime: now(),
+      });
+      return;
+    }
+
+    if (message.type === 'LICENSE_RESPONSE') {
+      if (!meta.hasExtension) {
+        json(socket, errorMessage('extension_required', 'license responses require an active extension'));
+        return;
+      }
+      const requestId = typeof message.requestId === 'string'
+        ? message.requestId.trim().slice(0, 120)
+        : '';
+      const targetClientId = typeof message.targetClientId === 'string'
+        ? message.targetClientId.trim()
+        : '';
+      if (!requestId || !targetClientId) {
+        json(socket, errorMessage('invalid_license_response', 'requestId or targetClientId is invalid'));
+        return;
+      }
+      const targetSocket = socketByClientId(targetClientId);
+      const targetMeta = targetSocket ? clients.get(targetSocket) : null;
+      if (!targetSocket || !targetMeta || targetMeta.roomCode !== meta.roomCode) {
+        json(socket, errorMessage('license_target_not_found', 'target client is not available in this room'));
+        return;
+      }
+      const relayPayload = {
+        type: 'LICENSE_RESPONSE',
+        roomCode: meta.roomCode,
+        requestId,
+        ok: Boolean(message.ok),
+        status: Number.isFinite(message.status) ? message.status : undefined,
+        reason: typeof message.reason === 'string' ? message.reason.slice(0, 200) : '',
+        contentType: typeof message.contentType === 'string' ? message.contentType.slice(0, 120) : '',
+        licenseFormat: typeof message.licenseFormat === 'string' ? message.licenseFormat.slice(0, 80) : '',
+        bodyBase64: typeof message.bodyBase64 === 'string' ? message.bodyBase64 : '',
+        upstreamCode: typeof message.upstreamCode === 'string' ? message.upstreamCode.slice(0, 80) : '',
+        sourceClientId: meta.clientId,
+        serverTime: now(),
+      };
+      json(targetSocket, relayPayload);
       return;
     }
 

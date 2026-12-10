@@ -22,7 +22,7 @@ function waitForMessage(socket, timeoutMs = 1200) {
   });
 }
 
-test('flujo WS_JOIN + PLAYER_ACTION + bloqueo CATALOG_UPDATE sin extension', async () => {
+test('flujo WS_JOIN + PLAYER_ACTION + chat + relay de licencia + bloqueo CATALOG_UPDATE sin extension', async () => {
   const app = startWatchpartyServer({ port: 8899, ttlMs: 200 });
   await app.listen();
 
@@ -51,6 +51,34 @@ test('flujo WS_JOIN + PLAYER_ACTION + bloqueo CATALOG_UPDATE sin extension', asy
     const syncMessage = await waitForMessage(a);
     assert.equal(syncMessage.type, 'SYNC_STATE');
     assert.equal(syncMessage.playback.state, 'playing');
+
+    b.send(JSON.stringify({ type: 'CHAT_MESSAGE', text: 'hola sala' }));
+    const chatAtA = await waitForMessage(a);
+    assert.equal(chatAtA.type, 'CHAT_MESSAGE');
+    assert.equal(chatAtA.text, 'hola sala');
+
+    b.send(JSON.stringify({
+      type: 'LICENSE_CHALLENGE',
+      requestId: 'req-1',
+      challengeBase64: 'AQID',
+    }));
+    const challengeAtA = await waitForMessage(a);
+    assert.equal(challengeAtA.type, 'LICENSE_CHALLENGE');
+    assert.equal(challengeAtA.requestId, 'req-1');
+    assert.equal(challengeAtA.challengeBase64, 'AQID');
+
+    a.send(JSON.stringify({
+      type: 'LICENSE_RESPONSE',
+      requestId: challengeAtA.requestId,
+      targetClientId: challengeAtA.sourceClientId,
+      ok: true,
+      contentType: 'application/octet-stream',
+      bodyBase64: 'BAUG',
+    }));
+    const licenseAtB = await waitForMessage(b);
+    assert.equal(licenseAtB.type, 'LICENSE_RESPONSE');
+    assert.equal(licenseAtB.ok, true);
+    assert.equal(licenseAtB.bodyBase64, 'BAUG');
 
     b.send(JSON.stringify({
       type: 'CATALOG_UPDATE',
