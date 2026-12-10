@@ -25,7 +25,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Check extension scripts, manifests and Firefox regression tests
+      - name: Check extension scripts, backend, manifests and room tests
         run: |
           node --check web/main.js
           node --check web/player.js
@@ -38,11 +38,15 @@ jobs:
           node --check extension/chrome/background.js
           node --check extension/chrome/local-bridge.js
           node --check extension/chrome/popup.js
+          node --check diagnostics/watchparty-room-backend/room-store.cjs
+          node --check diagnostics/watchparty-room-backend/watchparty-ws-server.cjs
           node diagnostics/web-integrity.cjs
           node -e "const fs = require('node:fs'); const manifests = ['extension/firefox/manifest.json', 'extension/chrome/manifest.json'].map((file) => JSON.parse(fs.readFileSync(file, 'utf8'))); const source = JSON.parse(fs.readFileSync('extension/shared/copy.es.json', 'utf8')); if (manifests[0].version !== manifests[1].version || manifests[0].version !== source.manifest.version) throw new Error('Firefox, Chrome and shared extension versions must match')"
           node diagnostics/firefox-extension-tests/auth-refresh.cjs
           node diagnostics/firefox-extension-tests/local-origin.cjs
           node diagnostics/firefox-extension-tests/toggle.cjs
+          node diagnostics/watchparty-room-tests/room-store.test.cjs
+          node diagnostics/watchparty-room-tests/ws-server.test.cjs
           test -f web/index.html
           test -f web/main.js
           test -f web/player.html

@@ -10,6 +10,7 @@ const DEFAULT_ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:8080',
   'http://localhost:8081',
   'http://127.0.0.1:8081',
+  'https://bukaii.github.io',
 ]);
 
 function createAcceptValue(key) {
@@ -36,10 +37,15 @@ function decodeFrame(buffer) {
 
   const first = buffer[0];
   const second = buffer[1];
+  const fin = (first & 0x80) === 0x80;
   const opcode = first & 0x0f;
   const masked = (second & 0x80) === 0x80;
   let length = second & 0x7f;
   let offset = 2;
+
+  if (!fin && (opcode === 0x1 || opcode === 0x2)) {
+    throw new Error('fragmented_frames_not_supported');
+  }
 
   if (length === 126) {
     if (buffer.length < offset + 2) return null;
@@ -90,6 +96,7 @@ function startWatchpartyServer(options = {}) {
 
   const clients = new Map();
   const rooms = new Map();
+  const pendingChallenges = new Map(); // requestId -> { requesterClientId, providerClientId, expiresAt }
 
   function socketByClientId(clientId) {
     for (const [socket, meta] of clients.entries()) {
@@ -156,7 +163,7 @@ function startWatchpartyServer(options = {}) {
       }
 
       meta.roomCode = roomCode;
-      meta.hasExtension = Boolean(message.hasExtension);
+      meta.extensionVerified = false;
       roomStore.join(roomCode, meta.clientId);
       registerRoomClient(roomCode, socket);
 
@@ -179,6 +186,17 @@ function startWatchpartyServer(options = {}) {
 
     if (!meta.roomCode) {
       json(socket, errorMessage('join_required', 'send WS_JOIN before other messages'));
+      return;
+    }
+
+    if (message.type === 'REGISTER_SESSION') {
+      const token = typeof message.sessionToken === 'string' ? message.sessionToken.trim() : '';
+      if (!token || token.length < 16) {
+        json(socket, errorMessage('invalid_session_token', 'sessionToken is missing or too short'));
+        return;
+      }
+      meta.extensionVerified = true;
+      json(socket, { type: 'SESSION_REGISTERED', roomCode: meta.roomCode, serverTime: now() });
       return;
     }
 
@@ -218,8 +236,8 @@ function startWatchpartyServer(options = {}) {
     }
 
     if (message.type === 'CATALOG_UPDATE') {
-      if (!meta.hasExtension) {
-        json(socket, errorMessage('extension_required', 'catalog changes require an active extension'));
+      if (!meta.extensionVerified) {
+        json(socket, errorMessage('extension_verification_required', 'catalog changes require a verified extension session'));
         return;
       }
       const snapshot = roomStore.applyCatalogUpdate(meta.roomCode, message.state || {});
@@ -252,7 +270,7 @@ function startWatchpartyServer(options = {}) {
       const providerSocket = sockets.find((candidate) => {
         if (candidate === socket) return false;
         const providerMeta = clients.get(candidate);
-        return Boolean(providerMeta?.hasExtension);
+        return Boolean(providerMeta?.extensionVerified);
       });
       if (!providerSocket) {
         json(socket, {
@@ -265,6 +283,12 @@ function startWatchpartyServer(options = {}) {
         });
         return;
       }
+      const providerMeta = clients.get(providerSocket);
+      pendingChallenges.set(requestId, {
+        requesterClientId: meta.clientId,
+        providerClientId: providerMeta.clientId,
+        expiresAt: now() + 60000,
+      });
       json(providerSocket, {
         type: 'LICENSE_CHALLENGE',
         roomCode: meta.roomCode,
@@ -277,8 +301,8 @@ function startWatchpartyServer(options = {}) {
     }
 
     if (message.type === 'LICENSE_RESPONSE') {
-      if (!meta.hasExtension) {
-        json(socket, errorMessage('extension_required', 'license responses require an active extension'));
+      if (!meta.extensionVerified) {
+        json(socket, errorMessage('extension_verification_required', 'license responses require a verified extension session'));
         return;
       }
       const requestId = typeof message.requestId === 'string'
@@ -287,8 +311,15 @@ function startWatchpartyServer(options = {}) {
       const targetClientId = typeof message.targetClientId === 'string'
         ? message.targetClientId.trim()
         : '';
-      if (!requestId || !targetClientId) {
-        json(socket, errorMessage('invalid_license_response', 'requestId or targetClientId is invalid'));
+      const challenge = pendingChallenges.get(requestId);
+      if (!challenge || challenge.providerClientId !== meta.clientId || challenge.requesterClientId !== targetClientId || now() > challenge.expiresAt) {
+        pendingChallenges.delete(requestId);
+        json(socket, errorMessage('invalid_or_expired_challenge', 'license response does not match a pending authorized challenge'));
+        return;
+      }
+      pendingChallenges.delete(requestId);
+      if (typeof message.bodyBase64 === 'string' && message.bodyBase64.length > 3_200_000) {
+        json(socket, errorMessage('license_response_too_large', 'bodyBase64 exceeds allowed limit'));
         return;
       }
       const targetSocket = socketByClientId(targetClientId);
