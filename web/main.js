@@ -1,0 +1,44 @@
+(() => {
+  const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const createButton = document.querySelector('#create-room');
+  const joinForm = document.querySelector('#join-room-form');
+  const codeInput = document.querySelector('#room-code');
+  const errorBox = document.querySelector('#room-error');
+
+  function generateRoomCode() {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    return [...bytes].map((value) => ROOM_ALPHABET[value % ROOM_ALPHABET.length]).join('');
+  }
+
+  function normalizeRoomCode(value) {
+    return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  }
+
+  function roomUrl(code) {
+    return `player.html?room=${encodeURIComponent(code)}`;
+  }
+
+  createButton.addEventListener('click', () => {
+    const target = roomUrl(generateRoomCode());
+    const opened = window.open(target, '_blank', 'noopener');
+    if (!opened) window.location.assign(target);
+  });
+
+  codeInput.addEventListener('input', () => {
+    codeInput.value = normalizeRoomCode(codeInput.value);
+    errorBox.hidden = true;
+  });
+
+  joinForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const code = normalizeRoomCode(codeInput.value);
+    if (code.length !== 6) {
+      errorBox.textContent = 'Introduce un código válido de 6 caracteres.';
+      errorBox.hidden = false;
+      codeInput.focus();
+      return;
+    }
+    window.location.assign(roomUrl(code));
+  });
+})();

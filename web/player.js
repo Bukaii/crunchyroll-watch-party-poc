@@ -1,10 +1,10 @@
 (() => {
   const statusBox = document.querySelector('#status');
   const playbackState = document.querySelector('#playback-state');
-  const diagnostics = document.querySelector('#diagnostics');
-  const diagnosticState = document.querySelector('#diagnostic-state');
-  const flowStages = new Map([...document.querySelectorAll('[data-flow-stage]')]
-    .map((element) => [element.dataset.flowStage, element]));
+  const logPanel = document.querySelector('.log-panel');
+  const roomBadge = document.querySelector('#room-badge');
+  const catalogPickersContainer = document.querySelector('.catalog-pickers');
+  const headerSearchForm = document.querySelector('#episode-search');
   const video = document.querySelector('#video');
   const playerShell = document.querySelector('#player-shell');
   const startButton = document.querySelector('#start');
@@ -166,66 +166,57 @@
     .observe(episodePicker, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
   episodePicker.addEventListener('change', renderEpisodeNumbers);
 
-  function updateUrl() {
-    const url = new URL(window.location.href);
-    for (const key of ['anime', 'title', 'series', 'season', 'episode']) url.searchParams.delete(key);
-    if (selectedSeries) {
-      const title = selectedSeries.title.trim();
-      const slug = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      if (slug) url.searchParams.set('anime', slug);
-      url.searchParams.set('title', title);
-      url.searchParams.set('series', selectedSeries.id);
-      if (seasonPicker.value) url.searchParams.set('season', seasonPicker.value);
+  const roomParam = new URLSearchParams(window.location.search).get('room') || '';
+  const roomCode = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'LOCAL';
+  const ROOM_STATE_KEY = `watchparty.room.${roomCode}`;
+  if (roomBadge && roomParam) {
+    roomBadge.textContent = `SALA ${roomCode}`;
+    roomBadge.hidden = false;
+  }
+  let extensionAvailable = false;
+  let currentSeasonId = '';
+
+  function saveRoomState() {
+    try {
+      const payload = {
+        series: selectedSeries ? { id: selectedSeries.id, title: selectedSeries.title } : null,
+        seasonId: currentSeasonId || seasonPicker.value || '',
+        episodeId: selectedEpisodeId || currentEpisodeId || '',
+      };
+      sessionStorage.setItem(ROOM_STATE_KEY, JSON.stringify(payload));
+    } catch {}
+  }
+
+  function loadRoomState() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(ROOM_STATE_KEY) || 'null');
+      return saved && typeof saved === 'object' ? saved : null;
+    } catch {
+      return null;
     }
-    if (selectedEpisodeId) url.searchParams.set('episode', selectedEpisodeId);
-    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-  }
-
-  function setFlow(stage, state, detail) {
-    const element = flowStages.get(stage);
-    if (!element) return;
-    element.dataset.state = state;
-    element.querySelector('.flow-state').textContent = {
-      pending: '○', active: '…', done: '✓', error: '!',
-    }[state];
-    const stageName = element.querySelector('strong').textContent;
-    const stateName = { pending: 'pendiente', active: 'en curso', done: 'completo', error: 'error' }[state];
-    element.setAttribute('aria-label', `${stageName}: ${stateName}${state === 'error' && detail ? `. ${detail}` : ''}`);
-    diagnosticState.textContent = state === 'error' ? `Error en ${element.querySelector('strong').textContent.toLowerCase()}`
-      : state === 'active' ? `En curso: ${element.querySelector('strong').textContent.toLowerCase()}`
-      : stage === 'render' && state === 'done' ? 'Reproduciendo' : diagnosticState.textContent;
-  }
-
-  function resetPlaybackFlow() {
-    setFlow('access', 'pending', 'Aún no solicitado');
-    setFlow('media', 'pending', 'Aún no cargados');
-    setFlow('license', 'pending', 'Aún no solicitada');
-    setFlow('render', 'pending', 'Esperando los pasos anteriores');
   }
 
   function status(message) {
     statusBox.textContent = message;
     const lines = String(message).split('\n').map((line) => line.trim()).filter(Boolean);
     const event = [...lines].reverse().find((line) =>
-      /^(?:Reproducción iniciada|Audio cambiado|Manifiesto cargado|Cargando|Solicitando|Extensión conectada|No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó|Datos locales borrados)/i.test(line)
+      /^(?:Reproducción iniciada|Audio cambiado|Manifiesto cargado|Cargando|Solicitando|Extensión conectada|No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó|Datos locales borrados|Extensión no detectada|Complemento apagado)/i.test(line)
     ) || lines[0] || 'Preparado para reproducir';
-    const failed = /^(?:No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó)/i.test(event);
+    const failed = /^(?:No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó|Extensión no detectada|Complemento apagado)/i.test(event);
     playbackState.dataset.state = failed ? 'error' : 'normal';
     playbackState.textContent = /^Reproducción iniciada/i.test(event) ? 'Reproduciendo'
       : /^Audio cambiado/i.test(event) ? 'Audio actualizado'
       : /^Extensión conectada/i.test(event) ? 'Extensión conectada'
       : /^Manifiesto cargado/i.test(event) ? 'Preparado para iniciar'
-      : failed ? 'No se pudo completar la acción. Revisa los detalles.'
+      : failed ? (event.length > 110 ? `${event.slice(0, 107)}…` : event)
       : event.length > 110 ? `${event.slice(0, 107)}…` : event;
-    if (failed) diagnosticState.textContent = 'Revisar incidencia';
-    if (failed && !diagnostics.open) {
-      diagnostics.open = true;
-      diagnostics.dataset.autoOpened = 'true';
-    } else if (!failed && diagnostics.dataset.autoOpened === 'true' &&
+    if (failed && logPanel && !logPanel.open) {
+      logPanel.open = true;
+      logPanel.dataset.autoOpened = 'true';
+    } else if (!failed && logPanel && logPanel.dataset.autoOpened === 'true' &&
         /^(?:Reproducción iniciada|Audio cambiado)/i.test(event)) {
-      diagnostics.open = false;
-      delete diagnostics.dataset.autoOpened;
+      logPanel.open = false;
+      delete logPanel.dataset.autoOpened;
     }
   }
 
@@ -991,14 +982,6 @@
     const signedUrlInfo = [cloudFrontInfo, policyInfo].filter(Boolean).join(' · ');
     return `Petición: ${kind}${requestType && kind === 'solicitud Shaka' ? ` (${requestType})` : ''} · ${target}${httpStatus}${responseInfo ? ` · ${responseInfo}` : ''}${signedUrlInfo ? ` · ${signedUrlInfo}` : ''}${causeText ? `\nDetalle del navegador: ${causeText}` : ''}`;
   }
-  function failureStage(error) {
-    const uri = Array.isArray(error?.data) && typeof error.data[0] === 'string' ? error.data[0] : '';
-    const kind = requestKinds.get(uri)?.kind;
-    if (kind === 'LICENSE' || error?.category === 6) return 'license';
-    if (kind === 'MANIFEST' || kind === 'SEGMENT') return 'media';
-    if (currentPhase.startsWith('playback')) return 'access';
-    return currentPhase.startsWith('inicio') ? 'render' : 'media';
-  }
   if (window.shaka) {
     shaka.net.NetworkingEngine.registerScheme('crbridge', (uri, request) => {
       let canceled = false;
@@ -1039,7 +1022,6 @@
         if (messageType === 'LICENSE') {
           licenseResponses++;
           lastLicenseFormat = result.licenseFormat || result.contentType || 'binaria';
-          setFlow('license', 'done', `${licenseResponses} respuesta(s) recibida(s)`);
         }
         return {
           uri: messageType === 'RESOURCE' ? (result.finalUrl || payload.targetUrl) : uri,
@@ -1056,33 +1038,58 @@
     });
   }
 
-  async function checkConnection() {
-    setFlow('extension', 'active', 'Comprobando sesión local');
+  function setExtensionAvailability(available, reason = '') {
+    extensionAvailable = available;
+    document.body.classList.toggle('extension-locked', !available);
+    if (playerShell) playerShell.inert = !available;
+    if (catalogPickersContainer) catalogPickersContainer.inert = !available;
+    if (headerSearchForm) headerSearchForm.inert = !available;
+    episodeInput.disabled = !available;
+    startButton.disabled = !available;
+    if (!available) {
+      closeSearchResults();
+      seasonPicker.disabled = true;
+      episodePicker.disabled = true;
+      if (reason) status(reason);
+      return;
+    }
+    seasonPicker.disabled = seasonPicker.options.length <= 1;
+    episodePicker.disabled = episodePicker.options.length <= 1;
+  }
+
+  async function ensureExtensionReady(quiet = false) {
     try {
       const ping = await bridge('PING', {}, 2500);
       if (!ping.ready) {
-        status('No se pudo contactar con la extensión.');
-        setFlow('extension', 'error', 'Extensión no disponible');
-        return;
+        if (!quiet || extensionAvailable) setExtensionAvailability(false, 'Extensión no detectada. Instálala o actívala para usar el reproductor.');
+        return false;
       }
       const result = await bridge('STATUS', {}, 5000);
       if (result.enabled === false) {
-        status('Complemento apagado. Enciéndelo desde el popup de watchparty para usar el reproductor.');
-        setFlow('extension', 'idle', 'Complemento apagado');
-        diagnosticState.textContent = 'Complemento apagado';
-        return;
+        if (!quiet || extensionAvailable) setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
+        return false;
       }
-      status(result.connected
-        ? `Sesión local disponible. Vigencia estimada: ${result.expiresInSeconds} s.`
-        : 'No hay una sesión local vigente. Se comprobará al solicitar un episodio.');
-      setFlow('extension', result.connected ? 'done' : 'idle', result.connected ? 'Sesión disponible' : 'Se comprobará al reproducir');
-      diagnosticState.textContent = result.connected ? 'Sesión disponible' : 'Se comprobará al reproducir';
-    } catch (error) {
-      status('No se pudo consultar el estado local de la extensión.');
-      setFlow('extension', 'error', 'Estado no disponible');
+      setExtensionAvailability(true);
+      return result;
+    } catch {
+      if (!quiet || extensionAvailable) setExtensionAvailability(false, 'Extensión no detectada. Instálala o actívala para usar el reproductor.');
+      return false;
     }
   }
+
+  async function checkConnection() {
+    const result = await ensureExtensionReady(false);
+    if (!result) return false;
+    status(result.connected
+      ? `Sesión local disponible. Vigencia estimada: ${result.expiresInSeconds} s.`
+      : 'No hay una sesión local vigente. Se comprobará al solicitar un episodio.');
+    return true;
+  }
   const connectionReady = checkConnection();
+  window.addEventListener('focus', () => { void ensureExtensionReady(true); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void ensureExtensionReady(true);
+  });
 
   function renderSearchMessage(message) {
     const paragraph = document.createElement('p');
@@ -1102,16 +1109,26 @@
     return /^[A-Z0-9]{8,16}$/i.test(value) && /\d/.test(value);
   }
 
+  let pendingEpisodeId = '';
+
   async function searchSeries(query) {
     if (query.length < 3) {
       if (query.length) renderSearchMessage('Escribe al menos 3 caracteres para buscar.');
       else closeSearchResults();
       return;
     }
+    if (!(await ensureExtensionReady())) {
+      closeSearchResults();
+      return;
+    }
     renderSearchMessage('Buscando en Crunchyroll…');
     const result = await bridge('CATALOG_SEARCH', { query, locale: 'es-419' }, 15000);
     if (episodeInput.value.trim() !== query) return;
-    if (!result.ok) { renderSearchMessage(`No se pudo buscar en Crunchyroll (${result.reason || result.status || 'error'}).`); return; }
+    if (!result.ok) {
+      if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
+      renderSearchMessage(`No se pudo buscar en Crunchyroll (${result.reason || result.status || 'error'}).`);
+      return;
+    }
     if (!result.items.length) { renderSearchMessage('No se encontraron series con ese nombre.'); return; }
     const buttons = result.items.map((item) => {
       const button = document.createElement('button');
@@ -1137,24 +1154,23 @@
   }
 
   async function selectSeries(series, restore = null) {
-    selectedSeries = series;
-    selectedEpisodeId = restore?.episodeId?.toUpperCase() || '';
-    currentTitle.textContent = series.title;
-    episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
-    episodePicker.disabled = true;
-    renderEpisodeNumbers();
-    seasonPicker.replaceChildren(new Option('Cargando temporadas…', ''));
-    seasonPicker.disabled = true;
-    episodeInput.value = series.title;
-    if (!restore) updateUrl();
+    if (!(await ensureExtensionReady())) return;
     closeSearchResults();
     if (!restore) status(`Buscando temporadas de «${series.title}»…`);
     const result = await bridge('CATALOG_SEASONS', { seriesId: series.id, locale: 'es-419' }, 20000);
     if (!result.ok) {
-      seasonPicker.replaceChildren(new Option('No se pudieron cargar las temporadas', ''));
-      if (!restore) status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`);
+      if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
+      else if (!restore) status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`);
       return;
     }
+    selectedSeries = series;
+    selectedEpisodeId = restore?.episodeId?.toUpperCase() || '';
+    currentSeasonId = '';
+    currentTitle.textContent = series.title;
+    episodeInput.value = series.title;
+    episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
+    episodePicker.disabled = true;
+    renderEpisodeNumbers();
     seasonPicker.replaceChildren(new Option('Elige una temporada', ''), ...result.items.map((season) => new Option(season.title, season.id)));
     seasonPicker.disabled = result.items.length === 0;
     const restoredSeason = restore?.seasonId && result.items.some((season) => season.id === restore.seasonId)
@@ -1166,22 +1182,24 @@
       seasonPicker.value = result.items[0].id;
       await loadSeasonEpisodes(result.items[0].id, restore?.episodeId || '', Boolean(restore));
     }
-    if (restore) updateUrl();
+    saveRoomState();
     if (!restore) status(result.items.length ? `«${series.title}»: ${result.items.length} temporadas disponibles.` : `Crunchyroll no devolvió temporadas para «${series.title}».`);
   }
 
   async function loadSeasonEpisodes(seasonId, restoreEpisodeId = '', quiet = false) {
-    selectedEpisodeId = restoreEpisodeId.toUpperCase();
-    episodePicker.replaceChildren(new Option('Cargando episodios…', ''));
-    episodePicker.disabled = true;
-    renderEpisodeNumbers();
-    const result = await bridge('CATALOG_EPISODES', { seasonId, locale: 'es-419' }, 20000);
-    if (!result.ok) {
-      episodePicker.replaceChildren(new Option('No se pudieron cargar los episodios', ''));
-      renderEpisodeNumbers();
-      if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`);
+    if (!(await ensureExtensionReady())) {
+      seasonPicker.value = currentSeasonId || '';
       return;
     }
+    const result = await bridge('CATALOG_EPISODES', { seasonId, locale: 'es-419' }, 20000);
+    if (!result.ok) {
+      seasonPicker.value = currentSeasonId || '';
+      if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
+      else if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`);
+      return;
+    }
+    currentSeasonId = seasonId;
+    selectedEpisodeId = restoreEpisodeId.toUpperCase();
     episodePicker.replaceChildren(new Option('Elige un episodio', ''), ...result.items.map((episode, index) => {
       const number = episode.number || index + 1;
       return new Option(String(number), episode.id);
@@ -1192,7 +1210,7 @@
       selectedEpisodeId = restoreEpisodeId;
     }
     renderEpisodeNumbers();
-    updateUrl();
+    saveRoomState();
     if (!quiet) status(`${result.items.length} episodios disponibles en esta temporada.`);
   }
 
@@ -1200,27 +1218,13 @@
     clearTimeout(searchTimer);
     const query = episodeInput.value.trim();
     if (looksLikeEpisodeId(query)) {
-      selectedEpisodeId = query.toUpperCase();
-      selectedSeries = null;
-      currentTitle.textContent = `Episodio ${selectedEpisodeId}`;
-      updateUrl();
-      seasonPicker.replaceChildren(new Option('Pegar un ID omite la temporada', ''));
-      seasonPicker.disabled = true;
-      episodePicker.replaceChildren(new Option('Pegar un ID omite la lista', ''));
-      episodePicker.disabled = true;
-      renderEpisodeNumbers();
       closeSearchResults();
       return;
     }
-    selectedEpisodeId = '';
-    selectedSeries = null;
-    updateUrl();
-    currentTitle.textContent = query ? 'Elige un resultado de Crunchyroll' : 'Elige un anime para ver sus episodios';
-    seasonPicker.replaceChildren(new Option('Busca un anime', ''));
-    seasonPicker.disabled = true;
-    episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
-    episodePicker.disabled = true;
-    renderEpisodeNumbers();
+    if (!query) {
+      closeSearchResults();
+      return;
+    }
     searchTimer = window.setTimeout(() => searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`)), 800);
   });
   document.querySelector('#episode-search').addEventListener('submit', (event) => {
@@ -1228,21 +1232,16 @@
     clearTimeout(searchTimer);
     const query = episodeInput.value.trim();
     if (looksLikeEpisodeId(query)) {
-      selectedEpisodeId = query.toUpperCase();
-      selectedSeries = null;
-      updateUrl();
+      pendingEpisodeId = query.toUpperCase();
       startButton.click();
     } else searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`));
   });
   seasonPicker.addEventListener('change', () => {
-    selectedEpisodeId = '';
-    updateUrl();
     if (seasonPicker.value) loadSeasonEpisodes(seasonPicker.value);
   });
   episodePicker.addEventListener('change', () => {
     if (!episodePicker.value) return;
-    selectedEpisodeId = episodePicker.value;
-    updateUrl();
+    pendingEpisodeId = episodePicker.value;
     startButton.click();
   });
   document.addEventListener('pointerdown', (event) => {
@@ -1250,26 +1249,25 @@
   });
 
   startButton.addEventListener('click', async () => {
+    const requestedEpisodeId = pendingEpisodeId || selectedEpisodeId || episodeInput.value.trim().toUpperCase();
+    pendingEpisodeId = '';
+    if (!/^[A-Z0-9]{8,16}$/.test(requestedEpisodeId)) {
+      status('No parece un ID de episodio válido. Busca el anime en el header o pega su ID de Crunchyroll.');
+      return;
+    }
+    if (!(await ensureExtensionReady())) {
+      if (currentEpisodeId && episodePicker.value !== currentEpisodeId) {
+        episodePicker.value = currentEpisodeId;
+        renderEpisodeNumbers();
+      }
+      return;
+    }
     startButton.disabled = true;
     currentPhase = 'playback de Crunchyroll';
     licenseResponses = 0;
     lastLicenseFormat = 'todavía no recibida';
-    const linkedEpisodeId = new URLSearchParams(window.location.search).get('episode') || '';
-    const episodeId = selectedEpisodeId || (looksLikeEpisodeId(linkedEpisodeId) ? linkedEpisodeId.toUpperCase() : '') || episodeInput.value.trim().toUpperCase();
-    if (!/^[A-Z0-9]{8,16}$/.test(episodeId)) {
-      status('No parece un ID de episodio válido. Busca el anime en el header o pega su ID de Crunchyroll.');
-      startButton.disabled = false;
-      return;
-    }
-    if (!selectedEpisodeId) {
-      selectedEpisodeId = episodeId;
-      selectedSeries = null;
-      updateUrl();
-    }
+    const episodeId = requestedEpisodeId;
     try {
-      if (activeProgressEpisodeId && activeProgressEpisodeId !== episodeId) void saveProgressCheckpoint(true);
-      resetPlaybackFlow();
-      setFlow('access', 'active', 'Solicitando acceso al episodio');
       status('Solicitando acceso al episodio mediante la extensión…');
       const playback = await bridge('PLAYBACK', {
         episodeId,
@@ -1277,6 +1275,11 @@
         replaceSessionKey: sessionKey || undefined,
       }, 45000);
       if (!playback.ok) {
+        if (playback.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
+        if (currentEpisodeId && episodePicker.value !== currentEpisodeId) {
+          episodePicker.value = currentEpisodeId;
+          renderEpisodeNumbers();
+        }
         const isPlaybackLimit = playback.status === 429 || playback.upstreamCode === '4294';
         const limitHint = isPlaybackLimit
           ? playback.localCooldown
@@ -1294,27 +1297,43 @@
         const playbackBusyHint = playback.reason === 'playback_request_in_progress'
           ? '\nYa hay una solicitud de playback en curso en otra pestaña de este perfil. Espera a que termine antes de iniciar otra.' : '';
         status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}).${playback.upstreamMessage ? ` ${playback.upstreamMessage}.` : ''}\nMotivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}${extensionHint}${playbackBusyHint}`);
-        setFlow('access', 'error', `HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? ` · código ${playback.upstreamCode}` : ''}`);
         return;
+      }
+      const manifest = findManifest(playback.data);
+      if (!manifest) {
+        if (currentEpisodeId && episodePicker.value !== currentEpisodeId) {
+          episodePicker.value = currentEpisodeId;
+          renderEpisodeNumbers();
+        }
+        status(`Crunchyroll respondió HTTP ${playback.status} pero no entregó un manifiesto válido.`);
+        return;
+      }
+      if (!window.shaka || !shaka.Player.isBrowserSupported()) {
+        if (currentEpisodeId && episodePicker.value !== currentEpisodeId) {
+          episodePicker.value = currentEpisodeId;
+          renderEpisodeNumbers();
+        }
+        status('Este navegador no expone soporte Shaka/EME compatible.');
+        return;
+      }
+      if (activeProgressEpisodeId && activeProgressEpisodeId !== episodeId) void saveProgressCheckpoint(true);
+      selectedEpisodeId = episodeId;
+      if (!selectedSeries && looksLikeEpisodeId(episodeInput.value.trim())) {
+        currentTitle.textContent = `Episodio ${episodeId}`;
+        seasonPicker.replaceChildren(new Option('Pegar un ID omite la temporada', ''));
+        seasonPicker.disabled = true;
+        episodePicker.replaceChildren(new Option('Pegar un ID omite la lista', ''));
+        episodePicker.disabled = true;
+        renderEpisodeNumbers();
       }
       sessionKey = playback.sessionKey;
       currentEpisodeId = episodeId;
       currentTitle.textContent = selectedSeries?.title || `Episodio ${episodeId}`;
+      saveRoomState();
       audioVersions = playback.versions || [];
       subtitleCatalog = playback.subtitles || [];
       cleanupExternalTracks();
-      const manifest = findManifest(playback.data);
-      status(`Crunchyroll respondió HTTP ${playback.status} y ${manifest ? 'entregó' : 'no entregó'} el manifiesto del video.\nOpciones encontradas: ${audioVersions.length} versiones de audio y ${subtitleCatalog.length} pistas externas de subtítulos. La extensión conserva el token necesario para la licencia.${playback.refreshMethod ? ` La sesión se renovó ${playback.refreshMethod === 'direct' ? 'directamente' : 'desde la página oficial'}.` : ''}`);
-      setFlow('access', 'done', `Playback HTTP ${playback.status}`);
-      if (!manifest) {
-        setFlow('media', 'error', 'No se recibió un manifiesto');
-        return;
-      }
-      if (!window.shaka || !shaka.Player.isBrowserSupported()) {
-        status(statusBox.textContent + '\nEste navegador no expone soporte Shaka/EME compatible.');
-        setFlow('media', 'error', 'Shaka o EME no disponible');
-        return;
-      }
+      status(`Crunchyroll respondió HTTP ${playback.status} y entregó el manifiesto del video.\nOpciones encontradas: ${audioVersions.length} versiones de audio y ${subtitleCatalog.length} pistas externas de subtítulos. La extensión conserva el token necesario para la licencia.${playback.refreshMethod ? ` La sesión se renovó ${playback.refreshMethod === 'direct' ? 'directamente' : 'desde la página oficial'}.` : ''}`);
 
       if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
       qualityMode = 'max';
@@ -1340,7 +1359,6 @@
         const kind = requestKind(type);
         const originalUris = [...(request.uris || [])];
         if (type === shaka.net.NetworkingEngine.RequestType.LICENSE) {
-          if (flowStages.get('license').dataset.state !== 'done') setFlow('license', 'active', 'Solicitando licencia');
           request.uris = ['crbridge://license'];
           request.headers['Content-Type'] = 'application/octet-stream';
           requestKinds.set('crbridge://license', { kind, target: 'cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine' });
@@ -1377,10 +1395,8 @@
         const error = event.detail || {};
         const licenseInfo = error.code === 6008 ? `\nFormato de respuesta de licencia recibido: ${lastLicenseFormat}.` : '';
         status(statusBox.textContent + `\nShaka error ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}).\n${shakaFailureDetails(error)}${licenseInfo}`);
-        setFlow(failureStage(error), 'error', `Shaka ${error.code ?? 'sin código'}`);
       });
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
-      setFlow('media', 'active', 'Cargando manifiesto y segmentos');
       status(statusBox.textContent + '\nCargando los primeros fragmentos de video y audio…');
       progressTrackingEnabled = false;
       await player.load(manifest);
@@ -1391,7 +1407,6 @@
       }
       progressTrackingEnabled = true;
       restoreQualityAfterLoad();
-      setFlow('media', 'done', 'Manifiesto listo; flujo activo');
       refreshTrackControls();
       await applySavedAudioPreference();
       await applySavedSubtitlePreference();
@@ -1399,7 +1414,6 @@
       qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
       status(statusBox.textContent + '\nManifiesto cargado. El video está preparado; pulsa reproducir si Firefox pide una acción.');
       currentPhase = 'inicio de reproducción / EME / licencia';
-      setFlow('render', 'active', 'Iniciando el video');
       try {
         await video.play();
       } catch (playError) {
@@ -1408,32 +1422,29 @@
       }
       refreshQualityControls();
       if (!video.paused) status(statusBox.textContent + `\nReproducción iniciada.${video.videoWidth && video.videoHeight ? ` Imagen actual: ${video.videoWidth}×${video.videoHeight}.` : ''}${licenseResponses ? ' La licencia Widevine respondió correctamente.' : ''}`);
-      setFlow('render', 'done', video.paused ? 'Esperando que pulses reproducir' : `${video.videoWidth}×${video.videoHeight}`);
     } catch (error) {
       progressTrackingEnabled = true;
       const hasShakaRequest = Number.isFinite(error?.code) || Array.isArray(error?.data);
       const requestDetails = hasShakaRequest ? `\n${shakaFailureDetails(error)}` : '';
       status(`Falló la reproducción.\n${error.name || 'Error'}: ${error.message || 'sin detalle'}\nFase actual: ${currentPhase}.${requestDetails}`);
-      setFlow(failureStage(error), 'error', error.message || 'No se pudo completar');
     } finally {
-      startButton.disabled = false;
+      startButton.disabled = !extensionAvailable;
     }
   });
-  async function restoreSelectionFromUrl() {
-    const params = new URLSearchParams(window.location.search);
-    const seriesId = params.get('series') || '';
-    const episodeId = params.get('episode') || '';
-    if (seriesId && /^[\w-]{8,64}$/.test(seriesId)) {
-      const title = params.get('title') || (params.get('anime') || 'Anime').replace(/-/g, ' ');
+  async function restoreSelectionFromRoom() {
+    const saved = loadRoomState();
+    if (!saved) return;
+    if (saved.series?.id && /^[\w-]{8,64}$/.test(saved.series.id)) {
+      const title = saved.series.title || 'Anime';
       episodeInput.value = title;
-      await selectSeries({ id: seriesId, title }, {
-        seasonId: params.get('season') || '',
-        episodeId: /^[A-Z0-9]{8,16}$/i.test(episodeId) ? episodeId : '',
+      await selectSeries({ id: saved.series.id, title }, {
+        seasonId: saved.seasonId || '',
+        episodeId: /^[A-Z0-9]{8,16}$/i.test(saved.episodeId || '') ? saved.episodeId : '',
       });
       return;
     }
-    if (/^[A-Z0-9]{8,16}$/i.test(episodeId)) {
-      selectedEpisodeId = episodeId.toUpperCase();
+    if (/^[A-Z0-9]{8,16}$/i.test(saved.episodeId || '')) {
+      selectedEpisodeId = saved.episodeId.toUpperCase();
       episodeInput.value = selectedEpisodeId;
       currentTitle.textContent = `Episodio ${selectedEpisodeId}`;
       seasonPicker.replaceChildren(new Option('Pegar un ID omite la temporada', ''));
@@ -1441,37 +1452,28 @@
       episodePicker.replaceChildren(new Option('Pegar un ID omite la lista', ''));
       episodePicker.disabled = true;
       renderEpisodeNumbers();
-      updateUrl();
     }
   }
-  function primeSelectionFromUrl() {
-    const params = new URLSearchParams(window.location.search);
-    const seriesId = params.get('series') || '';
-    const episodeId = params.get('episode') || '';
-    if (!/^[A-Z0-9]{8,16}$/i.test(episodeId)) return;
-    selectedEpisodeId = episodeId.toUpperCase();
-    if (seriesId && /^[\w-]{8,64}$/.test(seriesId)) {
-      const title = params.get('title') || (params.get('anime') || 'Anime').replace(/-/g, ' ');
-      selectedSeries = { id: seriesId, title };
-      episodeInput.value = title;
-      currentTitle.textContent = title;
+  function primeSelectionFromRoom() {
+    const saved = loadRoomState();
+    if (!saved) return;
+    const episodeId = saved.episodeId || '';
+    if (/^[A-Z0-9]{8,16}$/i.test(episodeId)) selectedEpisodeId = episodeId.toUpperCase();
+    if (saved.series?.id && /^[\w-]{8,64}$/.test(saved.series.id)) {
+      selectedSeries = { id: saved.series.id, title: saved.series.title || 'Anime' };
+      episodeInput.value = selectedSeries.title;
+      currentTitle.textContent = selectedSeries.title;
       return;
     }
-    episodeInput.value = selectedEpisodeId;
-    currentTitle.textContent = `Episodio ${selectedEpisodeId}`;
+    if (selectedEpisodeId) {
+      episodeInput.value = selectedEpisodeId;
+      currentTitle.textContent = `Episodio ${selectedEpisodeId}`;
+    }
   }
-  primeSelectionFromUrl();
-  if (selectedEpisodeId) {
-    restoreSelectionFromUrl().catch(() => {
-      seasonPicker.replaceChildren(new Option('Lista no disponible', ''));
-      seasonPicker.disabled = true;
-      episodePicker.replaceChildren(new Option('El episodio sigue disponible por el enlace', ''));
-      episodePicker.disabled = true;
-      renderEpisodeNumbers();
-    });
-  } else {
-    connectionReady.then(restoreSelectionFromUrl).catch(() => {});
-  }
+  primeSelectionFromRoom();
+  connectionReady.then((ready) => {
+    if (ready) return restoreSelectionFromRoom();
+  }).catch(() => {});
   window.addEventListener('pagehide', () => {
     sessionKey = '';
     if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);

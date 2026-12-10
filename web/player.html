@@ -22,7 +22,10 @@
     <main class="watch-layout">
       <aside class="title-sidebar" aria-labelledby="current-title-heading">
         <section class="title-summary">
-          <h2 id="current-title-heading">Reproduciendo</h2>
+          <div class="title-heading-row">
+            <h2 id="current-title-heading">Reproduciendo</h2>
+            <span id="room-badge" class="room-badge" hidden></span>
+          </div>
           <p id="current-title" class="current-title">Elige un anime para ver sus episodios</p>
         </section>
         <div class="catalog-pickers">
@@ -114,40 +117,10 @@
         <div class="playback-context">
           <p id="playback-state" class="playback-state" role="status" aria-live="polite">Preparado para reproducir</p>
         </div>
-      <details id="diagnostics" class="diagnostics">
-        <summary>
-          <span class="diagnostics-heading">Estado de conexión</span>
-          <span class="diagnostics-summary-state" id="diagnostic-state" role="status" aria-live="polite">Sin comprobar</span>
-        </summary>
-        <div class="diagnostics-content">
-          <ol class="flow-list" aria-label="Progreso de la reproducción">
-            <li class="flow-step" data-flow-stage="extension" data-state="pending" aria-label="Extensión: pendiente">
-              <strong>Extensión</strong>
-              <span class="flow-state" aria-hidden="true">○</span>
-            </li>
-            <li class="flow-step" data-flow-stage="access" data-state="pending" aria-label="Episodio: pendiente">
-              <strong>Episodio</strong>
-              <span class="flow-state" aria-hidden="true">○</span>
-            </li>
-            <li class="flow-step" data-flow-stage="media" data-state="pending" aria-label="Video y audio: pendiente">
-              <strong>Video y audio</strong>
-              <span class="flow-state" aria-hidden="true">○</span>
-            </li>
-            <li class="flow-step" data-flow-stage="license" data-state="pending" aria-label="Licencia: pendiente">
-              <strong>Licencia</strong>
-              <span class="flow-state" aria-hidden="true">○</span>
-            </li>
-            <li class="flow-step" data-flow-stage="render" data-state="pending" aria-label="Reproducción: pendiente">
-              <strong>Reproducción</strong>
-              <span class="flow-state" aria-hidden="true">○</span>
-            </li>
-          </ol>
-          <details class="log-panel">
-            <summary>Registro técnico</summary>
-            <pre id="status" class="technical-status">Esperando una prueba.</pre>
-          </details>
-        </div>
-      </details>
+        <details class="log-panel">
+          <summary>Registro técnico</summary>
+          <pre id="status" class="technical-status">Esperando una prueba.</pre>
+        </details>
       </section>
       </section>
       <aside class="chat-sidebar" aria-labelledby="chat-heading">

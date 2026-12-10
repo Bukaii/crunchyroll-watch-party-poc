@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>watchparty. Salas locales</title>
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <h1 class="brand-name">watchparty<span>.</span></h1>
+    </div>
+  </header>
+  <main class="main-stage">
+    <section class="room-hub" aria-label="Salas">
+      <div class="room-panel">
+        <h2>Nueva sala</h2>
+        <p class="supporting-text">Genera un código de 6 caracteres y abre el reproductor en una nueva pestaña.</p>
+        <button id="create-room" class="primary-action" type="button">Crear sala</button>
+      </div>
+      <form id="join-room-form" class="room-panel" autocomplete="off">
+        <h2>Unirse con código</h2>
+        <p class="supporting-text">Introduce el código de 6 caracteres de una sala existente.</p>
+        <div class="join-room-row">
+          <label class="visually-hidden" for="room-code">Código de sala</label>
+          <input id="room-code" class="room-code-input" type="text" maxlength="6" minlength="6" spellcheck="false" placeholder="EJ. A7K9M2" required>
+          <button class="secondary-action" type="submit">Entrar</button>
+        </div>
+        <p id="room-error" class="supporting-text room-error" role="status" aria-live="polite" hidden></p>
+      </form>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p>Proyecto independiente y no oficial; sin afiliación, autorización ni respaldo de Crunchyroll. No aloja episodios ni ofrece una biblioteca propia: el navegador solicita el flujo a Crunchyroll y sus CDN para reproducirlo localmente. Marcas y contenido pertenecen a sus titulares. Este aviso no concede autorización ni garantiza que cada uso esté permitido. <a class="footer-github" href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código en GitHub</a></p>
+    </div>
+  </footer>
+  <script src="main.js"></script>
+</body>
+</html>
