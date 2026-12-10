@@ -582,12 +582,12 @@
   }
   function captionInset(vtt) {
     const lines = vtt.split('\n');
-    const preferredLine = '96%,end';
+    const preferredLine = '90%,end';
     for (let index = 0; index < lines.length; index += 1) {
       const cueTiming = lines[index];
       if (!cueTiming.includes('-->')) continue;
-      // Anchor the cue box's bottom edge to a continuous 96% viewport offset.
-      // This gives one- and multi-line cues the same 4% bottom inset.
+      // Anchor the cue box's bottom edge to a continuous 90% viewport offset.
+      // This gives one- and multi-line cues the same 10% bottom inset.
       const lineSetting = /(^|\s)line:(auto|-?\d+(?:\.\d+)?%?)(?:,([^\s]+))?/i;
       const match = cueTiming.match(lineSetting);
       if (!match) {
