@@ -500,6 +500,7 @@
         roomRegistrationWaiter.resolve(true);
         roomRegistrationWaiter = null;
       }
+      if (roomManifestDescriptor && roomPlaybackLoaded) void publishRoomCatalogUpdate();
     } else if (message.type === 'ERROR') {
       if (roomRegistrationWaiter) {
         window.clearTimeout(roomRegistrationWaiter.timer);
