@@ -58,6 +58,19 @@ jobs:
           mkdir -p _site/assets
           cp web/player.html web/player-loader.js web/player-test-mode.js web/player.js web/player.css web/player-controls.js _site/
           cp -R web/assets/lab _site/assets/lab
+          cat > _site/index.html <<'EOF'
+          <!doctype html>
+          <html lang="es">
+          <head>
+            <meta charset="utf-8">
+            <meta http-equiv="refresh" content="0; url=player.html">
+            <title>Watch Party</title>
+          </head>
+          <body>
+            <p><a href="player.html">Abrir reproductor</a></p>
+          </body>
+          </html>
+          EOF
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
