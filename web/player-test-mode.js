@@ -202,14 +202,6 @@
       track.kind = 'subtitles';
       track.srclang = language;
       track.label = language === 'es' ? 'Español' : 'English';
-      track.addEventListener('load', () => {
-        for (const cue of track.track.cues || []) {
-          if (!('line' in cue) || !('snapToLines' in cue) || !('lineAlign' in cue)) continue;
-          cue.snapToLines = false;
-          cue.line = 90;
-          cue.lineAlign = 'end';
-        }
-      });
       track.src = source;
       video.append(track);
     }
