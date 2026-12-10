@@ -6,6 +6,7 @@
   const flowStages = new Map([...document.querySelectorAll('[data-flow-stage]')]
     .map((element) => [element.dataset.flowStage, element]));
   const video = document.querySelector('#video');
+  const playerShell = document.querySelector('#player-shell');
   const startButton = document.querySelector('#start');
   const episodeInput = document.querySelector('#episode');
   const currentTitle = document.querySelector('#current-title');
@@ -1269,6 +1270,7 @@
       trackStatus.textContent = 'Leyendo las pistas del manifiesto…';
       currentPhase = 'inicialización de Shaka';
       player = new shaka.Player();
+      if (playerShell) player.setVideoContainer(playerShell);
       await player.attach(video);
       player.addEventListener('trackschanged', refreshTrackControls);
       player.addEventListener('audiotrackschanged', refreshTrackControls);

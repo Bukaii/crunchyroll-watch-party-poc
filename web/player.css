@@ -231,6 +231,10 @@ select {
 
 /* Shaka puede dibujar subtítulos como overlay HTML o como cues nativos en Firefox. */
 .shaka-text-container {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
   font-family: "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif !important;
   font-size: clamp(20px, 3cqw, 56px) !important;
   font-weight: 550 !important;
