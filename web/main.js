@@ -1,9 +1,27 @@
 (() => {
   const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const ROOM_PREFIX = 'watchparty.room.';
+  const ROOM_TTL_MS = 10 * 60 * 1000;
   const createButton = document.querySelector('#create-room');
   const joinForm = document.querySelector('#join-room-form');
   const codeInput = document.querySelector('#room-code');
   const errorBox = document.querySelector('#room-error');
+
+  function purgeExpiredRooms() {
+    const now = Date.now();
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(ROOM_PREFIX)) continue;
+        const data = JSON.parse(localStorage.getItem(key) || 'null');
+        if (!data || !Number.isFinite(data.lastSeenAt) || now - data.lastSeenAt > ROOM_TTL_MS) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch {}
+  }
+
+  purgeExpiredRooms();
 
   function generateRoomCode() {
     const bytes = new Uint8Array(6);

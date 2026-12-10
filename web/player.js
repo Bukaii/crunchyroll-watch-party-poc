@@ -166,34 +166,74 @@
     .observe(episodePicker, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
   episodePicker.addEventListener('change', renderEpisodeNumbers);
 
+  const ROOM_PREFIX = 'watchparty.room.';
+  const ROOM_TTL_MS = 10 * 60 * 1000;
   const roomParam = new URLSearchParams(window.location.search).get('room') || '';
   const roomCode = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'LOCAL';
-  const ROOM_STATE_KEY = `watchparty.room.${roomCode}`;
+  const ROOM_STATE_KEY = `${ROOM_PREFIX}${roomCode}`;
+  const roomChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(ROOM_STATE_KEY) : null;
   if (roomBadge && roomParam) {
     roomBadge.textContent = `SALA ${roomCode}`;
     roomBadge.hidden = false;
   }
   let extensionAvailable = false;
   let currentSeasonId = '';
+  let cachedSeasons = [];
+  let cachedEpisodesBySeason = {};
 
-  function saveRoomState() {
+  function purgeExpiredRooms() {
+    const now = Date.now();
     try {
-      const payload = {
-        series: selectedSeries ? { id: selectedSeries.id, title: selectedSeries.title } : null,
-        seasonId: currentSeasonId || seasonPicker.value || '',
-        episodeId: selectedEpisodeId || currentEpisodeId || '',
-      };
-      sessionStorage.setItem(ROOM_STATE_KEY, JSON.stringify(payload));
+      for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(ROOM_PREFIX)) continue;
+        const data = JSON.parse(localStorage.getItem(key) || 'null');
+        if (!data || !Number.isFinite(data.lastSeenAt) || now - data.lastSeenAt > ROOM_TTL_MS) {
+          localStorage.removeItem(key);
+        }
+      }
     } catch {}
   }
 
   function loadRoomState() {
+    purgeExpiredRooms();
     try {
-      const saved = JSON.parse(sessionStorage.getItem(ROOM_STATE_KEY) || 'null');
-      return saved && typeof saved === 'object' ? saved : null;
+      const saved = JSON.parse(localStorage.getItem(ROOM_STATE_KEY) || 'null');
+      if (!saved || typeof saved !== 'object') return null;
+      if (!Number.isFinite(saved.lastSeenAt) || Date.now() - saved.lastSeenAt > ROOM_TTL_MS) {
+        localStorage.removeItem(ROOM_STATE_KEY);
+        return null;
+      }
+      return saved;
     } catch {
       return null;
     }
+  }
+
+  function saveRoomState(broadcast = true) {
+    try {
+      const existing = loadRoomState() || {};
+      const payload = {
+        series: selectedSeries ? { id: selectedSeries.id, title: selectedSeries.title } : existing.series || null,
+        seasonId: currentSeasonId || seasonPicker.value || existing.seasonId || '',
+        episodeId: selectedEpisodeId || currentEpisodeId || existing.episodeId || '',
+        seasons: cachedSeasons.length ? cachedSeasons : (existing.seasons || []),
+        episodesBySeason: Object.keys(cachedEpisodesBySeason).length ? cachedEpisodesBySeason : (existing.episodesBySeason || {}),
+        lastSeenAt: Date.now(),
+      };
+      localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(payload));
+      if (broadcast && roomChannel) roomChannel.postMessage({ type: 'ROOM_UPDATED', payload });
+    } catch {}
+  }
+
+  function touchRoomPresence() {
+    purgeExpiredRooms();
+    try {
+      const saved = loadRoomState();
+      if (!saved) return;
+      saved.lastSeenAt = Date.now();
+      localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(saved));
+    } catch {}
   }
 
   function status(message) {
@@ -1085,11 +1125,13 @@
       : 'No hay una sesión local vigente. Se comprobará al solicitar un episodio.');
     return true;
   }
+  setExtensionAvailability(false);
   const connectionReady = checkConnection();
-  window.addEventListener('focus', () => { void ensureExtensionReady(true); });
+  window.addEventListener('focus', () => { touchRoomPresence(); void ensureExtensionReady(true); });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void ensureExtensionReady(true);
+    if (document.visibilityState === 'visible') { touchRoomPresence(); void ensureExtensionReady(true); }
   });
+  window.setInterval(touchRoomPresence, 60000);
 
   function renderSearchMessage(message) {
     const paragraph = document.createElement('p');
@@ -1154,16 +1196,23 @@
   }
 
   async function selectSeries(series, restore = null) {
-    if (!(await ensureExtensionReady())) return;
-    closeSearchResults();
-    if (!restore) status(`Buscando temporadas de «${series.title}»…`);
-    const result = await bridge('CATALOG_SEASONS', { seriesId: series.id, locale: 'es-419' }, 20000);
-    if (!result.ok) {
-      if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
-      else if (!restore) status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`);
-      return;
+    const canUseCache = Boolean(restore && Array.isArray(restore.seasons) && restore.seasons.length);
+    let items = canUseCache ? restore.seasons : null;
+    if (!items) {
+      if (!(await ensureExtensionReady())) return;
+      closeSearchResults();
+      if (!restore) status(`Buscando temporadas de «${series.title}»…`);
+      const result = await bridge('CATALOG_SEASONS', { seriesId: series.id, locale: 'es-419' }, 20000);
+      if (!result.ok) {
+        if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
+        else if (!restore) status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`);
+        return;
+      }
+      items = result.items;
     }
     selectedSeries = series;
+    cachedSeasons = items.map((season) => ({ id: season.id, title: season.title }));
+    if (!restore) cachedEpisodesBySeason = {};
     selectedEpisodeId = restore?.episodeId?.toUpperCase() || '';
     currentSeasonId = '';
     currentTitle.textContent = series.title;
@@ -1171,47 +1220,54 @@
     episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
     episodePicker.disabled = true;
     renderEpisodeNumbers();
-    seasonPicker.replaceChildren(new Option('Elige una temporada', ''), ...result.items.map((season) => new Option(season.title, season.id)));
-    seasonPicker.disabled = result.items.length === 0;
-    const restoredSeason = restore?.seasonId && result.items.some((season) => season.id === restore.seasonId)
+    seasonPicker.replaceChildren(new Option('Elige una temporada', ''), ...items.map((season) => new Option(season.title, season.id)));
+    seasonPicker.disabled = !extensionAvailable || items.length === 0;
+    const restoredSeason = restore?.seasonId && items.some((season) => season.id === restore.seasonId)
       ? restore.seasonId : '';
     if (restoredSeason) {
       seasonPicker.value = restoredSeason;
-      await loadSeasonEpisodes(restoredSeason, restore.episodeId, true);
-    } else if (result.items.length === 1) {
-      seasonPicker.value = result.items[0].id;
-      await loadSeasonEpisodes(result.items[0].id, restore?.episodeId || '', Boolean(restore));
+      await loadSeasonEpisodes(restoredSeason, restore.episodeId, true, restore?.episodesBySeason?.[restoredSeason] || null);
+    } else if (items.length === 1) {
+      seasonPicker.value = items[0].id;
+      await loadSeasonEpisodes(items[0].id, restore?.episodeId || '', Boolean(restore), restore?.episodesBySeason?.[items[0].id] || null);
     }
     saveRoomState();
-    if (!restore) status(result.items.length ? `«${series.title}»: ${result.items.length} temporadas disponibles.` : `Crunchyroll no devolvió temporadas para «${series.title}».`);
+    if (!restore) status(items.length ? `«${series.title}»: ${items.length} temporadas disponibles.` : `Crunchyroll no devolvió temporadas para «${series.title}».`);
   }
 
-  async function loadSeasonEpisodes(seasonId, restoreEpisodeId = '', quiet = false) {
-    if (!(await ensureExtensionReady())) {
-      seasonPicker.value = currentSeasonId || '';
-      return;
+  async function loadSeasonEpisodes(seasonId, restoreEpisodeId = '', quiet = false, cachedList = null) {
+    let items = Array.isArray(cachedList) && cachedList.length
+      ? cachedList
+      : (Array.isArray(cachedEpisodesBySeason[seasonId]) && cachedEpisodesBySeason[seasonId].length ? cachedEpisodesBySeason[seasonId] : null);
+    if (!items) {
+      if (!(await ensureExtensionReady())) {
+        seasonPicker.value = currentSeasonId || '';
+        return;
+      }
+      const result = await bridge('CATALOG_EPISODES', { seasonId, locale: 'es-419' }, 20000);
+      if (!result.ok) {
+        seasonPicker.value = currentSeasonId || '';
+        if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
+        else if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`);
+        return;
+      }
+      items = result.items.map((episode, index) => ({ id: episode.id, number: episode.number || index + 1 }));
     }
-    const result = await bridge('CATALOG_EPISODES', { seasonId, locale: 'es-419' }, 20000);
-    if (!result.ok) {
-      seasonPicker.value = currentSeasonId || '';
-      if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
-      else if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`);
-      return;
-    }
+    cachedEpisodesBySeason[seasonId] = items;
     currentSeasonId = seasonId;
     selectedEpisodeId = restoreEpisodeId.toUpperCase();
-    episodePicker.replaceChildren(new Option('Elige un episodio', ''), ...result.items.map((episode, index) => {
+    episodePicker.replaceChildren(new Option('Elige un episodio', ''), ...items.map((episode, index) => {
       const number = episode.number || index + 1;
       return new Option(String(number), episode.id);
     }));
-    episodePicker.disabled = result.items.length === 0;
-    if (restoreEpisodeId && result.items.some((episode) => episode.id === restoreEpisodeId)) {
+    episodePicker.disabled = !extensionAvailable || items.length === 0;
+    if (restoreEpisodeId && items.some((episode) => episode.id === restoreEpisodeId)) {
       episodePicker.value = restoreEpisodeId;
       selectedEpisodeId = restoreEpisodeId;
     }
     renderEpisodeNumbers();
     saveRoomState();
-    if (!quiet) status(`${result.items.length} episodios disponibles en esta temporada.`);
+    if (!quiet) status(`${items.length} episodios disponibles en esta temporada.`);
   }
 
   episodeInput.addEventListener('input', () => {
@@ -1431,15 +1487,20 @@
       startButton.disabled = !extensionAvailable;
     }
   });
-  async function restoreSelectionFromRoom() {
-    const saved = loadRoomState();
+  async function restoreSelectionFromRoom(savedState = null) {
+    const saved = savedState || loadRoomState();
     if (!saved) return;
+    if (saved.episodesBySeason && typeof saved.episodesBySeason === 'object') {
+      cachedEpisodesBySeason = saved.episodesBySeason;
+    }
     if (saved.series?.id && /^[\w-]{8,64}$/.test(saved.series.id)) {
       const title = saved.series.title || 'Anime';
       episodeInput.value = title;
       await selectSeries({ id: saved.series.id, title }, {
         seasonId: saved.seasonId || '',
         episodeId: /^[A-Z0-9]{8,16}$/i.test(saved.episodeId || '') ? saved.episodeId : '',
+        seasons: Array.isArray(saved.seasons) ? saved.seasons : [],
+        episodesBySeason: cachedEpisodesBySeason,
       });
       return;
     }
@@ -1471,9 +1532,17 @@
     }
   }
   primeSelectionFromRoom();
+  void restoreSelectionFromRoom();
   connectionReady.then((ready) => {
-    if (ready) return restoreSelectionFromRoom();
+    if (ready && !cachedSeasons.length) return restoreSelectionFromRoom();
   }).catch(() => {});
+  if (roomChannel) {
+    roomChannel.addEventListener('message', (event) => {
+      if (event.data?.type === 'ROOM_UPDATED' && event.data.payload) {
+        void restoreSelectionFromRoom(event.data.payload);
+      }
+    });
+  }
   window.addEventListener('pagehide', () => {
     sessionKey = '';
     if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);
