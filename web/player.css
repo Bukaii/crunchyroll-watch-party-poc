@@ -30,6 +30,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .site-header { border-bottom: 1px solid var(--border); }
 .header-inner { display: grid; grid-template-columns: var(--watch-columns); align-items: center; gap: var(--watch-gap); min-height: 68px; }
 .brand-name { margin: 0; color: var(--text); font-size: 1.34rem; font-weight: 750; letter-spacing: -.055em; line-height: 1; }
+.brand-link { color: inherit; text-decoration: none; }
 .brand-name span { color: var(--accent); }
 .header-search { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 42px; margin: 0; padding: 0 10px 0 13px; border-bottom: 1px solid var(--border); }
 .header-search:focus-within { border-color: var(--accent); }
