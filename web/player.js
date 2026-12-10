@@ -1504,7 +1504,7 @@
     const canPlayRoomMedia = hasRoom && roomMediaAvailable;
     document.body.classList.toggle('extension-locked', !available && !canPlayRoomMedia);
     if (playerShell) playerShell.inert = false;
-    if (catalogPickersContainer) catalogPickersContainer.inert = !available;
+    if (catalogPickersContainer) catalogPickersContainer.inert = false;
     if (headerSearchForm) headerSearchForm.inert = !available;
     episodeInput.disabled = !available;
     startButton.disabled = !available && !canPlayRoomMedia;
