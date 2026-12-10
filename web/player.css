@@ -246,7 +246,7 @@ select {
   background-color: transparent !important;
   font-family: "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif !important;
   font-size: inherit !important;
-  font-weight: 550 !important;
+  font-weight: 550;
   line-height: 1.12 !important;
   text-align: center !important;
   -webkit-text-stroke: .7px #000;

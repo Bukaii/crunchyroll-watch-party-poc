@@ -604,6 +604,46 @@
     }
     return lines.join('\n');
   }
+  function assTextToVtt(rawText, baseStyle, styles) {
+    const state = { ...baseStyle };
+    const open = [];
+    let output = '';
+    const closeAll = () => { while (open.length) output += `</${open.pop()}>`; };
+    for (const token of rawText.split(/(\{[^}]*\})/g)) {
+      if (!token) continue;
+      if (token.startsWith('{') && token.endsWith('}')) {
+        for (const tag of token.slice(1, -1).split('\\')) {
+          if (!tag) continue;
+          if (/^r(.*)$/i.test(tag)) {
+            const target = tag.slice(1).trim();
+            Object.assign(state, (target && styles.get(target)) || baseStyle);
+          } else if (/^i[01]$/i.test(tag)) {
+            state.i = tag[1] === '1';
+          } else if (/^b\d+$/i.test(tag)) {
+            state.b = Number(tag.slice(1)) !== 0;
+          } else if (/^u[01]$/i.test(tag)) {
+            state.u = tag[1] === '1';
+          }
+        }
+        continue;
+      }
+      const escaped = token
+        .replace(/\\[Nn]/g, '\n')
+        .replace(/\\h/g, '\u00a0')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      if (!escaped) continue;
+      const desired = ['b', 'i', 'u'].filter((tag) => state[tag]);
+      if (desired.length !== open.length || desired.some((tag, idx) => open[idx] !== tag)) {
+        closeAll();
+        for (const tag of desired) { output += `<${tag}>`; open.push(tag); }
+      }
+      output += escaped;
+    }
+    closeAll();
+    return output;
+  }
   function subtitleAsVtt(raw, format) {
     const source = String(raw).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     if (format === 'vtt' || /^WEBVTT(?:\s|$)/m.test(source) || /^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->/m.test(source)) return captionInset(source.startsWith('WEBVTT') ? source : `WEBVTT\n\n${source}`);
@@ -611,24 +651,42 @@
       return captionInset(`WEBVTT\n\n${source.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`);
     }
     if (format !== 'ass') throw new Error(`Formato de subtítulos no compatible: ${format || 'desconocido'}`);
-    let inEvents = false;
-    let fields = [];
+    let section = '';
+    let styleFields = [];
+    let eventFields = [];
+    const styles = new Map();
     const cues = [];
+    const emptyStyle = { b: false, i: false, u: false };
     for (const line of source.split('\n')) {
-      if (/^\s*\[Events\]\s*$/i.test(line)) { inEvents = true; continue; }
-      if (/^\s*\[/.test(line)) { inEvents = false; continue; }
-      if (!inEvents) continue;
+      const sectionMatch = line.match(/^\s*\[([^\]]+)\]\s*$/);
+      if (sectionMatch) { section = sectionMatch[1].trim().toLowerCase(); continue; }
       const formatMatch = line.match(/^\s*Format:\s*(.+)$/i);
-      if (formatMatch) { fields = formatMatch[1].split(',').map((x) => x.trim().toLowerCase()); continue; }
-      if (!/^\s*Dialogue:/i.test(line) || !fields.length) continue;
+      if (formatMatch) {
+        const parsedFields = formatMatch[1].split(',').map((x) => x.trim().toLowerCase());
+        if (section === 'v4+ styles' || section === 'v4 styles') styleFields = parsedFields;
+        else if (section === 'events') eventFields = parsedFields;
+        continue;
+      }
+      if ((section === 'v4+ styles' || section === 'v4 styles') && /^\s*Style:/i.test(line) && styleFields.length) {
+        const values = line.replace(/^\s*Style:\s*/i, '').split(',');
+        const name = values[styleFields.indexOf('name')]?.trim();
+        if (!name) continue;
+        const flag = (field) => {
+          const idx = styleFields.indexOf(field);
+          return idx >= 0 && Number(values[idx]?.trim() || 0) !== 0;
+        };
+        styles.set(name, { b: flag('bold'), i: flag('italic'), u: flag('underline') });
+        continue;
+      }
+      if (section !== 'events' || !/^\s*Dialogue:/i.test(line) || !eventFields.length) continue;
       const values = line.replace(/^\s*Dialogue:\s*/i, '').split(',');
-      const textIndex = fields.indexOf('text');
-      if (textIndex < 0 || values.length < fields.length) continue;
-      const text = values.slice(textIndex).join(',').replace(/\{[^}]*\}/g, '').replace(/\\[Nn]/g, '\n').replace(/\\h/g, '\u00a0');
-      const start = assTime(values[fields.indexOf('start')]);
-      const end = assTime(values[fields.indexOf('end')]);
-      const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      if (start < end && escaped.trim()) cues.push(`${start} --> ${end}\n${escaped}`);
+      const textIndex = eventFields.indexOf('text');
+      if (textIndex < 0 || values.length < eventFields.length) continue;
+      const styleName = values[eventFields.indexOf('style')]?.trim() || '';
+      const formatted = assTextToVtt(values.slice(textIndex).join(','), styles.get(styleName) || emptyStyle, styles);
+      const start = assTime(values[eventFields.indexOf('start')]);
+      const end = assTime(values[eventFields.indexOf('end')]);
+      if (start < end && formatted.replace(/<[^>]+>/g, '').trim()) cues.push(`${start} --> ${end}\n${formatted}`);
     }
     if (!cues.length) throw new Error('El archivo ASS no contiene diálogos WebVTT convertibles.');
     return captionInset(`WEBVTT\n\n${cues.join('\n\n')}`);
