@@ -1,16 +1,34 @@
-# Instrucciones del proyecto
+# AGENTS.md — INSTRUCCIONES OBLIGATORIAS DEL REPOSITORIO
 
+Lee este archivo completo y cumple todas sus reglas antes de analizar, planificar o modificar cualquier código o archivo del repositorio.
+
+## Estructura y alcance
 - Mantén la POC de reproducción en `web/`, un directorio por navegador dentro de `extension/`, las pruebas de desarrollo aisladas de los paquetes instalables y la evidencia histórica en `docs/`.
-- El puente acepta solo `/web/player.html` en `localhost` o `127.0.0.1`, puertos `8080` y `8081`. Si cambia ese contrato, actualiza ambos manifiestos, `local-bridge.js`, `background.js`, `popup.html` y el README de cada navegador afectado.
-- Nunca agregues bearer, cookies, secretos Basic, respuestas de licencia, claves DRM, archivos HAR, manifiestos firmados ni segmentos al repositorio. Los tokens observados permanecen solo en `browser.storage.session` en Firefox o `chrome.storage.session` en Chrome.
-- No afirmes que la renovación directa funciona en Firefox real hasta registrar una prueba de sesión que lo confirme. Distingue pruebas simuladas, resultados del usuario y comprobaciones de red observadas.
-- Mantén los destinos de red y tipos de mensaje limitados a los necesarios para playback, manifiesto, CDN, licencia y subtítulos. No amplíes permisos del complemento sin justificar su función.
-- Antes de publicar cambios, comprueba sintaxis de los scripts, JSON de ambos manifiestos, `diagnostics/firefox-extension-tests/auth-refresh.cjs` y las rutas servidas. Actualiza `docs/RESULTADOS_POC.md` cuando un resultado real cambie la conclusión técnica. No afirmes que el port Chrome funciona hasta probarlo en Chrome real.
-- El alcance actual es reproducción integrada. Salas, sincronización y persistencia pertenecen a una etapa posterior.
-- Conserva el aviso de no afiliación en `README.md`, `web/player.html` y ambos `popup.html`. La licencia MIT se aplica al código y documentación originales del repositorio, no a marcas, contenido ni dependencias de terceros.
+- El alcance actual es reproducción integrada. Salas, sincronización entre espectadores y persistencia compartida pertenecen a una etapa posterior; no las implementes sin aprobación del usuario.
+
+## Contrato del puente
+- El puente acepta solo `/web/player.html` en `localhost` o `127.0.0.1`, puertos `8080` y `8081`, y `https://bukaii.github.io/crunchyroll-watch-party-poc/player.html` según `README.md` y ambos manifiestos.
+- Si cambia cualquier origen, ruta o puerto permitido, actualiza ambos manifiestos, `extension/firefox/local-bridge.js`, `extension/chrome/local-bridge.js`, ambos `background.js`, ambos `popup.html` y el `README.md` de cada navegador afectado.
+
+## Seguridad y DRM
+- Nunca agregues al repositorio bearer, cookies, secretos Basic, respuestas de licencia, claves DRM, archivos HAR, manifiestos firmados ni segmentos.
+- Conserva los tokens observados exclusivamente en `browser.storage.session` (Firefox) o `chrome.storage.session` (Chrome); nunca los expongas a la página local, logs, fixtures ni documentación.
+- No extraigas, almacenes, registres ni reproduzcas claves DRM ni contenido protegido.
+
+## Rigor técnico y evidencia
+- No afirmes que la renovación directa funciona en Firefox real ni que el port Chrome funciona en Chrome real sin evidencia de ejecución real registrada.
+- Distingue explícitamente pruebas simuladas, resultados reportados por el usuario y tráfico/comportamiento observado directamente; cargar una extensión no equivale a probarla en el navegador.
+- Actualiza `docs/RESULTADOS_POC.md` cuando una prueba real cambie una conclusión técnica; no leas ese historial salvo petición explícita del usuario.
+
+## Red y permisos
+- Limita destinos de red y tipos de mensaje a playback, manifiesto, CDN, licencia y subtítulos; no amplíes permisos de ninguna extensión sin justificar su necesidad concreta.
+- No adjuntes bearer a segmentos CDN ni relajes las validaciones de origen, destino o tipo de mensaje.
+
+## Legal
+- Conserva el aviso de proyecto independiente y no afiliado ni respaldado por Crunchyroll en `README.md`, `web/player.html` y ambos `extension/*/popup.html`.
+- La licencia MIT cubre únicamente el código y la documentación originales del repositorio, no marcas, servicios, contenido ni dependencias de terceros.
 
 ## Criterio visual de esta etapa
-
 - El video es el centro de la página. Las herramientas de carga y diagnóstico deben quedar subordinadas a él.
 - La marca es tipográfica mientras no exista una identidad diseñada. Evita iconos inventados dentro de recuadros y lemas sin función.
 - Presenta estados técnicos en filas legibles con texto de estado. No conviertas cada paso en una tarjeta ni anides paneles solo para crear profundidad.
@@ -18,3 +36,23 @@
 - Usa el naranja para la acción principal y el estado activo; no como adorno de cada subtítulo o etiqueta.
 - Cada texto visible debe ayudar a actuar o a entender el estado real. No agregues copy de marketing a la POC.
 - Deja el diseño móvil para una indicación posterior del usuario.
+
+## Protocolo de ahorro de contexto y tokens
+- No leas `docs/RESULTADOS_POC.md`, `web/assets/lab/`, `extension/icons/` ni experimentos aislados de `diagnostics/` salvo petición explícita del usuario.
+- Para UI/Shaka trabaja solo en `web/`; para el puente trabaja solo en `extension/<navegador>/`; no abras ambos `background.js` salvo que cambie el contrato compartido.
+- Antes de editar dos o más archivos, presenta un plan de hasta 5 líneas; realiza cambios mínimos y quirúrgicos, sin refactorizar código ajeno a la tarea ni extender explicaciones innecesariamente.
+
+## Validación obligatoria antes de finalizar
+- Ejecuta desde la raíz, en PowerShell, este único comando encadenado; valida todos los JS de primer nivel de `web/` y ambas extensiones, los dos manifiestos y cada prueba CJS presente en la carpeta indicada:
+```powershell
+$ErrorActionPreference='Stop'; $js=@(Get-ChildItem web -File -Filter *.js)+@(Get-ChildItem extension/firefox,extension/chrome -File -Filter *.js); foreach($f in $js){node --check $f.FullName; if($LASTEXITCODE -ne 0){throw "Fallo de sintaxis: $($f.FullName)"}}; node -e "for(const f of ['extension/firefox/manifest.json','extension/chrome/manifest.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"; if($LASTEXITCODE -ne 0){throw 'JSON de manifiesto inválido'}; $tests=Get-ChildItem diagnostics/firefox-extension-tests -File -Filter *.cjs | Sort-Object FullName; foreach($t in $tests){node $t.FullName; if($LASTEXITCODE -ne 0){throw "Falló la prueba: $($t.FullName)"}}
+```
+- La carpeta de pruebas incluye actualmente `auth-refresh.cjs`, `local-origin.cjs`, `toggle.cjs` y cualquier otro `.cjs` que se incorpore; no limites la ejecución a una lista fija.
+
+## Paridad Firefox y Chrome
+- Todo cambio en mensajes, manejo de `429`/`4294`, guardado de progreso o permisos en `extension/firefox/` debe replicarse en `extension/chrome/` (Manifest V3) o documentar explícitamente en qué difiere y por qué en `extension/chrome/README.md`.
+
+## Protocolo para expandir este AGENTS.md
+- Expande estas instrucciones solo si el usuario aprueba un cambio de etapa, cambia un contrato técnico del puente/playback o se añade un test permanente.
+- Escribe cada regla nueva como viñeta imperativa de máximo 2 líneas, con ruta exacta y condición verificable; mantén este archivo por debajo de 120 líneas.
+- No elimines, fusiones ni contradigas reglas de Seguridad y DRM, Contrato del puente, Rigor técnico o Criterio visual sin orden explícita del usuario.
