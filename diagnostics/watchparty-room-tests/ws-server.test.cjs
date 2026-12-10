@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startWatchpartyServer } = require('../watchparty-room-backend/watchparty-ws-server.cjs');
+const { startWatchpartyServer, encodeFrameText, decodeFrame } = require('../watchparty-room-backend/watchparty-ws-server.cjs');
 
 function waitForMessage(socket, timeoutMs = 1200) {
   return new Promise((resolve, reject) => {
@@ -162,4 +162,25 @@ test('rechazo de frames fragmentados', async () => {
   } finally {
     await app.close();
   }
+});
+
+
+test('acepta y codifica frames WebSocket extendidos mayores de 64 KiB', () => {
+  const payload = Buffer.alloc(70 * 1024, 0x61);
+  const mask = Buffer.from([0x12, 0x34, 0x56, 0x78]);
+  const frame = Buffer.alloc(14 + payload.length);
+  frame[0] = 0x81;
+  frame[1] = 0xff;
+  frame.writeBigUInt64BE(BigInt(payload.length), 2);
+  mask.copy(frame, 10);
+  for (let index = 0; index < payload.length; index += 1) {
+    frame[14 + index] = payload[index] ^ mask[index % 4];
+  }
+  const decoded = decodeFrame(frame);
+  assert.equal(decoded.payload.length, payload.length);
+  assert.deepEqual(decoded.payload, payload);
+
+  const encoded = encodeFrameText(payload.toString('utf8'));
+  assert.equal(encoded[1], 127);
+  assert.equal(Number(encoded.readBigUInt64BE(2)), payload.length);
 });

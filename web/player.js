@@ -234,6 +234,14 @@
   let roomUsers = 0;
   let providerClientId = '';
   const pendingRoomLicenses = new Map();
+  const roomSocketReadyWaiters = [];
+  let roomSessionToken = '';
+  let roomSessionRegistered = false;
+  let roomRegistrationWaiter = null;
+  let roomMediaAvailable = false;
+  let roomManifestDescriptor = null;
+  let roomSubtitleVtts = [];
+  let roomSocketReconnectTimer = 0;
 
   function purgeExpiredRooms() {
     const now = Date.now();
@@ -353,7 +361,7 @@
   }
 
   async function answerRoomLicenseChallenge(message) {
-    if (!extensionAvailable || !message?.requestId || !message?.challengeBase64 || !message?.sourceClientId) return;
+    if (!extensionAvailable || !roomSessionRegistered || !message?.requestId || !message?.challengeBase64 || !message?.sourceClientId) return;
     let response;
     try {
       response = await bridge('ROOM_LICENSE_CHALLENGE', {
@@ -376,6 +384,228 @@
       licenseFormat: typeof response?.licenseFormat === 'string' ? response.licenseFormat : '',
       bodyBase64: typeof response?.bodyBase64 === 'string' ? response.bodyBase64 : '',
       upstreamCode: typeof response?.upstreamCode === 'string' ? response.upstreamCode : '',
+    });
+  }
+
+
+  function waitForRoomSocket(timeoutMs = 10000) {
+    if (roomSocketConnected) return Promise.resolve(true);
+    return new Promise((resolve, reject) => {
+      const waiter = { resolve, reject, timer: 0 };
+      waiter.timer = window.setTimeout(() => {
+        const index = roomSocketReadyWaiters.indexOf(waiter);
+        if (index >= 0) roomSocketReadyWaiters.splice(index, 1);
+        reject(new Error('No se pudo conectar con el servidor de la sala.'));
+      }, timeoutMs);
+      roomSocketReadyWaiters.push(waiter);
+      if (!roomSocket || roomSocket.readyState === WebSocket.CLOSED) connectRoomSocket();
+    });
+  }
+
+  function sendRoomRegistration() {
+    if (!roomSessionToken || !roomSocketConnected) return false;
+    roomSessionRegistered = false;
+    return roomSocketSend({ type: 'REGISTER_SESSION', sessionToken: roomSessionToken });
+  }
+
+  async function registerRoomSession(sessionToken) {
+    if (typeof sessionToken !== 'string' || sessionToken.length < 16) {
+      throw new Error('La extensión no devolvió un identificador de sesión válido.');
+    }
+    roomSessionToken = sessionToken;
+    roomSessionRegistered = false;
+    await waitForRoomSocket();
+    return new Promise((resolve, reject) => {
+      if (roomRegistrationWaiter) {
+        window.clearTimeout(roomRegistrationWaiter.timer);
+        roomRegistrationWaiter.reject(new Error('Se reemplazó el registro de sesión anterior.'));
+      }
+      const waiter = { resolve, reject, timer: 0 };
+      waiter.timer = window.setTimeout(() => {
+        if (roomRegistrationWaiter === waiter) roomRegistrationWaiter = null;
+        reject(new Error('El backend no confirmó REGISTER_SESSION.'));
+      }, 8000);
+      roomRegistrationWaiter = waiter;
+      if (!sendRoomRegistration()) {
+        window.clearTimeout(waiter.timer);
+        roomRegistrationWaiter = null;
+        reject(new Error('No se pudo enviar REGISTER_SESSION.'));
+      }
+    });
+  }
+
+  function handleRoomLicenseResponse(message) {
+    const waiter = pendingRoomLicenses.get(message.requestId);
+    if (!waiter) return;
+    pendingRoomLicenses.delete(message.requestId);
+    window.clearTimeout(waiter.timer);
+    if (!message.ok) {
+      waiter.reject(new Error(message.reason || 'La extensión no pudo obtener la licencia.'));
+      return;
+    }
+    if (typeof message.bodyBase64 !== 'string' || !message.bodyBase64) {
+      waiter.reject(new Error('La respuesta de licencia llegó vacía.'));
+      return;
+    }
+    waiter.resolve(message);
+  }
+
+  function applyRoomPlayback(playback, serverTime = Date.now()) {
+    if (!playback || !roomPlaybackLoaded || !video.currentSrc) return;
+    const target = computeRoomPlayhead(playback, serverTime);
+    roomSyncMuted = true;
+    try {
+      if (Number.isFinite(target) && Math.abs(video.currentTime - target) > ROOM_DRIFT_MAX_SECONDS) video.currentTime = target;
+      if (playback.state === 'playing' && video.paused) void video.play().catch(() => {});
+      else if (playback.state !== 'playing' && !video.paused) video.pause();
+    } catch {}
+    window.setTimeout(() => { roomSyncMuted = false; }, 0);
+  }
+
+  function handleRoomState(message) {
+    const state = message.state || {};
+    roomUsers = Number.isFinite(state.connectedUsers) ? state.connectedUsers : roomUsers;
+    const saved = {
+      series: state.series || null,
+      seasonId: state.seasonId || '',
+      episodeId: state.episodeId || '',
+      seasons: Array.isArray(state.seasonsCache) ? state.seasonsCache : [],
+      episodesBySeason: state.episodesCache && typeof state.episodesCache === 'object' ? state.episodesCache : {},
+      lastSeenAt: Date.now(),
+    };
+    if (saved.episodeId) {
+      try { localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(saved)); } catch {}
+    }
+    void connectionReady.then(async (ready) => {
+      if (!ready) {
+        await restoreSelectionFromRoom(saved);
+        await loadRemoteRoomMedia(state);
+      }
+    }).catch(() => {});
+    if (state.playback) applyRoomPlayback(state.playback, message.serverTime);
+  }
+
+  function handleRoomSocketMessage(message) {
+    if (!message || (message.roomCode && message.roomCode !== roomCode)) return;
+    if (message.type === 'ROOM_STATE') handleRoomState(message);
+    else if (message.type === 'ROOM_PRESENCE') roomUsers = Number(message.connectedUsers) || 0;
+    else if (message.type === 'SYNC_STATE') applyRoomPlayback(message.playback, message.serverTime);
+    else if (message.type === 'CHAT_MESSAGE') appendChatMessage(message.text || '', false, message.sourceClientId || '');
+    else if (message.type === 'LICENSE_CHALLENGE') void answerRoomLicenseChallenge(message);
+    else if (message.type === 'LICENSE_RESPONSE') handleRoomLicenseResponse(message);
+    else if (message.type === 'SESSION_REGISTERED') {
+      roomSessionRegistered = true;
+      if (roomRegistrationWaiter) {
+        window.clearTimeout(roomRegistrationWaiter.timer);
+        roomRegistrationWaiter.resolve(true);
+        roomRegistrationWaiter = null;
+      }
+    } else if (message.type === 'ERROR') {
+      if (roomRegistrationWaiter) {
+        window.clearTimeout(roomRegistrationWaiter.timer);
+        roomRegistrationWaiter.reject(new Error(message.detail || message.code || 'Error registrando sesión.'));
+        roomRegistrationWaiter = null;
+      }
+      status('Sala: ' + (message.detail || message.code || 'error de WebSocket') + '.');
+    }
+  }
+
+  function connectRoomSocket() {
+    if (!hasRoom || (roomSocket && [WebSocket.CONNECTING, WebSocket.OPEN].includes(roomSocket.readyState))) return;
+    if (roomSocketReconnectTimer) {
+      window.clearTimeout(roomSocketReconnectTimer);
+      roomSocketReconnectTimer = 0;
+    }
+    let socket;
+    try { socket = new WebSocket(roomSocketUrl()); }
+    catch {
+      roomSocketReconnectTimer = window.setTimeout(connectRoomSocket, 2500);
+      return;
+    }
+    roomSocket = socket;
+    socket.addEventListener('open', () => {
+      if (roomSocket !== socket) return;
+      roomSocketConnected = true;
+      roomSocketSend({ type: 'WS_JOIN', roomCode });
+      for (const waiter of roomSocketReadyWaiters.splice(0)) {
+        window.clearTimeout(waiter.timer);
+        waiter.resolve(true);
+      }
+      if (roomSessionToken) sendRoomRegistration();
+    });
+    socket.addEventListener('message', (event) => {
+      if (roomSocket !== socket) return;
+      try { handleRoomSocketMessage(JSON.parse(event.data)); } catch {}
+    });
+    socket.addEventListener('close', () => {
+      if (roomSocket !== socket) return;
+      roomSocketConnected = false;
+      roomSessionRegistered = false;
+      if (roomRegistrationWaiter) {
+        window.clearTimeout(roomRegistrationWaiter.timer);
+        roomRegistrationWaiter.reject(new Error('Se perdió la conexión durante el registro de sesión.'));
+        roomRegistrationWaiter = null;
+      }
+      roomSocketReconnectTimer = window.setTimeout(connectRoomSocket, 2500);
+    });
+    socket.addEventListener('error', () => {
+      if (roomSocket === socket) roomSocketConnected = false;
+    });
+  }
+
+  function publishRoomPlayerAction(action) {
+    if (roomSyncMuted || !roomSocketConnected || !roomPlaybackLoaded) return;
+    roomSocketSend({
+      type: 'PLAYER_ACTION',
+      action,
+      playhead: Number.isFinite(video.currentTime) ? video.currentTime : 0,
+      playbackRate: Number.isFinite(video.playbackRate) ? video.playbackRate : 1,
+      audioLocale: audioLocaleForSelection(),
+      subtitleLocale: textLocaleForSelection(textSelect.value),
+    });
+  }
+
+  video.addEventListener('play', () => publishRoomPlayerAction('play'));
+  video.addEventListener('pause', () => publishRoomPlayerAction('pause'));
+  video.addEventListener('seeked', () => publishRoomPlayerAction('seek'));
+
+  async function publishRoomCatalogUpdate() {
+    if (!hasRoom || !roomSessionRegistered || !roomManifestDescriptor || !roomSocketConnected) return false;
+    const subtitleTracksForRoom = [];
+    let payloadBytes = roomManifestDescriptor.bodyBase64.length;
+    if (payloadBytes > 8 * 1024 * 1024) return false;
+    for (let index = 0; index < subtitleCatalog.length; index += 1) {
+      try {
+        const result = await bridge('ROOM_SUBTITLE_VTT', { roomCode, trackIndex: index }, 45000);
+        if (!result.ok || result.format !== 'vtt' || typeof result.vtt !== 'string') continue;
+        if (payloadBytes + result.vtt.length > 8 * 1024 * 1024) break;
+        payloadBytes += result.vtt.length;
+        const source = subtitleCatalog[index] || {};
+        subtitleTracksForRoom.push({
+          trackIndex: index,
+          locale: source.locale || source.language || 'und',
+          caption: Boolean(source.caption),
+          forced: Boolean(source.forced),
+          vtt: result.vtt,
+        });
+      } catch {}
+    }
+    const descriptor = JSON.stringify({
+      version: 1,
+      manifestUrl: roomManifestDescriptor.manifestUrl,
+      bodyBase64: roomManifestDescriptor.bodyBase64,
+      contentType: roomManifestDescriptor.contentType || '',
+    });
+    return roomSocketSend({
+      type: 'CATALOG_UPDATE',
+      state: {
+        series: selectedSeries ? { id: selectedSeries.id, title: selectedSeries.title } : null,
+        seasonId: currentSeasonId || seasonPicker.value || '',
+        episodeId: currentEpisodeId,
+        seasonsCache: cachedSeasons,
+        episodesCache: cachedEpisodesBySeason,
+        mediaSnapshot: { manifestUrlOrDescriptor: descriptor, subtitleTracks: subtitleTracksForRoom },
+      },
     });
   }
 
@@ -870,14 +1100,20 @@
     if (externalTextTracks.has(index)) return externalTextTracks.get(index);
     const item = subtitleCatalog[index];
     if (!item) throw new Error('La pista externa ya no está en el catálogo de playback.');
-    const result = await bridge('SUBTITLE_DATA', { sessionKey, trackIndex: index }, 30000);
-    if (!result.ok) throw new Error(`Subtítulo HTTP ${result.status ?? 'sin respuesta'}: ${result.reason || 'rechazado'}`);
-    const raw = decodeSubtitleBytes(decodeBase64(result.bodyBase64));
-    const format = detectSubtitleFormat(raw, item.format);
-    if (format === 'unknown') {
-      throw new Error(`formato no reconocido; playback=${item.format || 'sin formato'}, HTTP=${result.status}, tipo=${result.contentType || 'desconocido'}, bytes=${new Blob([raw]).size}`);
+    let vtt = '';
+    const roomTrack = roomSubtitleVtts[index];
+    if (!extensionAvailable && hasRoom && typeof roomTrack?.vtt === 'string') {
+      vtt = roomTrack.vtt;
+    } else {
+      const result = await bridge('SUBTITLE_DATA', { sessionKey, trackIndex: index }, 30000);
+      if (!result.ok) throw new Error(`Subtítulo HTTP ${result.status ?? 'sin respuesta'}: ${result.reason || 'rechazado'}`);
+      const raw = decodeSubtitleBytes(decodeBase64(result.bodyBase64));
+      const format = detectSubtitleFormat(raw, item.format);
+      if (format === 'unknown') {
+        throw new Error(`formato no reconocido; playback=${item.format || 'sin formato'}, HTTP=${result.status}, tipo=${result.contentType || 'desconocido'}, bytes=${new Blob([raw]).size}`);
+      }
+      vtt = subtitleAsVtt(raw, format);
     }
-    const vtt = subtitleAsVtt(raw, format);
     const objectUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt;charset=utf-8' }));
     subtitleObjectUrls.add(objectUrl);
     const language = item.locale || item.language || 'und';
@@ -1166,6 +1402,38 @@
     return `Petición: ${kind}${requestType && kind === 'solicitud Shaka' ? ` (${requestType})` : ''} · ${target}${httpStatus}${responseInfo ? ` · ${responseInfo}` : ''}${signedUrlInfo ? ` · ${signedUrlInfo}` : ''}${causeText ? `\nDetalle del navegador: ${causeText}` : ''}`;
   }
   if (window.shaka) {
+    shaka.net.NetworkingEngine.registerScheme('roommanifest', (uri) => {
+      const promise = Promise.resolve().then(() => {
+        if (!roomManifestDescriptor?.bodyBase64 || !roomManifestDescriptor?.manifestUrl) {
+          throw new Error('El manifiesto compartido de la sala no está disponible.');
+        }
+        return {
+          uri: roomManifestDescriptor.manifestUrl,
+          originalUri: uri,
+          data: decodeBase64(roomManifestDescriptor.bodyBase64),
+          headers: { 'content-type': roomManifestDescriptor.contentType || 'application/dash+xml' },
+          timeMs: 0,
+          fromCache: false,
+        };
+      });
+      return new shaka.util.AbortableOperation(promise, () => {});
+    });
+    shaka.net.NetworkingEngine.registerScheme('roomlicense', (uri, request) => {
+      let canceled = false;
+      const promise = relayRoomLicenseChallenge(encodeBase64(request.body || new Uint8Array(0)))
+        .then((result) => {
+          if (canceled) throw new Error('Solicitud de licencia cancelada.');
+          return {
+            uri,
+            originalUri: uri,
+            data: decodeBase64(result.bodyBase64),
+            headers: result.contentType ? { 'content-type': result.contentType } : {},
+            timeMs: 0,
+            fromCache: false,
+          };
+        });
+      return new shaka.util.AbortableOperation(promise, () => { canceled = true; });
+    });
     shaka.net.NetworkingEngine.registerScheme('crbridge', (uri, request) => {
       let canceled = false;
       const promise = (async () => {
@@ -1206,6 +1474,15 @@
           licenseResponses++;
           lastLicenseFormat = result.licenseFormat || result.contentType || 'binaria';
         }
+        if (messageType === 'RESOURCE' && hasRoom && extensionAvailable &&
+            /\/manifest\.(?:mpd|m3u8)(?:[?#]|$)/i.test(payload.targetUrl) &&
+            typeof result.bodyBase64 === 'string') {
+          roomManifestDescriptor = {
+            manifestUrl: result.finalUrl || payload.targetUrl,
+            bodyBase64: result.bodyBase64,
+            contentType: result.headers?.['content-type'] || '',
+          };
+        }
         return {
           uri: messageType === 'RESOURCE' ? (result.finalUrl || payload.targetUrl) : uri,
           originalUri: messageType === 'RESOURCE' ? payload.targetUrl : uri,
@@ -1223,12 +1500,13 @@
 
   function setExtensionAvailability(available, reason = '') {
     extensionAvailable = available;
-    document.body.classList.toggle('extension-locked', !available);
-    if (playerShell) playerShell.inert = !available;
+    const canPlayRoomMedia = hasRoom && roomMediaAvailable;
+    document.body.classList.toggle('extension-locked', !available && !canPlayRoomMedia);
+    if (playerShell) playerShell.inert = false;
     if (catalogPickersContainer) catalogPickersContainer.inert = !available;
     if (headerSearchForm) headerSearchForm.inert = !available;
     episodeInput.disabled = !available;
-    startButton.disabled = !available;
+    startButton.disabled = !available && !canPlayRoomMedia;
     if (!available) {
       closeSearchResults();
       seasonPicker.disabled = true;
@@ -1450,6 +1728,10 @@
   startButton.addEventListener('click', async () => {
     const requestedEpisodeId = pendingEpisodeId || selectedEpisodeId || episodeInput.value.trim().toUpperCase();
     pendingEpisodeId = '';
+    if (!extensionAvailable && roomMediaAvailable) {
+      try { await video.play(); } catch {}
+      return;
+    }
     if (!/^[A-Z0-9]{8,16}$/.test(requestedEpisodeId)) {
       status('No parece un ID de episodio válido. Busca el anime en el header o pega su ID de Crunchyroll.');
       return;
@@ -1468,7 +1750,8 @@
     const episodeId = requestedEpisodeId;
     try {
       status('Solicitando acceso al episodio mediante la extensión…');
-      const playback = await bridge('PLAYBACK', {
+      const playback = await bridge('ROOM_SESSION', {
+        roomCode,
         episodeId,
         locale: 'es-419',
         replaceSessionKey: sessionKey || undefined,
@@ -1515,6 +1798,14 @@
         status('Este navegador no expone soporte Shaka/EME compatible.');
         return;
       }
+      try {
+        await registerRoomSession(playback.sessionKey);
+      } catch (registrationError) {
+        status('La sesión de playback está lista, pero el relay de sala no quedó verificado: ' + registrationError.message);
+      }
+      roomManifestDescriptor = null;
+      roomMediaAvailable = false;
+      roomPlaybackLoaded = false;
       if (activeProgressEpisodeId && activeProgressEpisodeId !== episodeId) void saveProgressCheckpoint(true);
       selectedEpisodeId = episodeId;
       if (!selectedSeries && looksLikeEpisodeId(episodeInput.value.trim())) {
@@ -1599,6 +1890,10 @@
       status(statusBox.textContent + '\nCargando los primeros fragmentos de video y audio…');
       progressTrackingEnabled = false;
       await player.load(manifest);
+      roomPlaybackLoaded = true;
+      roomMediaAvailable = true;
+      setExtensionAvailability(true);
+      await publishRoomCatalogUpdate();
       if (activeProgressEpisodeId !== episodeId) {
         activeProgressEpisodeId = episodeId;
         progressSubmittedPosition = 0;
@@ -1627,7 +1922,7 @@
       const requestDetails = hasShakaRequest ? `\n${shakaFailureDetails(error)}` : '';
       status(`Falló la reproducción.\n${error.name || 'Error'}: ${error.message || 'sin detalle'}\nFase actual: ${currentPhase}.${requestDetails}`);
     } finally {
-      startButton.disabled = !extensionAvailable;
+      startButton.disabled = !extensionAvailable && !roomMediaAvailable;
     }
   });
   async function restoreSelectionFromRoom(savedState = null) {
@@ -1674,6 +1969,79 @@
       currentTitle.textContent = `Episodio ${selectedEpisodeId}`;
     }
   }
+
+  async function loadRemoteRoomMedia(state) {
+    if (extensionAvailable || !hasRoom || !state?.mediaSnapshot?.manifestUrlOrDescriptor) return;
+    let descriptor;
+    try { descriptor = JSON.parse(state.mediaSnapshot.manifestUrlOrDescriptor); } catch { return; }
+    if (descriptor?.version !== 1 || typeof descriptor.manifestUrl !== 'string' ||
+        typeof descriptor.bodyBase64 !== 'string' || !descriptor.bodyBase64) return;
+    if (roomPlaybackLoaded && currentEpisodeId === state.episodeId &&
+        roomManifestDescriptor?.manifestUrl === descriptor.manifestUrl) return;
+    if (!window.shaka || !shaka.Player.isBrowserSupported()) {
+      status('El navegador no ofrece soporte Shaka/EME para reproducir los medios compartidos.');
+      return;
+    }
+    roomManifestDescriptor = descriptor;
+    roomSubtitleVtts = Array.isArray(state.mediaSnapshot.subtitleTracks) ? state.mediaSnapshot.subtitleTracks : [];
+    subtitleCatalog = roomSubtitleVtts.map((track) => ({
+      locale: track.locale || 'und',
+      caption: Boolean(track.caption),
+      forced: Boolean(track.forced),
+      format: 'vtt',
+    }));
+    audioVersions = [];
+    sessionKey = '';
+    currentEpisodeId = String(state.episodeId || '');
+    selectedEpisodeId = currentEpisodeId;
+    roomPlaybackManifest = 'roommanifest://' + roomCode + '/manifest';
+    cleanupExternalTracks();
+    if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
+    if (player) await player.destroy();
+    player = new shaka.Player();
+    if (playerShell) player.setVideoContainer(playerShell);
+    await player.attach(video);
+    player.addEventListener('trackschanged', refreshTrackControls);
+    player.addEventListener('audiotrackschanged', refreshTrackControls);
+    player.addEventListener('audiotrackchanged', refreshTrackControls);
+    player.addEventListener('textchanged', refreshTrackControls);
+    player.configure({ abr: { enabled: false }, drm: { servers: { 'com.widevine.alpha': 'roomlicense://license' } } });
+    player.getNetworkingEngine().registerRequestFilter((type, request) => {
+      if (type === shaka.net.NetworkingEngine.RequestType.LICENSE) {
+        request.uris = ['roomlicense://license'];
+        request.headers['Content-Type'] = 'application/octet-stream';
+        return;
+      }
+      if (type !== shaka.net.NetworkingEngine.RequestType.MANIFEST &&
+          type !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return;
+      for (const uri of request.uris || []) {
+        if (uri.startsWith('roommanifest://')) continue;
+        const url = new URL(uri);
+        if (url.protocol !== 'https:' || !url.hostname.endsWith('.crunchyrollcdn.com')) {
+          throw new Error('La sala rechazó un recurso multimedia fuera del CDN permitido.');
+        }
+        requestKinds.set(uri, { kind: requestKind(type), target: safeRequestTarget(uri) });
+      }
+    });
+    player.addEventListener('error', (event) => {
+      const error = event.detail || {};
+      status(statusBox.textContent + '\nShaka error ' + (error.code ?? 'desconocido') +
+        ' (categoría ' + (error.category ?? 'desconocida') + ').\n' + shakaFailureDetails(error));
+    });
+    await player.load(roomPlaybackManifest);
+    roomPlaybackLoaded = true;
+    roomMediaAvailable = true;
+    setExtensionAvailability(false);
+    for (let index = 0; index < subtitleCatalog.length; index += 1) {
+      try { await loadExternalSubtitle(index); } catch {}
+    }
+    refreshTrackControls();
+    if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
+    qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
+    if (state.playback) applyRoomPlayback(state.playback, Date.now());
+    status('Medios recibidos de la sala. La licencia Widevine se solicitará a la extensión del anfitrión.');
+  }
+
   primeSelectionFromRoom();
   void restoreSelectionFromRoom();
   connectionReady.then((ready) => {
@@ -1686,8 +2054,15 @@
       }
     });
   }
+  connectRoomSocket();
+  window.setInterval(() => {
+    if (roomSocketConnected) roomSocketSend({ type: 'ROOM_PING' });
+  }, 60000);
   window.addEventListener('pagehide', () => {
     sessionKey = '';
+    roomSessionToken = '';
+    if (roomSocketReconnectTimer) clearTimeout(roomSocketReconnectTimer);
+    if (roomSocket) roomSocket.close();
     if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);
   });
 })();

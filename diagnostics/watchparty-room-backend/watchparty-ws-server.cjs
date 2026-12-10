@@ -5,6 +5,7 @@ const http = require('http');
 const { RoomStore, sanitizeRoomCode } = require('./room-store.cjs');
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const MAX_FRAME_BYTES = 12 * 1024 * 1024;
 const DEFAULT_ALLOWED_ORIGINS = new Set([
   'http://localhost:8080',
   'http://127.0.0.1:8080',
@@ -19,16 +20,19 @@ function createAcceptValue(key) {
 
 function encodeFrameText(value) {
   const payload = Buffer.from(String(value), 'utf8');
-  if (payload.length > 65535) throw new Error('frame_too_large');
-
-  if (payload.length <= 125) {
-    return Buffer.concat([Buffer.from([0x81, payload.length]), payload]);
+  if (payload.length > MAX_FRAME_BYTES) throw new Error('frame_too_large');
+  if (payload.length <= 125) return Buffer.concat([Buffer.from([0x81, payload.length]), payload]);
+  if (payload.length <= 65535) {
+    const header = Buffer.alloc(4);
+    header[0] = 0x81;
+    header[1] = 126;
+    header.writeUInt16BE(payload.length, 2);
+    return Buffer.concat([header, payload]);
   }
-
-  const header = Buffer.alloc(4);
+  const header = Buffer.alloc(10);
   header[0] = 0x81;
-  header[1] = 126;
-  header.writeUInt16BE(payload.length, 2);
+  header[1] = 127;
+  header.writeBigUInt64BE(BigInt(payload.length), 2);
   return Buffer.concat([header, payload]);
 }
 
@@ -52,9 +56,13 @@ function decodeFrame(buffer) {
     length = buffer.readUInt16BE(offset);
     offset += 2;
   } else if (length === 127) {
-    throw new Error('unsupported_frame_length');
+    if (buffer.length < offset + 8) return null;
+    const extendedLength = buffer.readBigUInt64BE(offset);
+    if (extendedLength > BigInt(MAX_FRAME_BYTES)) throw new Error('frame_too_large');
+    length = Number(extendedLength);
+    offset += 8;
   }
-
+  if (length > MAX_FRAME_BYTES) throw new Error('frame_too_large');
   if (!masked) throw new Error('client_frame_must_be_masked');
   if (buffer.length < offset + 4 + length) return null;
 
@@ -408,6 +416,11 @@ function startWatchpartyServer(options = {}) {
       if (!meta) return;
 
       meta.buffer = Buffer.concat([meta.buffer, chunk]);
+      if (meta.buffer.length > MAX_FRAME_BYTES + 14) {
+        socket.destroy();
+        closeClient(socket);
+        return;
+      }
       while (meta.buffer.length > 0) {
         let frame;
         try {
