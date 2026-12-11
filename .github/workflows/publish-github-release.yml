@@ -128,15 +128,6 @@ jobs:
               fi
             fi
 
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              existing_assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-              if printf '%s\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
-                echo "La publicación $TAG ya contiene $ASSET_NAME."
-                echo "::endgroup::"
-                continue
-              fi
-            fi
-
             curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
               "$DOWNLOAD_URL" --output "$XPI_PATH"
 
