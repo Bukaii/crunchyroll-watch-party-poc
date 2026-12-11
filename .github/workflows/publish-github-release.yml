@@ -247,13 +247,12 @@ jobs:
           release_json="$RUNNER_TEMP/release-$VERSION.json"
           http_code="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 --output "$release_json" --write-out '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG")"
 
+          HAS_ASSET=false
           if [[ "$http_code" == "200" ]]; then
             RELEASE_ID="$(jq -r '.id' "$release_json")"
             existing_assets="$(jq -r '.assets[].name' "$release_json")"
             if printf '%s\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
-              echo "La publicación $TAG ya contiene $ASSET_NAME."
-              echo "::endgroup::"
-              continue
+              HAS_ASSET=true
             fi
           elif [[ "$http_code" == "404" ]]; then
             RELEASE_ID=""
@@ -262,8 +261,8 @@ jobs:
             exit 1
           fi
 
+          release_body="$(cat "$NOTES_FILE")"
           if [[ -z "$RELEASE_ID" ]]; then
-            release_body="$(cat "$NOTES_FILE")"
             release_response="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Crunchyroll Watch Party Bridge $TAG" -f body="$release_body")"
             RELEASE_ID="$(jq -r '.id' <<< "$release_response")"
             if [[ -z "$RELEASE_ID" || "$RELEASE_ID" == "null" ]]; then
@@ -271,11 +270,18 @@ jobs:
               exit 1
             fi
             echo "Se creó $TAG desde el commit exacto de la versión."
+          else
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -f body="$release_body" >/dev/null
+            echo "Se actualizaron las notas de $TAG."
           fi
 
-          curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 --request POST --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" --header "Content-Type: application/octet-stream" --data-binary "@$XPI_PATH" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$ASSET_NAME&label=Firefox%20(.xpi)" --output "$RUNNER_TEMP/upload-$VERSION.json"
+          if [[ "$HAS_ASSET" != "true" ]]; then
+            curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 --request POST --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" --header "Content-Type: application/octet-stream" --data-binary "@$XPI_PATH" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$ASSET_NAME&label=Firefox%20(.xpi)" --output "$RUNNER_TEMP/upload-$VERSION.json"
+          else
+            echo "La publicación $TAG ya contiene $ASSET_NAME; se conserva el paquete existente."
+          fi
 
-          echo "Se publicó el XPI de $VERSION en $TAG."
+          echo "Se procesaron las notas y el paquete de $VERSION en $TAG."
           echo "::endgroup::"
           done < <(jq -c '.[]' "$RUNNER_TEMP/release-queue.json")
 
