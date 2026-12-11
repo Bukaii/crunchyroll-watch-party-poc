@@ -373,7 +373,7 @@
       const reason = !extensionAvailable ? 'extension_not_available_for_room_license'
         : !roomSessionRegistered ? 'room_session_not_registered'
           : 'invalid_room_license_challenge';
-      status(`No se pudo responder un challenge de licencia de la sala: ${reason}.`);
+      status('No se pudo responder a la solicitud de licencia de la sala: ' + reason + '.', { level: 'ERROR', category: 'DRM', event: 'ROOM_LICENSE_CHALLENGE_FAILED' });
       roomSocketSend({
         type: 'LICENSE_RESPONSE',
         roomCode,
@@ -415,7 +415,7 @@
       const reason = !extensionAvailable ? 'extension_not_available_for_room_resource'
         : !roomSessionRegistered ? 'room_session_not_registered'
           : 'invalid_room_resource_challenge';
-      status(`No se pudo responder un pedido de recurso de la sala: ${reason}.`);
+      status('No se pudo responder a la solicitud de recurso de la sala: ' + reason + '.', { level: 'ERROR', category: 'SALA', event: 'ROOM_RESOURCE_REQUEST_FAILED' });
       roomSocketSend({
         type: 'RESOURCE_RESPONSE',
         roomCode,
@@ -610,7 +610,7 @@
         await restoreSelectionFromRoom(saved);
         await loadRemoteRoomMedia(state, message.serverTime);
       }
-    }).catch((error) => status('No se pudo restaurar la sala: ' + (error?.message || error)));
+    }).catch((error) => status('No se pudo restaurar el estado de la sala: ' + (error?.message || error), { level: 'ERROR', category: 'SALA', event: 'ROOM_RESTORE_FAILED' }));
     if (state.playback) applyRoomPlayback(state.playback, message.serverTime);
   }
 
@@ -701,7 +701,7 @@
     let socket;
     try {
       const endpoint = roomSocketUrl();
-      status('Conexión con el servidor de sala iniciada.', { category: 'CONEXIÓN', event: 'WEBSOCKET_CONNECTING', details: { endpoint } });
+      status('Conexión con el servidor de sala iniciada.', { category: 'CONEXIÓN', event: 'WEBSOCKET_CONNECTING' });
       socket = new WebSocket(endpoint);
     } catch (error) {
       status('No se pudo crear la conexión WebSocket de la sala: ' + (error?.message || error), { level: 'ERROR', category: 'CONEXIÓN', event: 'WEBSOCKET_CREATE_FAILED' });
@@ -1851,7 +1851,7 @@
     if (!result) return false;
     status(result.connected
       ? `Sesión local disponible. Vigencia estimada: ${result.expiresInSeconds} s.`
-      : 'No hay una sesión local vigente. Se comprobará al solicitar un episodio.');
+      : 'No hay una sesión local vigente; se comprobará al solicitar un episodio.', { level: result.connected ? 'SUCCESS' : 'INFO', category: 'SESIÓN', event: 'LOCAL_SESSION_CHECK' });
     return true;
   }
   setExtensionAvailability(false);
@@ -2195,7 +2195,7 @@
         status(`Shaka error ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}).\n${shakaFailureDetails(error)}${licenseInfo}`);
       });
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
-      status('Cargando los primeros fragmentos de video y audio…');
+      status('Carga de los primeros fragmentos de video y audio iniciada.', { category: 'REPRODUCCIÓN', event: 'SEGMENTS_LOADING' });
       progressTrackingEnabled = false;
       await player.load(manifest);
       roomPlaybackLoaded = true;
@@ -2214,16 +2214,16 @@
       await applySavedSubtitlePreference();
       refreshTrackControls();
       qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
-      status('Manifiesto cargado. El video está preparado; pulsa reproducir si Firefox pide una acción.');
+      status('Manifiesto cargado; medios preparados para reproducir.', { level: 'SUCCESS', category: 'MANIFIESTO', event: 'MANIFEST_READY' });
       currentPhase = 'inicio de reproducción / EME / licencia';
       try {
         await video.play();
       } catch (playError) {
         if (playError?.name !== 'NotAllowedError') throw playError;
-        status('El episodio está cargado. Pulsa reproducir para iniciar el video.');
+        status('Episodio cargado; reproducción pendiente de inicio.', { level: 'SUCCESS', category: 'REPRODUCCIÓN', event: 'MEDIA_READY' });
       }
       refreshQualityControls();
-      if (!video.paused) status(`Reproducción iniciada.${video.videoWidth && video.videoHeight ? ` Imagen actual: ${video.videoWidth}×${video.videoHeight}.` : ''}${licenseResponses ? ' La licencia Widevine respondió correctamente.' : ''}`);
+      if (!video.paused) { status(`Reproducción iniciada.${video.videoWidth && video.videoHeight ? ` Resolución: ${video.videoWidth}×${video.videoHeight}.` : ''}`, { level: 'SUCCESS', category: 'REPRODUCCIÓN', event: 'PLAYBACK_STARTED' }); if (licenseResponses) status('Licencia Widevine recibida correctamente.', { level: 'SUCCESS', category: 'DRM', event: 'LICENSE_RECEIVED' }); }
     } catch (error) {
       progressTrackingEnabled = true;
       const hasShakaRequest = Number.isFinite(error?.code) || Array.isArray(error?.data);
@@ -2296,7 +2296,7 @@
     if (!window.shaka || !shaka.Player.isBrowserSupported()) {
       status(window.watchpartyShakaError
         ? `No se pudo cargar Shaka: ${window.watchpartyShakaError.message}`
-        : 'El navegador no ofrece soporte Shaka/EME para reproducir los medios compartidos.');
+        : 'El navegador no ofrece compatibilidad con Shaka/EME para reproducir los medios compartidos.', { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'ROOM_PLAYER_UNSUPPORTED' });
       return;
     }
     roomManifestDescriptor = descriptor;
@@ -2353,8 +2353,7 @@
     });
     player.addEventListener('error', (event) => {
       const error = event.detail || {};
-      status('Shaka error ' + (error.code ?? 'desconocido') +
-        ' (categoría ' + (error.category ?? 'desconocida') + ').\n' + shakaFailureDetails(error));
+      status('Error de Shaka ' + (error.code ?? 'desconocido') + ' (categoría ' + (error.category ?? 'desconocida') + '). ' + shakaFailureDetails(error), { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'SHAKA_ERROR', details: { code: error.code ?? null, category: error.category ?? null } });
     });
     await player.load(roomPlaybackManifest);
     roomPlaybackLoaded = true;
@@ -2371,9 +2370,9 @@
     if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
     qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
     if (roomExtensionVerifiedUsers > 0) {
-      status('Medios recibidos. Participante con extensión verificada disponible para el relay DRM.');
+      status('Medios recibidos. Participante con extensión verificada disponible para el relay DRM.', { level: 'SUCCESS', category: 'SALA', event: 'ROOM_MEDIA_RECEIVED' });
     } else {
-      status('Medios recibidos. Esperando a que un participante con extensión active la sesión DRM.');
+      status('Medios recibidos. Esperando la activación de la sesión DRM por un participante.', { category: 'SALA', event: 'WAITING_FOR_PROVIDER' });
     }
   }
 
