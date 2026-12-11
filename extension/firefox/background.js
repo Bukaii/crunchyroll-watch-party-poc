@@ -1148,8 +1148,7 @@ async function fetchPlaybackResource(message) {
   const isPrimaryHostResource = target.hostname === "www.crunchyroll.com" &&
     target.pathname.startsWith(expectedPrefix);
   const isInitialManifestCdn = message.resourceType === "MANIFEST" &&
-    target.hostname.endsWith(".crunchyrollcdn.com") &&
-    /\/manifest\.(?:mpd|m3u8)$/i.test(target.pathname);
+    target.hostname.endsWith(".crunchyrollcdn.com");
   const isManifestListedCdn = target.hostname.endsWith(".crunchyrollcdn.com") &&
     (isInitialManifestCdn || (Array.isArray(playback.allowedHosts) && playback.allowedHosts.includes(target.hostname)));
   if (target.protocol !== "https:" || (!isPrimaryHostResource && !isManifestListedCdn)) {
@@ -1181,7 +1180,7 @@ async function fetchPlaybackResource(message) {
   const rateLimitSeconds = await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", retryAfter);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_RESOURCE_BYTES) return { ok: false, status: response.status, reason: "resource_too_large" };
-  if (/\/manifest\.(?:mpd|m3u8)$/i.test(target.pathname) && response.ok) {
+  if (message.resourceType === "MANIFEST" && response.ok) {
     const allowedHosts = manifestAllowedHosts(bytes, response.url || target.href);
     const current = (await browser.storage.session.get(storageKey))[storageKey];
     if (current) {
