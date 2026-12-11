@@ -24,18 +24,21 @@
         return;
       }
 
-      // La sala y el chat no deben depender de que Shaka esté disponible en el CDN.
-      await loadScript('player.js');
+      // Carga Shaka en paralelo, pero inicia primero la sala y el chat.
+      window.watchpartyShakaReady = loadScript(
+        'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
+        'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
+      ).then(() => true).catch((error) => {
+        window.watchpartyShakaError = error;
+        return false;
+      });
 
-      try {
-        await loadScript(
-          'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
-          'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
-        );
-      } catch (error) {
+      await loadScript('player.js');
+      const shakaReady = await window.watchpartyShakaReady;
+      if (!shakaReady) {
         const status = document.querySelector('#status');
         const playbackState = document.querySelector('#playback-state');
-        if (status) status.textContent = `${status.textContent}\n${error.message} La sala y el chat siguen disponibles; la reproducción requiere Shaka.`.trim();
+        if (status) status.textContent = `${status.textContent}\n${window.watchpartyShakaError.message} La sala y el chat siguen disponibles; la reproducción requiere Shaka.`.trim();
         if (playbackState) playbackState.textContent = 'Sala disponible; reproductor no inicializado.';
       }
 
