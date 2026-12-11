@@ -61,9 +61,10 @@ $ErrorActionPreference='Stop'; $js=@(Get-ChildItem web -File -Filter *.js)+@(Get
 
 ## Publicación y GitHub Actions
 - Nombra workflows con el patrón `CI | acción` o `Release | acción`; explica su función y disparadores en `docs/ACTIONS.md`.
-- En `.github/workflows/publish-firefox-amo.yml`, procesa las versiones del historial en orden; no vuelvas a enviar una versión ya registrada y distingue envío de aprobación pública.
+- Mantén alineadas las versiones de Firefox, Chrome y `extension/shared/copy.es.json`, pero no incrementes el número salvo petición explícita del usuario.
+- El workflow `.github/workflows/publish-firefox-amo.yml` permanece pausado: sin disparadores automáticos y con el job bloqueado; no lo reactives ni envíes versiones a Mozilla AMO sin autorización explícita.
+- El workflow `.github/workflows/publish-github-release.yml` solo distribuye versiones que AMO ya marcó como públicas; no solicita revisiones ni envía versiones a AMO.
 - En `.github/workflows/publish-github-release.yml`, recupera todas las versiones listadas y públicas en AMO; crea cada tag sobre un snapshot de `main` que conserva los workflows actuales y copia las carpetas de extensión del commit de origen.
-- Mantén comprobaciones programadas y manuales para recuperar ejecuciones perdidas; no uses una espera fija de 24 horas como sustituto del estado real de AMO.
 
 ## Registros técnicos
 - En `web/player.js` registra eventos mediante `appendLog({ level, category, event, message, details })`; no concatenes texto en `#status` ni infieras estados leyendo mensajes.
