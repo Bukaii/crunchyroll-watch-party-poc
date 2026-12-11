@@ -88,6 +88,8 @@ test('flujo WS_JOIN + REGISTER_SESSION + PLAYER_ACTION + chat + relay de licenci
       audioVersions: [{ id: 'EPISODE02', audioLocale: 'ja-JP', original: true }],
       subtitleCatalog: [{ locale: 'es-419', format: 'vtt' }],
       subtitleTracks: [{ trackIndex: 0, vtt: 'WEBVTT\\n' }],
+      durationSeconds: 1440,
+      qualityLevels: [{ width: 1920, height: 1080, bandwidth: 5000000 }],
     };
     a.send(JSON.stringify({
       type: 'CATALOG_UPDATE',
