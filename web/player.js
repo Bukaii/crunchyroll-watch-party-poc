@@ -1519,7 +1519,7 @@
           payload = {
             sessionKey,
             targetUrl: bridgeUrl.searchParams.get('target') || '',
-            resourceType: type === shaka.net.NetworkingEngine.RequestType.MANIFEST ? 'MANIFEST' : 'SEGMENT',
+            resourceType: requestKinds.get(uri)?.kind === 'MANIFEST' ? 'MANIFEST' : 'SEGMENT',
             method: request.method || 'GET',
             headers: allowedHeaders,
           };
