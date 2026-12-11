@@ -1,7 +1,7 @@
 {
   "manifest": {
     "name": "watchparty. Puente local de Crunchyroll",
-    "version": "0.1.28",
+    "version": "0.1.29",
     "description": "Conecta tu sesión de Crunchyroll con watchparty y sincroniza el progreso. Proyecto independiente, sin afiliación ni respaldo."
   },
   "actionTitle": "watchparty. — Estado de sesión",
