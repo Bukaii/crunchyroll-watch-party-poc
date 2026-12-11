@@ -76,9 +76,9 @@ El servidor recibe la URL, tipo de recurso y encabezados de la solicitud, y los 
 
 **Ubicación:** REGISTER_SESSION y selección de proveedor en diagnostics/watchparty-room-backend/watchparty-ws-server.cjs.
 
-El backend acepta un sessionToken de texto con longitud mínima, calcula su SHA-256 y establece extensionVerified = true. La selección de proveedor confía en esa marca. El handshake WebSocket valida el origen contra una lista permitida, pero el mensaje de registro no demuestra criptográficamente que el emisor sea una extensión instalada.
+El backend acepta el UUID sessionKey de playback recibido como sessionToken, calcula su SHA-256 y establece extensionVerified = true. El valor procede del background, pero se entrega al reproductor y este lo presenta al WebSocket. La selección de proveedor confía en esa marca. El handshake WebSocket valida el origen contra una lista permitida, pero el mensaje de registro no demuestra criptográficamente que el emisor sea una extensión instalada.
 
-**Impacto:** un cliente que pueda conectarse desde un origen permitido puede intentar registrarse como proveedor sin demostrar que posee una extensión auténtica. La lista de orígenes limita el contexto web, pero no reemplaza autenticación del cliente ni autorización de sala. Un proveedor falso puede afectar la disponibilidad y la confianza del relay.
+**Impacto:** un cliente que pueda conectarse desde un origen permitido y obtenga o genere un UUID con formato válido puede intentar registrarse como proveedor sin demostrar que posee una extensión auténtica ni que controla una sesión de playback activa. La lista de orígenes limita el contexto web, pero no reemplaza autenticación del cliente ni autorización de sala. Un proveedor falso puede afectar la disponibilidad y la confianza del relay.
 
 **Controles observados:** allowlist de origen, ruta fija, validación del protocolo WebSocket, código de sala, hash del token en memoria y selección de proveedor distinto del solicitante.
 
