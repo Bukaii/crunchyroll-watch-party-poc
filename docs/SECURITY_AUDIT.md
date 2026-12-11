@@ -116,7 +116,7 @@ Ambas extensiones declaran webRequest, storage y alarms, además de permisos de 
 
 La documentación anterior afirmaba que los desafíos y respuestas de licencia no se enviaban al servidor de sala y que los bytes multimedia nunca se compartían. El código actual retransmite challenges y respuestas de licencia, además de recursos, mediante el WebSocket.
 
-**Corrección documental:** la política y los documentos de arquitectura se actualizaron para describir el servidor como destinatario técnico de los datos retransmitidos. El aviso de tienda y el texto de activación todavía requieren una revisión específica para reflejar el flujo completo antes de distribuir una versión nueva.
+**Corrección documental:** la política, los documentos de arquitectura, el aviso previo a la activación y los textos de ficha de tienda describen actualmente la retransmisión de challenges, respuestas binarias de licencia y recursos multimedia. La coherencia de esos textos queda sujeta a revisión cada vez que cambie el protocolo o el flujo implementado.
 
 ## Controles positivos observados
 
