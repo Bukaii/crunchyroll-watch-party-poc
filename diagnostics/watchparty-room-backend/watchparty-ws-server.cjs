@@ -105,6 +105,7 @@ function startWatchpartyServer(options = {}) {
   const clients = new Map();
   const rooms = new Map();
   const pendingChallenges = new Map(); // requestId -> { requesterClientId, providerClientId, expiresAt }
+  const pendingResourceChallenges = new Map(); // requestId -> { requesterClientId, providerClientId, expiresAt }
 
   function socketByClientId(clientId) {
     for (const [socket, meta] of clients.entries()) {
@@ -364,6 +365,100 @@ function startWatchpartyServer(options = {}) {
         reason: typeof message.reason === 'string' ? message.reason.slice(0, 200) : '',
         contentType: typeof message.contentType === 'string' ? message.contentType.slice(0, 120) : '',
         licenseFormat: typeof message.licenseFormat === 'string' ? message.licenseFormat.slice(0, 80) : '',
+        bodyBase64: typeof message.bodyBase64 === 'string' ? message.bodyBase64 : '',
+        upstreamCode: typeof message.upstreamCode === 'string' ? message.upstreamCode.slice(0, 80) : '',
+        sourceClientId: meta.clientId,
+        serverTime: now(),
+      };
+      json(targetSocket, relayPayload);
+      return;
+    }
+
+        if (message.type === 'RESOURCE_CHALLENGE') {
+      const requestId = typeof message.requestId === 'string'
+        ? message.requestId.trim().slice(0, 120)
+        : '';
+      const targetUrl = typeof message.targetUrl === 'string' ? message.targetUrl.trim().slice(0, 2000) : '';
+      const resourceType = typeof message.resourceType === 'string' ? message.resourceType.slice(0, 20) : '';
+      const requestHeaders = message.headers && typeof message.headers === 'object' && !Array.isArray(message.headers)
+        ? message.headers : {};
+      if (!requestId || !targetUrl) {
+        json(socket, errorMessage('invalid_resource_challenge', 'requestId or targetUrl is invalid'));
+        return;
+      }
+      const sockets = [...(rooms.get(meta.roomCode) || [])];
+      const providerSocket = sockets.find((candidate) => {
+        if (candidate === socket) return false;
+        const providerMeta = clients.get(candidate);
+        return Boolean(providerMeta?.extensionVerified);
+      });
+      if (!providerSocket) {
+        json(socket, {
+          type: 'RESOURCE_RESPONSE',
+          roomCode: meta.roomCode,
+          requestId,
+          ok: false,
+          reason: 'extension_provider_not_available',
+          serverTime: now(),
+        });
+        return;
+      }
+      const providerMeta = clients.get(providerSocket);
+      pendingResourceChallenges.set(requestId, {
+        requesterClientId: meta.clientId,
+        providerClientId: providerMeta.clientId,
+        expiresAt: now() + 60000,
+      });
+      json(providerSocket, {
+        type: 'RESOURCE_CHALLENGE',
+        roomCode: meta.roomCode,
+        requestId,
+        targetUrl,
+        resourceType,
+        headers: requestHeaders,
+        sourceClientId: meta.clientId,
+        serverTime: now(),
+      });
+      return;
+    }
+
+    if (message.type === 'RESOURCE_RESPONSE') {
+      if (!meta.extensionVerified) {
+        json(socket, errorMessage('extension_verification_required', 'resource responses require a verified extension session'));
+        return;
+      }
+      const requestId = typeof message.requestId === 'string'
+        ? message.requestId.trim().slice(0, 120)
+        : '';
+      const targetClientId = typeof message.targetClientId === 'string'
+        ? message.targetClientId.trim()
+        : '';
+      const challenge = pendingResourceChallenges.get(requestId);
+      if (!challenge || challenge.providerClientId !== meta.clientId || challenge.requesterClientId !== targetClientId || now() > challenge.expiresAt) {
+        pendingResourceChallenges.delete(requestId);
+        json(socket, errorMessage('invalid_or_expired_resource_challenge', 'resource response does not match a pending authorized challenge'));
+        return;
+      }
+      pendingResourceChallenges.delete(requestId);
+      if (typeof message.bodyBase64 === 'string' && message.bodyBase64.length > 11_000_000) {
+        json(socket, errorMessage('resource_response_too_large', 'bodyBase64 exceeds allowed limit'));
+        return;
+      }
+      const targetSocket = socketByClientId(targetClientId);
+      const targetMeta = targetSocket ? clients.get(targetSocket) : null;
+      if (!targetSocket || !targetMeta || targetMeta.roomCode !== meta.roomCode) {
+        json(socket, errorMessage('resource_target_not_found', 'target client is not available in this room'));
+        return;
+      }
+      const relayPayload = {
+        type: 'RESOURCE_RESPONSE',
+        roomCode: meta.roomCode,
+        requestId,
+        ok: Boolean(message.ok),
+        status: Number.isFinite(message.status) ? message.status : undefined,
+        reason: typeof message.reason === 'string' ? message.reason.slice(0, 200) : '',
+        headers: message.headers && typeof message.headers === 'object' && !Array.isArray(message.headers) ? message.headers : {},
+        finalUrl: typeof message.finalUrl === 'string' ? message.finalUrl.slice(0, 2000) : '',
         bodyBase64: typeof message.bodyBase64 === 'string' ? message.bodyBase64 : '',
         upstreamCode: typeof message.upstreamCode === 'string' ? message.upstreamCode.slice(0, 80) : '',
         sourceClientId: meta.clientId,

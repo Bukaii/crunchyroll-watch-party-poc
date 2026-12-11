@@ -204,6 +204,7 @@
   let providerClientId = '';
   let roomSyncMuteTimer = 0;
   const pendingRoomLicenses = new Map();
+  const pendingRoomResources = new Map();
   const roomSocketReadyWaiters = [];
   let roomSessionToken = '';
   let roomSessionRegistered = false;
@@ -224,7 +225,7 @@
           localStorage.removeItem(key);
         }
       }
-    } catch {}
+    } catch { }
   }
 
   function loadRoomState() {
@@ -255,7 +256,7 @@
       };
       localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(payload));
       if (broadcast && roomChannel) roomChannel.postMessage({ type: 'ROOM_UPDATED', payload });
-    } catch {}
+    } catch { }
   }
 
   function touchRoomPresence() {
@@ -265,7 +266,7 @@
       if (!saved) return;
       saved.lastSeenAt = Date.now();
       localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(saved));
-    } catch {}
+    } catch { }
   }
 
   function setChatState(message) {
@@ -342,8 +343,47 @@
     });
   }
 
+  function relayRoomResourceChallenge(targetUrl, resourceType, headers, timeoutMs = 45000) {
+    return new Promise((resolve, reject) => {
+      const requestId = crypto.randomUUID();
+      const timer = setTimeout(() => {
+        pendingRoomResources.delete(requestId);
+        reject(new Error('La sala no respondió al pedido de recurso.'));
+      }, timeoutMs);
+      pendingRoomResources.set(requestId, { resolve, reject, timer });
+      const sent = roomSocketSend({
+        type: 'RESOURCE_CHALLENGE',
+        roomCode,
+        requestId,
+        targetUrl,
+        resourceType,
+        headers,
+      });
+      if (!sent) {
+        clearTimeout(timer);
+        pendingRoomResources.delete(requestId);
+        reject(new Error('No hay conexión WS a la sala para pedir el recurso.'));
+      }
+    });
+  }
+
   async function answerRoomLicenseChallenge(message) {
-    if (!extensionAvailable || !roomSessionRegistered || !message?.requestId || !message?.challengeBase64 || !message?.sourceClientId) return;
+    if (!message?.requestId || !message?.sourceClientId) return;
+    if (!extensionAvailable || !roomSessionRegistered || !message?.challengeBase64) {
+      const reason = !extensionAvailable ? 'extension_not_available_for_room_license'
+        : !roomSessionRegistered ? 'room_session_not_registered'
+          : 'invalid_room_license_challenge';
+      status(statusBox.textContent + `\nNo se pudo responder un challenge de licencia de la sala: ${reason}.`);
+      roomSocketSend({
+        type: 'LICENSE_RESPONSE',
+        roomCode,
+        requestId: message.requestId,
+        targetClientId: message.sourceClientId,
+        ok: false,
+        reason,
+      });
+      return;
+    }
     let response;
     try {
       response = await bridge('ROOM_LICENSE_CHALLENGE', {
@@ -369,6 +409,49 @@
     });
   }
 
+  async function answerRoomResourceChallenge(message) {
+    if (!message?.requestId || !message?.sourceClientId) return;
+    if (!extensionAvailable || !roomSessionRegistered || typeof message?.targetUrl !== 'string') {
+      const reason = !extensionAvailable ? 'extension_not_available_for_room_resource'
+        : !roomSessionRegistered ? 'room_session_not_registered'
+          : 'invalid_room_resource_challenge';
+      status(statusBox.textContent + `\nNo se pudo responder un pedido de recurso de la sala: ${reason}.`);
+      roomSocketSend({
+        type: 'RESOURCE_RESPONSE',
+        roomCode,
+        requestId: message.requestId,
+        targetClientId: message.sourceClientId,
+        ok: false,
+        reason,
+      });
+      return;
+    }
+    let response;
+    try {
+      response = await bridge('ROOM_RESOURCE', {
+        roomCode,
+        requestId: message.requestId,
+        targetUrl: message.targetUrl,
+        resourceType: typeof message.resourceType === 'string' ? message.resourceType : '',
+        headers: message.headers && typeof message.headers === 'object' ? message.headers : {},
+      }, 45000);
+    } catch (error) {
+      response = { ok: false, reason: error?.message || 'room_resource_bridge_failed' };
+    }
+    roomSocketSend({
+      type: 'RESOURCE_RESPONSE',
+      roomCode,
+      requestId: message.requestId,
+      targetClientId: message.sourceClientId,
+      ok: Boolean(response?.ok),
+      reason: typeof response?.reason === 'string' ? response.reason : '',
+      status: Number.isFinite(response?.status) ? response.status : undefined,
+      headers: response?.headers && typeof response.headers === 'object' ? response.headers : {},
+      finalUrl: typeof response?.finalUrl === 'string' ? response.finalUrl : '',
+      bodyBase64: typeof response?.bodyBase64 === 'string' ? response.bodyBase64 : '',
+      upstreamCode: typeof response?.upstreamCode === 'string' ? response.upstreamCode : '',
+    });
+  }
 
   function waitForRoomSocket(timeoutMs = 10000) {
     if (roomSocketConnected) return Promise.resolve(true);
@@ -432,6 +515,22 @@
     waiter.resolve(message);
   }
 
+  function handleRoomResourceResponse(message) {
+    const waiter = pendingRoomResources.get(message.requestId);
+    if (!waiter) return;
+    pendingRoomResources.delete(message.requestId);
+    window.clearTimeout(waiter.timer);
+    if (!message.ok) {
+      waiter.reject(new Error(message.reason || `Recurso de sala HTTP ${message.status ?? 'sin respuesta'}.`));
+      return;
+    }
+    if (typeof message.bodyBase64 !== 'string') {
+      waiter.reject(new Error('La respuesta del recurso llegó vacía.'));
+      return;
+    }
+    waiter.resolve(message);
+  }
+
   function applyRoomPlayback(playback, serverTime = Date.now()) {
     if (!playback) return;
     roomLatestPlayback = playback;
@@ -455,13 +554,13 @@
         void applySavedSubtitlePreference();
       }
       if (playback.state === 'playing' && video.paused &&
-          (extensionAvailable || roomExtensionVerifiedUsers > 0)) {
+        (extensionAvailable || roomExtensionVerifiedUsers > 0)) {
         void video.play().catch((error) => {
           status(`La sala pidió reproducir, pero el navegador lo rechazó: ${error?.name || 'Error'}. Pulsa reproducir una vez en B si bloqueó la reproducción automática.`);
         });
       }
       else if (playback.state !== 'playing' && !video.paused) video.pause();
-    } catch {}
+    } catch { }
     roomSyncMuteTimer = window.setTimeout(() => {
       roomSyncMuted = false;
       roomSyncMuteTimer = 0;
@@ -474,7 +573,7 @@
       setChatState(`Conectado · ${roomUsers} participante(s)`);
       if (!extensionAvailable && roomMediaAvailable && roomLatestPlayback?.state === 'playing' && video.paused) {
         status('Participante con extensión verificada conectado. La sesión DRM está disponible; reanudando reproducción…');
-        void video.play().catch(() => {});
+        void video.play().catch(() => { });
       } else if (!extensionAvailable && roomMediaAvailable) {
         status('Participante con extensión verificada conectado. La sesión DRM está disponible.');
       } else if (!extensionAvailable && !roomMediaAvailable) {
@@ -504,7 +603,7 @@
       lastSeenAt: Date.now(),
     };
     if (saved.episodeId) {
-      try { localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(saved)); } catch {}
+      try { localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(saved)); } catch { }
     }
     void connectionReady.then(async (ready) => {
       if (!ready) {
@@ -529,6 +628,8 @@
     }
     else if (message.type === 'LICENSE_CHALLENGE') void answerRoomLicenseChallenge(message);
     else if (message.type === 'LICENSE_RESPONSE') handleRoomLicenseResponse(message);
+    else if (message.type === 'RESOURCE_CHALLENGE') void answerRoomResourceChallenge(message);
+    else if (message.type === 'RESOURCE_RESPONSE') handleRoomResourceResponse(message);
     else if (message.type === 'SESSION_REGISTERED') {
       roomSessionRegistered = true;
       if (roomRegistrationWaiter) {
@@ -578,7 +679,7 @@
     });
     socket.addEventListener('message', (event) => {
       if (roomSocket !== socket) return;
-      try { handleRoomSocketMessage(JSON.parse(event.data)); } catch {}
+      try { handleRoomSocketMessage(JSON.parse(event.data)); } catch { }
     });
     socket.addEventListener('close', () => {
       if (roomSocket !== socket) return;
@@ -648,7 +749,7 @@
           forced: Boolean(source.forced),
           vtt: result.vtt,
         });
-      } catch {}
+      } catch { }
     }
     const descriptor = JSON.stringify({
       version: 1,
@@ -679,15 +780,15 @@
     playbackState.dataset.state = failed ? 'error' : 'normal';
     playbackState.textContent = /^Reproducción iniciada/i.test(event) ? 'Reproduciendo'
       : /^Audio cambiado/i.test(event) ? 'Audio actualizado'
-      : /^Extensión conectada/i.test(event) ? 'Extensión conectada'
-      : /^Manifiesto cargado/i.test(event) ? 'Preparado para iniciar'
-      : failed ? (event.length > 110 ? `${event.slice(0, 107)}…` : event)
-      : event.length > 110 ? `${event.slice(0, 107)}…` : event;
+        : /^Extensión conectada/i.test(event) ? 'Extensión conectada'
+          : /^Manifiesto cargado/i.test(event) ? 'Preparado para iniciar'
+            : failed ? (event.length > 110 ? `${event.slice(0, 107)}…` : event)
+              : event.length > 110 ? `${event.slice(0, 107)}…` : event;
     if (failed && logPanel && !logPanel.open) {
       logPanel.open = true;
       logPanel.dataset.autoOpened = 'true';
     } else if (!failed && logPanel && logPanel.dataset.autoOpened === 'true' &&
-        /^(?:Reproducción iniciada|Audio cambiado)/i.test(event)) {
+      /^(?:Reproducción iniciada|Audio cambiado)/i.test(event)) {
       logPanel.open = false;
       delete logPanel.dataset.autoOpened;
     }
@@ -728,7 +829,7 @@
     const episodeId = activeProgressEpisodeId;
     const position = Math.floor(video.currentTime);
     if (!progressTrackingEnabled || !episodeId || progressRequestInFlight || !video.currentSrc || !Number.isFinite(position) || position < 1 ||
-        progressCompletedEpisodeId === episodeId) return;
+      progressCompletedEpisodeId === episodeId) return;
     const minimumDelta = progressSubmittedPosition
       ? (force ? PROGRESS_EVENT_MIN_DELTA_SECONDS : PROGRESS_SAVE_INTERVAL_SECONDS)
       : PROGRESS_FIRST_SAVE_SECONDS;
@@ -1431,7 +1532,7 @@
   function isSignedCloudFrontSegmentRejection(error) {
     const data = Array.isArray(error?.data) ? error.data : [];
     if (Number(data[1]) !== 403 || !Number.isFinite(data[4]) ||
-        data[4] !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return false;
+      data[4] !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return false;
     const rawUri = typeof data[0] === 'string' ? data[0] : '';
     const uri = requestKinds.get(rawUri)?.diagnosticUri || rawUri;
     try {
@@ -1446,9 +1547,9 @@
     const message = responseText.match(/<Message>\s*([^<]{1,500})\s*<\/Message>/i)?.[1]?.trim().toLowerCase() || '';
     const category = /expired|expiration/.test(message) ? 'expired'
       : /signature.*(does not match|mismatch)|does not match.*signature/.test(message) ? 'signature mismatch'
-      : /not yet valid|before the allowed/.test(message) ? 'not yet valid'
-      : /key.?pair|public key/.test(message) ? 'key pair rejected'
-      : /access.?denied/.test(message) ? 'access denied' : '';
+        : /not yet valid|before the allowed/.test(message) ? 'not yet valid'
+          : /key.?pair|public key/.test(message) ? 'key pair rejected'
+            : /access.?denied/.test(message) ? 'access denied' : '';
     if (code) return `CloudFront=${code}${category ? ` (${category})` : ''}`;
     if (/cloudfront|request could not be satisfied/i.test(responseText)) return 'CloudFront=403 page';
     return '';
@@ -1495,7 +1596,7 @@
           fromCache: false,
         };
       });
-      return new shaka.util.AbortableOperation(promise, () => {});
+      return new shaka.util.AbortableOperation(promise, () => { });
     });
     shaka.net.NetworkingEngine.registerScheme('roomlicense', (uri, request) => {
       let canceled = false;
@@ -1511,6 +1612,34 @@
             fromCache: false,
           };
         });
+      return new shaka.util.AbortableOperation(promise, () => { canceled = true; });
+    });
+    shaka.net.NetworkingEngine.registerScheme('roomresource', (uri, request) => {
+      let canceled = false;
+      const promise = (async () => {
+        const parsed = new URL(uri);
+        const targetUrl = parsed.searchParams.get('target') || '';
+        if (!targetUrl) throw new Error('Recurso de sala sin URL de destino.');
+        const resourceType = requestKinds.get(uri)?.kind === 'MANIFEST' ? 'MANIFEST' : 'SEGMENT';
+        const allowedHeaders = {};
+        for (const [name, value] of Object.entries(request.headers || {})) {
+          if (['range', 'if-range', 'accept'].includes(name.toLowerCase())) allowedHeaders[name] = value;
+        }
+        const result = await relayRoomResourceChallenge(targetUrl, resourceType, allowedHeaders, 45000);
+        if (canceled) throw new Error('Solicitud de recurso de sala cancelada.');
+        if (!result.ok) {
+          const rejectedTarget = safeRequestTarget(result.finalUrl || targetUrl);
+          throw new Error(`Recurso de sala HTTP ${result.status ?? 'sin respuesta'} · ${rejectedTarget}${result.upstreamCode ? ` · x-cr-error-code ${result.upstreamCode}` : ''} · ${result.reason || 'rechazado'}`);
+        }
+        return {
+          uri: result.finalUrl || targetUrl,
+          originalUri: targetUrl,
+          data: decodeBase64(result.bodyBase64),
+          headers: result.headers || {},
+          timeMs: 0,
+          fromCache: false,
+        };
+      })();
       return new shaka.util.AbortableOperation(promise, () => { canceled = true; });
     });
     shaka.net.NetworkingEngine.registerScheme('crbridge', (uri, request) => {
@@ -1555,8 +1684,8 @@
           lastLicenseFormat = result.licenseFormat || result.contentType || 'binaria';
         }
         if (messageType === 'RESOURCE' && hasRoom && extensionAvailable &&
-            /\/manifest\.(?:mpd|m3u8)(?:[?#]|$)/i.test(payload.targetUrl) &&
-            typeof result.bodyBase64 === 'string') {
+          /\/manifest\.(?:mpd|m3u8)(?:[?#]|$)/i.test(payload.targetUrl) &&
+          typeof result.bodyBase64 === 'string') {
           roomManifestDescriptor = {
             manifestUrl: result.finalUrl || payload.targetUrl,
             bodyBase64: result.bodyBase64,
@@ -1811,7 +1940,7 @@
     const requestedEpisodeId = pendingEpisodeId || selectedEpisodeId || episodeInput.value.trim().toUpperCase();
     pendingEpisodeId = '';
     if (!extensionAvailable && roomMediaAvailable) {
-      try { await video.play(); } catch {}
+      try { await video.play(); } catch { }
       return;
     }
     if (!/^[A-Z0-9]{8,16}$/.test(requestedEpisodeId)) {
@@ -1935,7 +2064,7 @@
           request.headers['Content-Type'] = 'application/octet-stream';
           requestKinds.set('crbridge://license', { kind, target: 'cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine' });
         } else if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST ||
-                   type === shaka.net.NetworkingEngine.RequestType.SEGMENT) {
+          type === shaka.net.NetworkingEngine.RequestType.SEGMENT) {
           request.uris = originalUris.map((uri) => {
             try {
               const url = new URL(uri);
@@ -1946,7 +2075,7 @@
                 url.pathname.startsWith(episodePrefix);
               const isManifestListedCdnCandidate = url.hostname.endsWith('.crunchyrollcdn.com') &&
                 (type === shaka.net.NetworkingEngine.RequestType.MANIFEST ||
-                 type === shaka.net.NetworkingEngine.RequestType.SEGMENT);
+                  type === shaka.net.NetworkingEngine.RequestType.SEGMENT);
               if (url.protocol === 'https:' && (isEpisodePlaybackResource || isManifestListedCdnCandidate)) {
                 const proxied = `crbridge://resource?target=${encodeURIComponent(uri)}`;
                 const mapped = { kind, target: safeRequestTarget(uri), diagnosticUri: uri };
@@ -1954,7 +2083,7 @@
                 requestKinds.set(uri, mapped);
                 return proxied;
               }
-            } catch {}
+            } catch { }
             requestKinds.set(uri, { kind, target: safeRequestTarget(uri) });
             return uri;
           });
@@ -2054,7 +2183,7 @@
 
   function loadRemoteRoomMedia(state, serverTime = Date.now()) {
     const load = roomMediaLoadQueue.then(() => loadRemoteRoomMediaInternal(state, serverTime));
-    roomMediaLoadQueue = load.catch(() => {});
+    roomMediaLoadQueue = load.catch(() => { });
     return load;
   }
 
@@ -2063,9 +2192,9 @@
     let descriptor;
     try { descriptor = JSON.parse(state.mediaSnapshot.manifestUrlOrDescriptor); } catch { return; }
     if (descriptor?.version !== 1 || typeof descriptor.manifestUrl !== 'string' ||
-        typeof descriptor.bodyBase64 !== 'string' || !descriptor.bodyBase64) return;
+      typeof descriptor.bodyBase64 !== 'string' || !descriptor.bodyBase64) return;
     if (roomPlaybackLoaded && currentEpisodeId === state.episodeId &&
-        roomManifestDescriptor?.manifestUrl === descriptor.manifestUrl) return;
+      roomManifestDescriptor?.manifestUrl === descriptor.manifestUrl) return;
     if (!window.shaka && window.watchpartyShakaReady) await window.watchpartyShakaReady;
     if (!window.shaka || !shaka.Player.isBrowserSupported()) {
       status(window.watchpartyShakaError
@@ -2106,15 +2235,27 @@
         return;
       }
       if (type !== shaka.net.NetworkingEngine.RequestType.MANIFEST &&
-          type !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return;
-      for (const uri of request.uris || []) {
-        if (uri.startsWith('roommanifest://')) continue;
+        type !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return;
+      const kind = requestKind(type);
+      request.uris = (request.uris || []).map((uri) => {
+        if (uri.startsWith('roommanifest://') || uri.startsWith('roomresource://')) return uri;
         const url = new URL(uri);
-        if (url.protocol !== 'https:' || !url.hostname.endsWith('.crunchyrollcdn.com')) {
-          throw new Error('La sala rechazó un recurso multimedia fuera del CDN permitido.');
+        if (url.protocol !== 'https:') {
+          throw new Error('La sala rechazó un recurso multimedia con protocolo no permitido.');
         }
-        requestKinds.set(uri, { kind: requestKind(type), target: safeRequestTarget(uri) });
-      }
+        if (url.hostname.endsWith('.crunchyrollcdn.com')) {
+          requestKinds.set(uri, { kind, target: safeRequestTarget(uri) });
+          return uri;
+        }
+        if (url.hostname === 'www.crunchyroll.com') {
+          const proxied = `roomresource://resource?target=${encodeURIComponent(uri)}`;
+          const mapped = { kind, target: safeRequestTarget(uri) };
+          requestKinds.set(proxied, mapped);
+          requestKinds.set(uri, mapped);
+          return proxied;
+        }
+        throw new Error('La sala rechazó un recurso multimedia fuera de los hosts permitidos.');
+      });
     });
     player.addEventListener('error', (event) => {
       const error = event.detail || {};
@@ -2130,7 +2271,7 @@
     if (pendingPlayback) applyRoomPlayback(pendingPlayback.playback, pendingPlayback.serverTime);
     else if (state.playback) applyRoomPlayback(state.playback, serverTime);
     for (let index = 0; index < subtitleCatalog.length; index += 1) {
-      try { await loadExternalSubtitle(index); } catch {}
+      try { await loadExternalSubtitle(index); } catch { }
     }
     refreshTrackControls();
     if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
@@ -2146,7 +2287,7 @@
   void restoreSelectionFromRoom();
   connectionReady.then((ready) => {
     if (ready && !cachedSeasons.length) return restoreSelectionFromRoom();
-  }).catch(() => {});
+  }).catch(() => { });
   if (roomChannel) {
     roomChannel.addEventListener('message', (event) => {
       if (event.data?.type === 'ROOM_UPDATED' && event.data.payload) {

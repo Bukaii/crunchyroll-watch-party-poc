@@ -26,6 +26,7 @@ const ALLOWED_TYPES = new Set([
   "CR_LOCAL_BRIDGE_ROOM_SESSION",
   "CR_LOCAL_BRIDGE_ROOM_LICENSE_CHALLENGE",
   "CR_LOCAL_BRIDGE_ROOM_SUBTITLE_VTT",
+  "CR_LOCAL_BRIDGE_ROOM_RESOURCE",
 ]);
 
 window.addEventListener("message", async (event) => {

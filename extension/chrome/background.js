@@ -1318,6 +1318,27 @@ async function fetchRoomLicenseChallenge(message) {
   };
 }
 
+async function fetchRoomResource(message) {
+  const roomCode = sanitizeRoomCode(message?.roomCode);
+  if (!roomCode || typeof message?.targetUrl !== "string") {
+    return { ok: false, reason: "invalid_room_resource_request" };
+  }
+  const linked = await roomLinkedPlayback(roomCode);
+  if (!linked.ok) return linked;
+  const response = await fetchPlaybackResource({
+    sessionKey: linked.roomValue.sessionKey,
+    targetUrl: message.targetUrl,
+    resourceType: typeof message.resourceType === "string" ? message.resourceType : "",
+    method: typeof message.method === "string" ? message.method : "GET",
+    headers: message.headers && typeof message.headers === "object" ? message.headers : {},
+  });
+  return {
+    ...response,
+    roomCode,
+    requestId: typeof message.requestId === "string" ? message.requestId.slice(0, 120) : "",
+  };
+}
+
 async function fetchRoomSubtitleVtt(message) {
   const roomCode = sanitizeRoomCode(message?.roomCode);
   if (!roomCode || !Number.isInteger(message?.trackIndex) || message.trackIndex < 0 || message.trackIndex >= 80) {
@@ -1481,6 +1502,12 @@ async function handleRuntimeMessage(message, sender) {
     return fetchRoomSubtitleVtt(message).catch((error) => ({
       ok: false,
       reason: `${error?.name || "Error"}: ${error?.message || "room_subtitle_failed"}`,
+    }));
+  }
+  if (message.type === "CR_LOCAL_BRIDGE_ROOM_RESOURCE") {
+    return fetchRoomResource(message).catch((error) => ({
+      ok: false,
+      reason: `${error?.name || "Error"}: ${error?.message || "room_resource_failed"}`,
     }));
   }
   if (message.type === "CR_LOCAL_BRIDGE_LICENSE") {
