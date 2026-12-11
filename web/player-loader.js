@@ -35,7 +35,7 @@
       } catch (error) {
         const status = document.querySelector('#status');
         const playbackState = document.querySelector('#playback-state');
-        if (status) status.textContent = `${status.textContent}\\n${error.message} La sala y el chat siguen disponibles; la reproducción requiere Shaka.`.trim();
+        if (status) status.textContent = `${status.textContent}\n${error.message} La sala y el chat siguen disponibles; la reproducción requiere Shaka.`.trim();
         if (playbackState) playbackState.textContent = 'Sala disponible; reproductor no inicializado.';
       }
 
