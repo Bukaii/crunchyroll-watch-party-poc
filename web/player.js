@@ -1364,6 +1364,23 @@
       return String(uri).split('?')[0].slice(0, 120);
     }
   }
+  function diagnosticRequestUri(uri) {
+    if (typeof uri !== 'string' || !uri) return '';
+    try {
+      const parsed = new URL(uri);
+      if (parsed.protocol === 'crbridge:' && parsed.hostname === 'resource') {
+        const target = parsed.searchParams.get('target');
+        if (!target) return '';
+        const original = new URL(target);
+        if (original.protocol !== 'https:' ||
+            !(original.hostname === 'www.crunchyroll.com' || original.hostname.endsWith('.crunchyrollcdn.com'))) return '';
+        return original.href;
+      }
+      return uri;
+    } catch {
+      return '';
+    }
+  }
   function requestKind(type) {
     const kinds = shaka.net.NetworkingEngine.RequestType;
     return Object.entries(kinds).find(([, value]) => value === type)?.[0] || `tipo ${type}`;
@@ -1429,14 +1446,17 @@
     const data = Array.isArray(error?.data) ? error.data : [];
     const uri = typeof data[0] === 'string' ? data[0] : '';
     const mapped = uri ? requestKinds.get(uri) : null;
-    const target = mapped?.target || (uri ? safeRequestTarget(uri) : 'sin identificar');
-    const kind = mapped?.kind || (uri ? 'solicitud Shaka' : 'sin identificar');
-    const cause = data.find((item) => item && typeof item === 'object' && (item.name || item.message));
-    const causeText = cause ? `${cause.name || 'Error'}: ${cause.message || 'sin mensaje'}` : '';
-    const httpStatus = Number.isFinite(data[1]) ? ` · HTTP ${data[1]}` : '';
+    const diagnosticUri = mapped?.diagnosticUri || diagnosticRequestUri(uri);
+    const target = mapped?.target || (diagnosticUri ? safeRequestTarget(diagnosticUri) : (uri ? safeRequestTarget(uri) : 'sin identificar'));
     const requestType = Number.isFinite(data[4])
       ? Object.entries(shaka.net.NetworkingEngine.RequestType).find(([, value]) => value === data[4])?.[0]
       : '';
+    const kind = mapped?.kind || (uri.startsWith('crbridge://resource')
+      ? (requestType || 'RESOURCE')
+      : (uri ? 'solicitud Shaka' : 'sin identificar'));
+    const cause = data.find((item) => item && typeof item === 'object' && (item.name || item.message));
+    const causeText = cause ? `${cause.name || 'Error'}: ${cause.message || 'sin mensaje'}` : '';
+    const httpStatus = Number.isFinite(data[1]) ? ` · HTTP ${data[1]}` : '';
     const rawHeaders = data[3];
     const headerEntries = rawHeaders instanceof Map ? [...rawHeaders.entries()] : Object.entries(rawHeaders || {});
     const safeHeaderNames = new Set(['content-type', 'server', 'via', 'x-cache', 'x-request-id', 'x-amz-cf-pop', 'cf-ray']);
@@ -1445,7 +1465,7 @@
       .map(([name, value]) => `${String(name).toLowerCase()}=${value}`)
       .join(', ');
     const cloudFrontInfo = cloudFrontErrorClass(data[2]);
-    const policyInfo = cloudFrontPolicyInfo(mapped?.diagnosticUri || uri);
+    const policyInfo = cloudFrontPolicyInfo(diagnosticUri || uri);
     const signedUrlInfo = [cloudFrontInfo, policyInfo].filter(Boolean).join(' · ');
     return `Petición: ${kind}${requestType && kind === 'solicitud Shaka' ? ` (${requestType})` : ''} · ${target}${httpStatus}${responseInfo ? ` · ${responseInfo}` : ''}${signedUrlInfo ? ` · ${signedUrlInfo}` : ''}${causeText ? `\nDetalle del navegador: ${causeText}` : ''}`;
   }
