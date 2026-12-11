@@ -129,6 +129,68 @@ test('flujo WS_JOIN + REGISTER_SESSION + PLAYER_ACTION + chat + relay de licenci
   }
 });
 
+test('el relay elige al proveedor de extensión registrado más recientemente', async () => {
+  let clock = 1000;
+  const app = startWatchpartyServer({ port: 8897, now: () => clock });
+  await app.listen();
+  try {
+    const waitForType = (socket, expectedType) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`timeout waiting for ${expectedType}`)), 1200);
+      const onMessage = (event) => {
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.type !== expectedType) return;
+        clearTimeout(timer);
+        socket.removeEventListener('message', onMessage);
+        resolve(message);
+      };
+      socket.addEventListener('message', onMessage);
+    });
+    const connect = async () => {
+      const socket = new WebSocket('ws://127.0.0.1:8897/watchparty/ws', {
+        headers: { Origin: 'http://localhost:8080' },
+      });
+      await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
+      socket.send(JSON.stringify({ type: 'WS_JOIN', roomCode: 'R3L4Y9' }));
+      await waitForType(socket, 'ROOM_STATE');
+      return socket;
+    };
+    const oldProvider = await connect();
+    const requester = await connect();
+    const newProvider = await connect();
+    clock = 2000;
+    const oldRegistered = waitForType(oldProvider, 'SESSION_REGISTERED');
+    oldProvider.send(JSON.stringify({ type: 'REGISTER_SESSION', sessionToken: 'older-provider-session-token' }));
+    await oldRegistered;
+    clock = 3000;
+    const newRegistered = waitForType(newProvider, 'SESSION_REGISTERED');
+    newProvider.send(JSON.stringify({ type: 'REGISTER_SESSION', sessionToken: 'newer-provider-session-token' }));
+    await newRegistered;
+
+    const challengeReceived = waitForType(newProvider, 'LICENSE_CHALLENGE');
+    requester.send(JSON.stringify({ type: 'LICENSE_CHALLENGE', requestId: 'latest-provider', challengeBase64: 'AQID' }));
+    const challenge = await challengeReceived;
+    assert.equal(challenge.type, 'LICENSE_CHALLENGE');
+    assert.equal(challenge.requestId, 'latest-provider');
+    const responseReceived = waitForType(requester, 'LICENSE_RESPONSE');
+    newProvider.send(JSON.stringify({
+      type: 'LICENSE_RESPONSE',
+      requestId: 'latest-provider',
+      targetClientId: challenge.sourceClientId,
+      ok: true,
+      bodyBase64: 'BAUG',
+    }));
+    const response = await responseReceived;
+    assert.equal(response.type, 'LICENSE_RESPONSE');
+    assert.equal(response.ok, true);
+    oldProvider.close();
+    requester.close();
+    newProvider.close();
+  } finally {
+    await app.close();
+  }
+});
+
 test('rechazo de frames fragmentados', async () => {
   const app = startWatchpartyServer({ port: 8898 });
   await app.listen();

@@ -321,7 +321,7 @@
     return Math.max(0, base + Math.max(0, (serverTime - updatedAt) / 1000) * rate);
   }
 
-  function relayRoomLicenseChallenge(challengeBase64, timeoutMs = 45000) {
+  function relayRoomLicenseChallenge(challengeBase64, timeoutMs = 70000) {
     return new Promise((resolve, reject) => {
       const requestId = crypto.randomUUID();
       const timer = setTimeout(() => {
@@ -343,7 +343,7 @@
     });
   }
 
-  function relayRoomResourceChallenge(targetUrl, resourceType, headers, timeoutMs = 45000) {
+  function relayRoomResourceChallenge(targetUrl, resourceType, headers, timeoutMs = 70000) {
     return new Promise((resolve, reject) => {
       const requestId = crypto.randomUUID();
       const timer = setTimeout(() => {
@@ -390,7 +390,7 @@
         roomCode,
         requestId: message.requestId,
         challengeBase64: message.challengeBase64,
-      }, 45000);
+      }, 60000);
     } catch (error) {
       response = { ok: false, reason: error?.message || 'room_license_bridge_failed' };
     }
@@ -434,7 +434,7 @@
         targetUrl: message.targetUrl,
         resourceType: typeof message.resourceType === 'string' ? message.resourceType : '',
         headers: message.headers && typeof message.headers === 'object' ? message.headers : {},
-      }, 45000);
+      }, 60000);
     } catch (error) {
       response = { ok: false, reason: error?.message || 'room_resource_bridge_failed' };
     }

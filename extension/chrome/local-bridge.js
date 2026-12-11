@@ -41,10 +41,20 @@ window.addEventListener("message", async (event) => {
     window.postMessage({ type: `${type}_RESULT`, requestId, ok: true, ready: true }, event.origin);
     return;
   }
+  let timeoutId;
   try {
-    const result = await chrome.runtime.sendMessage({ type, ...payload });
-    window.postMessage({ type: `${type}_RESULT`, requestId, ...result }, event.origin);
+    const timeout = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("background_response_timeout")), 55_000);
+    });
+    const result = await Promise.race([
+      chrome.runtime.sendMessage({ type, ...payload }),
+      timeout,
+    ]);
+    window.postMessage({ type: `${type}_RESULT`, requestId, ...(result || { ok: false, reason: "empty_background_response" }) }, event.origin);
   } catch (error) {
-    window.postMessage({ type: `${type}_RESULT`, requestId, ok: false, reason: "extension_error" }, event.origin);
+    const reason = error?.message === "background_response_timeout" ? error.message : "extension_error";
+    window.postMessage({ type: `${type}_RESULT`, requestId, ok: false, reason }, event.origin);
+  } finally {
+    clearTimeout(timeoutId);
   }
 });

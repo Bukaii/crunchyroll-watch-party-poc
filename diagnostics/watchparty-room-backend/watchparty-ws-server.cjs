@@ -160,8 +160,35 @@ function startWatchpartyServer(options = {}) {
     }, skipSocket);
   }
 
+  function failPendingForClient(meta) {
+    if (!meta?.clientId) return;
+    for (const [requestId, pending] of pendingChallenges) {
+      if (pending.requesterClientId === meta.clientId) {
+        pendingChallenges.delete(requestId);
+      } else if (pending.providerClientId === meta.clientId) {
+        pendingChallenges.delete(requestId);
+        const requester = socketByClientId(pending.requesterClientId);
+        if (requester && !requester.destroyed) {
+          json(requester, { type: 'LICENSE_RESPONSE', roomCode: meta.roomCode, requestId, ok: false, reason: 'extension_provider_disconnected', serverTime: now() });
+        }
+      }
+    }
+    for (const [requestId, pending] of pendingResourceChallenges) {
+      if (pending.requesterClientId === meta.clientId) {
+        pendingResourceChallenges.delete(requestId);
+      } else if (pending.providerClientId === meta.clientId) {
+        pendingResourceChallenges.delete(requestId);
+        const requester = socketByClientId(pending.requesterClientId);
+        if (requester && !requester.destroyed) {
+          json(requester, { type: 'RESOURCE_RESPONSE', roomCode: meta.roomCode, requestId, ok: false, reason: 'extension_provider_disconnected', serverTime: now() });
+        }
+      }
+    }
+  }
+
   function closeClient(socket) {
     const meta = clients.get(socket);
+    failPendingForClient(meta);
     if (meta && meta.roomCode) {
       const roomCode = meta.roomCode;
       roomStore.leave(roomCode, meta.clientId);
@@ -196,6 +223,8 @@ function startWatchpartyServer(options = {}) {
 
       meta.roomCode = roomCode;
       meta.extensionVerified = false;
+      meta.sessionTokenDigest = '';
+      meta.sessionRegisteredAt = 0;
       roomStore.join(roomCode, meta.clientId);
       registerRoomClient(roomCode, socket);
 
@@ -223,6 +252,8 @@ function startWatchpartyServer(options = {}) {
         return;
       }
       meta.extensionVerified = true;
+      meta.sessionTokenDigest = crypto.createHash('sha256').update(token).digest('hex');
+      meta.sessionRegisteredAt = now();
       json(socket, { type: 'SESSION_REGISTERED', roomCode: meta.roomCode, serverTime: now() });
       broadcastPresence(meta.roomCode, socket);
       return;
@@ -295,11 +326,14 @@ function startWatchpartyServer(options = {}) {
         return;
       }
       const sockets = [...(rooms.get(meta.roomCode) || [])];
-      const providerSocket = sockets.find((candidate) => {
-        if (candidate === socket) return false;
-        const providerMeta = clients.get(candidate);
-        return Boolean(providerMeta?.extensionVerified);
-      });
+      const providerSocket = sockets
+        .filter((candidate) => {
+          if (candidate === socket || candidate.destroyed) return false;
+          const providerMeta = clients.get(candidate);
+          return Boolean(providerMeta?.extensionVerified && providerMeta.sessionTokenDigest);
+        })
+        .sort((left, right) =>
+          (clients.get(right)?.sessionRegisteredAt || 0) - (clients.get(left)?.sessionRegisteredAt || 0))[0] || null;
       if (!providerSocket) {
         json(socket, {
           type: 'LICENSE_RESPONSE',
@@ -315,7 +349,7 @@ function startWatchpartyServer(options = {}) {
       pendingChallenges.set(requestId, {
         requesterClientId: meta.clientId,
         providerClientId: providerMeta.clientId,
-        expiresAt: now() + 60000,
+        expiresAt: now() + 75000,
       });
       json(providerSocket, {
         type: 'LICENSE_CHALLENGE',
@@ -387,11 +421,14 @@ function startWatchpartyServer(options = {}) {
         return;
       }
       const sockets = [...(rooms.get(meta.roomCode) || [])];
-      const providerSocket = sockets.find((candidate) => {
-        if (candidate === socket) return false;
-        const providerMeta = clients.get(candidate);
-        return Boolean(providerMeta?.extensionVerified);
-      });
+      const providerSocket = sockets
+        .filter((candidate) => {
+          if (candidate === socket || candidate.destroyed) return false;
+          const providerMeta = clients.get(candidate);
+          return Boolean(providerMeta?.extensionVerified && providerMeta.sessionTokenDigest);
+        })
+        .sort((left, right) =>
+          (clients.get(right)?.sessionRegisteredAt || 0) - (clients.get(left)?.sessionRegisteredAt || 0))[0] || null;
       if (!providerSocket) {
         json(socket, {
           type: 'RESOURCE_RESPONSE',
@@ -407,7 +444,7 @@ function startWatchpartyServer(options = {}) {
       pendingResourceChallenges.set(requestId, {
         requesterClientId: meta.clientId,
         providerClientId: providerMeta.clientId,
-        expiresAt: now() + 60000,
+        expiresAt: now() + 75000,
       });
       json(providerSocket, {
         type: 'RESOURCE_CHALLENGE',
