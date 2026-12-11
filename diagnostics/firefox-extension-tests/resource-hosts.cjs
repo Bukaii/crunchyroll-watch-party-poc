@@ -29,7 +29,7 @@ function makeHarness(browserName) {
     storage: { session: storage, local: storage },
   };
   const context = vm.createContext({
-    [browserName]: api,
+    [browserName === "firefox" ? "browser" : "chrome"]: api,
     URL,
     URLSearchParams,
     AbortController,
