@@ -550,22 +550,35 @@ function extractSubtitleTracks(data) {
 async function requestPlaybackData(episodeId, locale, authorization) {
   const url = "https://www.crunchyroll.com/playback/v3/" +
     encodeURIComponent(episodeId) + "/web/firefox/play?locale=" + encodeURIComponent(locale);
-  const response = await fetch(url, {
-    method: "GET",
-    headers: { Authorization: authorization, Accept: "application/json" },
-    credentials: "omit",
-    cache: "no-store",
-  });
-  let data = null;
-  try { data = await response.json(); } catch {}
-  return {
-    ok: response.ok && data && typeof data === "object",
-    status: response.status,
-    data,
-    upstreamCode: response.headers.get("x-cr-error-code") || "",
-    upstreamMessage: typeof data?.reason === "string" ? data.reason.slice(0, 160) : "",
-    retryAfter: response.headers.get("retry-after") || "",
-  };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Authorization: authorization, Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    let data = null;
+    try { data = await response.json(); }
+    catch (error) {
+      if (controller.signal.aborted) throw new Error("playback_request_timeout");
+    }
+    return {
+      ok: response.ok && data && typeof data === "object",
+      status: response.status,
+      data,
+      upstreamCode: response.headers.get("x-cr-error-code") || "",
+      upstreamMessage: typeof data?.reason === "string" ? data.reason.slice(0, 160) : "",
+      retryAfter: response.headers.get("retry-after") || "",
+    };
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("playback_request_timeout");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function catalogRequest(path, params, authorization) {
