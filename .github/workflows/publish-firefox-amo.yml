@@ -70,7 +70,27 @@ jobs:
           };
 
           const addon = readJson(process.env.RUNNER_TEMP + '/amo-addon.json');
-          const publicVersion = addon.current_version?.version || '0.1.21';
+          const versions = [];
+          let nextUrl = 'https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/versions/?page_size=100';
+          let page = 1;
+          while (nextUrl) {
+            const response = execFileSync('curl', [
+              '--fail', '--location', '--silent', '--show-error',
+              '--retry', '5', '--retry-all-errors', '--retry-delay', '3', '--retry-max-time', '90',
+              nextUrl
+            ], { encoding: 'utf8' });
+            const data = JSON.parse(response);
+            versions.push(...(Array.isArray(data.results) ? data.results : []));
+            nextUrl = data.next || '';
+            page += 1;
+            if (page > 20) throw new Error('La paginación de AMO superó 20 páginas; se detiene para evitar una detección incompleta.');
+          }
+
+          const published = versions
+            .filter((item) => item.channel === 'listed' && item.file?.status === 'public')
+            .sort((left, right) => compare(left.version, right.version));
+          const publicVersion = published.at(-1)?.version || addon.current_version?.version || '0.1.21';
+
           const commits = execFileSync('git', ['log', '--reverse', '--format=%H', '--', 'extension/shared/copy.es.json'], { encoding: 'utf8' })
             .trim().split(/\\r?\\n/).filter(Boolean);
           const history = [];
@@ -101,14 +121,7 @@ jobs:
             process.exit(0);
           }
 
-          const versionsResponse = execFileSync('curl', [
-            '--fail', '--location', '--silent', '--show-error',
-            '--retry', '5', '--retry-all-errors', '--retry-delay', '3', '--retry-max-time', '90',
-            'https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/versions/?page_size=100'
-          ], { encoding: 'utf8' });
-          const versions = JSON.parse(versionsResponse).results || [];
-          const existing = versions.find((item) => item.version === next.version);
-
+          const existing = versions.find((item) => item.channel === 'listed' && item.version === next.version);
           if (existing) {
             const status = existing.file?.status || 'desconocido';
             if (status === 'public') {
