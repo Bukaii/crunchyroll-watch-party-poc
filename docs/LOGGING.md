@@ -29,6 +29,7 @@ La exportación conserva el timestamp ISO 8601, el identificador del evento y lo
 - `DRM`: solicitudes y respuestas de licencia, sin incluir su contenido.
 - `SALA`: participantes, presencia y disponibilidad de medios.
 - `SINCRONIZACIÓN`: sincronización de estado y posición.
+- `CATÁLOGO`: búsqueda y carga de temporadas y episodios.
 - `SISTEMA`: eventos generales que no encajan en otra categoría.
 
 ## Reglas
