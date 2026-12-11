@@ -851,20 +851,7 @@
     const qualityLevels = [...qualityByResolution.values()]
       .sort((left, right) => left.height - right.height || left.width - right.width);
     const durationSeconds = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-    let payloadBytes = 0;
-    for (let index = 0; index < subtitleCatalog.length; index += 1) {
-      try {
-        const result = await bridge('ROOM_SUBTITLE_VTT', { roomCode, trackIndex: index }, 45000);
-        if (!result.ok || result.format !== 'vtt' || typeof result.vtt !== 'string') continue;
-        if (payloadBytes + result.vtt.length > 8 * 1024 * 1024) break;
-        payloadBytes += result.vtt.length;
-        const source = subtitleCatalog[index] || {};
-        subtitleTracksForRoom.push({
-          trackIndex: index,
-          vtt: result.vtt,
-        });
-      } catch { }
-    }
+    const payloadBytes = 0;
     const sent = roomSocketSend({
       type: 'CATALOG_UPDATE',
       state: {
