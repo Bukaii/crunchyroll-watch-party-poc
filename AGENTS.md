@@ -6,11 +6,12 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - Mantén la POC de reproducción en `web/`, un directorio por navegador dentro de `extension/`, las pruebas de desarrollo aisladas de los paquetes instalables y la evidencia histórica en `docs/`.
 - El alcance actual incluye `Salas Sincronizadas / Watch Party` por fases: backend en tiempo real, puente de extensión y UI sincronizada.
 
-## Etapa actual: Salas Sincronizadas
-- Implementa backend de sala en `diagnostics/watchparty-room-backend/` con WebSocket y estado en memoria por `roomCode` con TTL de 10 minutos sin usuarios.
-- Mantén pruebas locales de salas en `diagnostics/watchparty-room-tests/`; cualquier `.cjs` nuevo ahí debe ejecutar con `node` sin dependencias externas.
+## Etapa actual: Auditoría y endurecimiento incremental de extensiones y salas
+- El alcance incluye `web/`, `extension/firefox/`, `extension/chrome/` y `diagnostics/watchparty-room-backend/`; conserva el estado de sala y su TTL de 10 minutos sin usuarios.
+- Mantén las pruebas locales en `diagnostics/firefox-extension-tests/` y `diagnostics/watchparty-room-tests/`; los `.cjs` nuevos deben ejecutar con `node` sin dependencias externas.
 - Conserva en el estado de sala `series`, `seasonId`, `episodeId`, `seasonsCache`, `episodesCache`, `playback`, `mediaSnapshot` y `lastActivityAt`.
-- En Fase 1 no modifiques `extension/firefox/`, `extension/chrome/` ni `web/` salvo orden explícita del usuario para avanzar de fase.
+- No elimines ni desactives captura de autenticación, renovación directa o mediante pestaña, relay de licencia, relay de recursos, sincronización de progreso ni caché sin aprobación explícita y análisis de dependencias.
+- Prioriza cambios que reduzcan exposición y refuercen validaciones sin alterar contratos funcionales; añade pruebas de regresión antes de modificar flujos de autenticación, licencia o recursos.
 
 ## Contrato del puente
 - El puente acepta solo `/web/player.html` en `localhost` o `127.0.0.1`, puertos `8080` y `8081`, y `https://bukaii.github.io/crunchyroll-watch-party-poc/player.html` según `README.md` y ambos manifiestos.
