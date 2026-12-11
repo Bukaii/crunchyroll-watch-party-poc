@@ -402,6 +402,25 @@ function allowedEpisode(value) {
   return typeof value === "string" && /^[A-Z0-9-]{8,40}$/i.test(value);
 }
 
+function initialManifestHost(value, depth = 0) {
+  if (!value || typeof value !== "object" || depth > 8) return "";
+  for (const key of ["url", "manifest_url", "manifestUrl", "stream_url"]) {
+    if (typeof value[key] !== "string" || !/\\.mpd(?:[?#]|$)|\\.m3u8(?:[?#]|$)/i.test(value[key])) continue;
+    try {
+      const url = new URL(value[key]);
+      const host = url.hostname.toLowerCase();
+      if (url.protocol === "https:" && (host === "www.crunchyroll.com" || host.endsWith(".crunchyrollcdn.com"))) {
+        return host;
+      }
+    } catch {}
+  }
+  for (const child of Object.values(value)) {
+    const host = initialManifestHost(child, depth + 1);
+    if (host) return host;
+  }
+  return "";
+}
+
 function manifestAllowedHosts(bytes, fallbackUrl) {
   const allowed = new Set();
   try {
@@ -1017,7 +1036,7 @@ async function fetchPlayback(message) {
       usesStreamLimits: data?.session?.usesStreamLimits === true,
       episodeId: message.episodeId,
       createdAt: Date.now(),
-      allowedHosts: [],
+      allowedHosts: [initialManifestHost(data)].filter(Boolean),
       versions,
       subtitleTracks,
     },
