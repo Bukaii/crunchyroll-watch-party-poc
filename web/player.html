@@ -118,8 +118,11 @@
           <p id="playback-state" class="playback-state" role="status" aria-live="polite">Preparado para reproducir</p>
         </div>
         <details class="log-panel">
-          <summary>Registro técnico</summary>
-          <pre id="status" class="technical-status">Esperando una prueba.</pre>
+          <div class="log-toolbar">
+            <summary>Registro técnico</summary>
+            <button id="copy-logs" class="copy-logs-button" type="button">Copiar registros</button>
+          </div>
+          <pre id="status" class="technical-status" aria-live="polite">Esperando eventos técnicos.</pre>
         </details>
       </section>
       </section>
