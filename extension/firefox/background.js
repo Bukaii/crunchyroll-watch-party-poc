@@ -29,6 +29,11 @@ const CATALOG_CACHE_MAX_ENTRIES = 200;
 const CATALOG_CACHE_PREFIX = "catalogCache:";
 const LEGACY_CATALOG_CACHE_PREFIX = "volatileCatalogCache:";
 const MAX_RESOURCE_BYTES = 12 * 1024 * 1024;
+const MEDIA_RESOURCE_CACHE_NAME = "watchparty-media-resources-v1";
+const MEDIA_RESOURCE_CACHE_INDEX_KEY = "volatileMediaResourceCacheIndex";
+const MEDIA_RESOURCE_CACHE_TTL_MS = 5 * 60 * 1000;
+const MEDIA_RESOURCE_CACHE_MAX_BYTES = 256 * 1024 * 1024;
+const MEDIA_RESOURCE_CACHE_MAX_ENTRIES = 256;
 const LICENSE_URL = "https://cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine";
 const TOKEN_URL = "https://www.crunchyroll.com/auth/v1/token";
 const LOCAL_ORIGINS = new Set([
@@ -1138,19 +1143,153 @@ async function fetchLicense(message) {
   };
 }
 
+async function mediaResourceCacheRequest(playback, message, target, headers) {
+  const identity = [
+    message.sessionKey,
+    playback.episodeId,
+    message.resourceType,
+    target.href,
+    headers.range || "",
+    headers["if-range"] || "",
+    headers.accept || headers.Accept || "*/*",
+  ].join("\n");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+  const hash = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
+  return new Request("https://watchparty-media-cache.invalid/" + hash);
+}
+
+async function getCachedPlaybackResource(playback, message, target, headers) {
+  if (message.localCache === false || !["MANIFEST", "SEGMENT"].includes(message.resourceType) ||
+      typeof caches === "undefined" || !crypto?.subtle) return null;
+  try {
+    const cache = await caches.open(MEDIA_RESOURCE_CACHE_NAME);
+    const key = await mediaResourceCacheRequest(playback, message, target, headers);
+    const cached = await cache.match(key);
+    if (!cached) return null;
+
+    const expiresAt = Number(cached.headers.get("x-watchparty-expires-at"));
+    const cachedEpisodeId = cached.headers.get("x-watchparty-episode-id");
+    const cachedSessionKey = cached.headers.get("x-watchparty-session-key");
+    if (!Number.isFinite(expiresAt) || Date.now() >= expiresAt ||
+        cachedEpisodeId !== playback.episodeId || cachedSessionKey !== message.sessionKey) {
+      await cache.delete(key);
+      await removeMediaResourceCacheIndexEntry(key.url);
+      return null;
+    }
+
+    const bytes = new Uint8Array(await cached.arrayBuffer());
+    const responseHeaders = {};
+    for (const name of ["content-type", "content-range", "accept-ranges", "content-length"]) {
+      const value = cached.headers.get(name);
+      if (value) responseHeaders[name] = value;
+    }
+    const storedAt = Number(cached.headers.get("x-watchparty-stored-at"));
+    return {
+      ok: true,
+      status: cached.status,
+      finalUrl: cached.headers.get("x-watchparty-final-url") || target.href,
+      headers: responseHeaders,
+      edgeDiagnostics: {},
+      bodyBase64: bytesToBase64(bytes),
+      upstreamCode: "",
+      retryAfter: "",
+      cacheHit: true,
+      cacheAgeSeconds: Number.isFinite(storedAt) ? Math.max(0, Math.floor((Date.now() - storedAt) / 1000)) : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function removeMediaResourceCacheIndexEntry(cacheKeyUrl) {
+  try {
+    const values = await browser.storage.session.get(MEDIA_RESOURCE_CACHE_INDEX_KEY);
+    const index = Array.isArray(values[MEDIA_RESOURCE_CACHE_INDEX_KEY])
+      ? values[MEDIA_RESOURCE_CACHE_INDEX_KEY]
+      : [];
+    await browser.storage.session.set({
+      [MEDIA_RESOURCE_CACHE_INDEX_KEY]: index.filter((item) => item?.key !== cacheKeyUrl),
+    });
+  } catch { }
+}
+
+async function cachePlaybackResource(playback, message, target, headers, response, bytes) {
+  if (message.localCache === false || !["MANIFEST", "SEGMENT"].includes(message.resourceType) ||
+      !response.ok || ![200, 206].includes(response.status) ||
+      bytes.byteLength === 0 || bytes.byteLength > MAX_RESOURCE_BYTES ||
+      typeof caches === "undefined" || !crypto?.subtle) return false;
+  try {
+    const cache = await caches.open(MEDIA_RESOURCE_CACHE_NAME);
+    const key = await mediaResourceCacheRequest(playback, message, target, headers);
+    const now = Date.now();
+    const expiresAt = now + MEDIA_RESOURCE_CACHE_TTL_MS;
+    const storedHeaders = new Headers();
+    for (const name of ["content-type", "content-range", "accept-ranges", "content-length"]) {
+      const value = response.headers.get(name);
+      if (value) storedHeaders.set(name, value);
+    }
+    storedHeaders.set("x-watchparty-stored-at", String(now));
+    storedHeaders.set("x-watchparty-expires-at", String(expiresAt));
+    storedHeaders.set("x-watchparty-episode-id", playback.episodeId);
+    storedHeaders.set("x-watchparty-session-key", message.sessionKey);
+    storedHeaders.set("x-watchparty-final-url", response.url || target.href);
+    await cache.put(key, new Response(bytes, {
+      status: response.status,
+      statusText: response.statusText || "",
+      headers: storedHeaders,
+    }));
+
+    const values = await browser.storage.session.get(MEDIA_RESOURCE_CACHE_INDEX_KEY);
+    const current = Array.isArray(values[MEDIA_RESOURCE_CACHE_INDEX_KEY])
+      ? values[MEDIA_RESOURCE_CACHE_INDEX_KEY]
+      : [];
+    const kept = current.filter((item) =>
+      item?.key !== key.url && Number.isFinite(item?.storedAt) &&
+      now - item.storedAt < MEDIA_RESOURCE_CACHE_TTL_MS);
+    const expired = current.filter((item) =>
+      item?.key !== key.url && (!Number.isFinite(item?.storedAt) ||
+        now - item.storedAt >= MEDIA_RESOURCE_CACHE_TTL_MS));
+    for (const item of expired) {
+      if (typeof item.key === "string") await cache.delete(new Request(item.key));
+    }
+    kept.push({ key: key.url, size: bytes.byteLength, storedAt: now });
+    kept.sort((left, right) => left.storedAt - right.storedAt);
+    let totalBytes = kept.reduce((total, item) => total + item.size, 0);
+    while (kept.length > MEDIA_RESOURCE_CACHE_MAX_ENTRIES ||
+        totalBytes > MEDIA_RESOURCE_CACHE_MAX_BYTES) {
+      const oldest = kept.shift();
+      if (oldest?.key) await cache.delete(new Request(oldest.key));
+      totalBytes -= oldest?.size || 0;
+    }
+    await browser.storage.session.set({ [MEDIA_RESOURCE_CACHE_INDEX_KEY]: kept });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function clearMediaResourceCache() {
+  try {
+    if (typeof caches !== "undefined") await caches.delete(MEDIA_RESOURCE_CACHE_NAME);
+  } catch { }
+  try { await browser.storage.session.remove(MEDIA_RESOURCE_CACHE_INDEX_KEY); } catch { }
+}
+
 async function fetchPlaybackResource(message) {
   if (typeof message.sessionKey !== "string" || !/^[0-9a-f-]{36}$/i.test(message.sessionKey)) {
     throw new Error("invalid_resource_session");
   }
   let target;
   try { target = new URL(message.targetUrl); } catch { throw new Error("invalid_resource_url"); }
-  const storageKey = `${PLAYBACK_PREFIX}${message.sessionKey}`;
+  const storageKey = PLAYBACK_PREFIX + message.sessionKey;
   const playback = (await browser.storage.session.get(storageKey))[storageKey];
-  if (!playback || !allowedEpisode(playback.episodeId) || Date.now() - playback.createdAt > MAX_PLAYBACK_SESSION_MS) {
+  if (!playback || !allowedEpisode(playback.episodeId) ||
+      !Number.isFinite(playback.createdAt) || Date.now() < playback.createdAt ||
+      Date.now() - playback.createdAt > MAX_PLAYBACK_SESSION_MS) {
     await browser.storage.session.remove(storageKey);
     return { ok: false, reason: "playback_session_expired" };
   }
-  const expectedPrefix = `/playback/v2/manifest/${playback.episodeId}/`;
+  const expectedPrefix = "/playback/v2/manifest/" + playback.episodeId + "/";
   const isPrimaryHostResource = target.hostname === "www.crunchyroll.com" &&
     target.pathname.startsWith(expectedPrefix);
   const isInitialManifestCdn = message.resourceType === "MANIFEST" &&
@@ -1161,8 +1300,7 @@ async function fetchPlaybackResource(message) {
     return { ok: false, reason: "resource_host_or_path_not_allowed" };
   }
   if (message.method && message.method !== "GET") return { ok: false, reason: "resource_method_not_allowed" };
-  const cooldown = await activeRequestCooldown();
-  if (cooldown) return cooldown;
+
   const headers = { Accept: "*/*" };
   if (isPrimaryHostResource) {
     const auth = await getCurrentAuth();
@@ -1170,11 +1308,18 @@ async function fetchPlaybackResource(message) {
     headers.Authorization = auth.authorization;
   }
   for (const [name, value] of Object.entries(message.headers || {})) {
-    if (["range", "if-range", "accept"].includes(name.toLowerCase()) &&
+    const normalizedName = name.toLowerCase();
+    if (["range", "if-range", "accept"].includes(normalizedName) &&
         typeof value === "string" && value.length < 512 && !/[\r\n\x00-\x1F]/.test(value)) {
-      headers[name] = value;
+      headers[normalizedName] = value;
     }
   }
+
+  const cached = await getCachedPlaybackResource(playback, message, target, headers);
+  if (cached) return cached;
+
+  const cooldown = await activeRequestCooldown();
+  if (cooldown) return cooldown;
   const response = await fetch(target.href, {
     method: "GET",
     headers,
@@ -1198,6 +1343,8 @@ async function fetchPlaybackResource(message) {
       });
     }
   }
+  await cachePlaybackResource(playback, message, target, headers, response, bytes);
+
   const responseHeaders = {};
   for (const name of ["content-type", "content-range", "accept-ranges", "content-length"]) {
     const value = response.headers.get(name);
@@ -1392,6 +1539,7 @@ async function fetchRoomResource(message) {
     resourceType: typeof message.resourceType === "string" ? message.resourceType : "",
     method: typeof message.method === "string" ? message.method : "GET",
     headers: message.headers && typeof message.headers === "object" ? message.headers : {},
+    localCache: false,
   });
   return {
     ...response,
@@ -1497,11 +1645,13 @@ async function forgetStoredState() {
     key.startsWith(ROOM_SESSION_PREFIX) ||
     key.startsWith(CATALOG_CACHE_PREFIX) || key.startsWith(LEGACY_CATALOG_CACHE_PREFIX) ||
     key === PROGRESS_PENDING_KEY || key === PROGRESS_COMPLETIONS_KEY ||
-    key === PROGRESS_ACCOUNT_KEY || key === PROGRESS_ACCOUNT_RETRY_KEY));
+    key === PROGRESS_ACCOUNT_KEY || key === PROGRESS_ACCOUNT_RETRY_KEY ||
+    key === MEDIA_RESOURCE_CACHE_INDEX_KEY));
   if (browser.storage.local && typeof browser.storage.local.remove === "function") {
     const localValues = await browser.storage.local.get(null);
     await browser.storage.local.remove(Object.keys(localValues).filter((key) => key.startsWith(CATALOG_CACHE_PREFIX)));
   }
+  await clearMediaResourceCache();
   lastRefreshMethod = "";
   return { ok: true, released, releaseFailures, skippedReleaseForCooldown: Boolean(cooldown) };
 }
