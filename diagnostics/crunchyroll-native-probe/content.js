@@ -132,7 +132,7 @@
     host.remove();
   });
   document.documentElement.appendChild(host);
-  observer = new MutationObserver(scheduleScan);
+  observer = new MutationObserver(records => {\n    if (records.some(record => !host.contains(record.target))) scheduleScan();\n  });
   observer.observe(document.documentElement, { childList: true, subtree: true });
   timer = setInterval(() => { if (!selected || !selected.isConnected) scan(); else render(); }, 750);
   scan();
