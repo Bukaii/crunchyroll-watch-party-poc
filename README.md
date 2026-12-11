@@ -1,83 +1,120 @@
-# Crunchyroll Watch Party POC
+# watchparty.
 
-Reproductor web local con Shaka Player y Widevine, conectado a la sesión de Firefox mediante un complemento. La reproducción usa la cuenta y el servicio oficiales del usuario.
+Proyecto experimental para ver Crunchyroll en salas compartidas. Cada participante abre el reproductor y utiliza su propia cuenta y su propia extensión; el servidor coordina la sala y retransmite solicitudes entre participantes cuando hace falta. No aloja episodios ni sustituye el servicio de Crunchyroll.
 
-## Estado
+## Estado del proyecto
 
-| N.º | Área | Estado | Resultado comprobado | Evidencia |
-| ---: | --- | --- | --- | --- |
-| 01 | Reproducción | Confirmado por el usuario | El episodio se reprodujo en Firefox desde la página local con Shaka y Widevine. | [Resumen](docs/RESULTADOS_POC.md#reproducción-de-la-poc) |
-| 02 | Audio | Confirmado por el usuario | Se cambiaron y reprodujeron las versiones japonesa, inglesa y tamil. | [Resumen](docs/RESULTADOS_POC.md#reproducción-de-la-poc) |
-| 03 | Subtítulos | Confirmado por el usuario | Se cargaron y seleccionaron subtítulos; el estilo visual se ajustó en la POC. | [Resumen](docs/RESULTADOS_POC.md#reproducción-de-la-poc) |
-| 04 | Búsqueda y episodios | Usado en la POC | Se buscaron series y se cargaron temporadas y episodios. La restauración desde un enlace directo aún no se confirmó tras los últimos cambios. | [Resumen](docs/RESULTADOS_POC.md#búsqueda-y-episodios) |
-| 05 | Sesión | Captura confirmada; renovación no verificada | El bearer capturado permitió el playback. La renovación automática al caducar no se ha confirmado en Firefox real. | [Resumen](docs/RESULTADOS_POC.md#sesión-y-renovación) |
-| 06 | Límite 4294 | Bloqueo local implementado | Crunchyroll devolvió 4294 y un intervalo de espera. El código pausa solicitudes de la POC durante ese intervalo; el acceso oficial seguía limitado en el último reporte. | [Resumen](docs/RESULTADOS_POC.md#límite-de-solicitudes) |
-| 07 | Controles y preferencias | Implementados | Selector de calidad, audio y subtítulos; preferencias de pistas guardadas en el navegador; el popup pausa/reactiva el complemento y borra su sesión temporal al apagarlo. | [Código](web/player.js) |
-| 08 | Salas y sincronización | No implementadas | Esta versión es un reproductor local de una sola persona; no incluye salas, chat ni sincronización entre espectadores. | [Interfaz](web/player.html) |
+Los estados de esta tabla tienen un significado único:
 
-Los estados distinguen observaciones del usuario de comprobaciones locales; no implican una nueva prueba de regresión de cada función.
+- **Implementado:** existe en el código; no implica que se haya validado en navegadores reales.
+- **Verificado (automatizado):** hay pruebas automatizadas que cubren el comportamiento indicado.
+- **Pendiente de validación real:** falta comprobar el flujo completo con navegadores, cuentas y sesiones reales.
 
-## Descargas
+| Área | Estado | Alcance |
+| --- | --- | --- |
+| Reproductor y catálogo | Implementado | Búsqueda de series, temporadas y episodios; reproducción con Shaka Player; selección de audio, subtítulos y calidad. |
+| Extensión Firefox | Implementado | Conecta el reproductor con la sesión propia de Crunchyroll y gestiona las solicitudes que necesita el playback. |
+| Extensión Chrome | Implementado | Port basado en Manifest V3 con el mismo contrato funcional del puente Firefox. |
+| Salas, presencia y chat | Verificado (automatizado) | Crear o unirse mediante un código, registrar participantes, compartir mensajes y mantener el estado de la sala. |
+| Sincronización de reproducción | Verificado (automatizado) | Distribución de acciones de reproducción y preferencias de subtítulos y calidad. |
+| Relay de licencias y recursos | Verificado (automatizado) | Reenvío de challenges y respuestas entre participantes con extensión registrada; incluye pruebas de ida y vuelta de recursos. |
+| Flujo completo entre navegadores reales | Pendiente de validación real | Las pruebas del servidor no sustituyen una sesión de reproducción compartida en Firefox y Chrome reales. |
+| Despliegue y disponibilidad del servidor de salas | Pendiente de validación real | El cliente permite configurar el endpoint WebSocket; la publicación de archivos estáticos en GitHub Pages no demuestra que el servicio WebSocket esté disponible. |
 
-La última versión estable está disponible en [GitHub Releases](https://github.com/Bukaii/crunchyroll-watch-party-poc/releases/latest). Para Firefox, descarga el archivo `.xpi` desde la sección **Assets** de la versión más reciente. El paquete se publica después de comprobar que coincide con la versión aprobada y firmada en Mozilla Add-ons.
+La verificación automatizada cubre el protocolo y el comportamiento del backend aislado. No debe interpretarse como prueba de reproducción DRM de extremo a extremo ni como certificación de compatibilidad de Chrome o Firefox.
 
-## Ejecutar localmente
+## Cómo usarlo
 
-1. En Firefox, abre `about:debugging#/runtime/this-firefox` y carga `extension/firefox/manifest.json` como complemento temporal.
-2. Desde la raíz del repositorio, inicia el servidor:
+### Requisitos
+
+- Firefox o Chrome actualizado.
+- Una cuenta propia de Crunchyroll con acceso al episodio.
+- La extensión correspondiente instalada y activada en cada participante.
+- Un endpoint WebSocket de Watch Party accesible por todos los participantes. En páginas HTTPS debe ser `wss://`.
+
+### Acceso
+
+La página publicada está en:
+
+- [watchparty. en GitHub Pages](https://bukaii.github.io/crunchyroll-watch-party-poc/)
+
+Para entrar en una sala, una persona crea una sala y comparte el código de seis caracteres. Los demás introducen ese código para unirse. Cada participante debe abrir el reproductor con su propia sesión y extensión.
+
+El cliente permite indicar el endpoint WebSocket mediante el parámetro `ws` de la URL o mediante `window.WATCHPARTY_WS_URL`. Si no se configura, utiliza `ws://127.0.0.1:8787/watchparty/ws` en desarrollo local y `wss://bukaii.github.io/watchparty/ws` desde una página HTTPS. La URL predeterminada no garantiza por sí sola que el servicio esté desplegado o disponible.
+
+## Desarrollo local
+
+1. Clona el repositorio y carga la extensión temporal correspondiente:
+   - Firefox: abre `about:debugging#/runtime/this-firefox` y carga `extension/firefox/manifest.json`.
+   - Chrome: abre `chrome://extensions`, activa el modo para desarrolladores y carga sin empaquetar el directorio `extension/chrome/`.
+2. Desde la raíz del repositorio, inicia el servidor estático:
 
    ```powershell
    python -m http.server 8080 --bind 127.0.0.1
    ```
 
-3. Inicia sesión en Crunchyroll en ese mismo perfil de Firefox y abre <http://localhost:8080/web/player.html>.
+3. Inicia el backend WebSocket de salas en otra terminal:
 
-Al pie del reproductor está el enlace discreto **Pruebas**. Abre el mismo reproductor en modo de prueba con fragmentos de *Sita Sings the Blues* y de los episodios 3 y 4 de *Morevna*, asignados a temporadas y episodios. Los archivos se cargan desde `web/assets/lab/` sin consultar servicios de streaming; las fuentes y licencias están en [atribuciones](web/assets/lab/ATTRIBUTION.md). Al escribir una búsqueda de anime, vuelve al modo normal de Crunchyroll.
+   ```powershell
+   node -e "require('./diagnostics/watchparty-room-backend/watchparty-ws-server.cjs').startWatchpartyServer({host:'127.0.0.1',port:8787}).listen()"
+   ```
 
-El puente también acepta `127.0.0.1` y el puerto `8081`. El complemento temporal se elimina al cerrar Firefox.
+4. Abre <http://localhost:8080/>. Para desarrollo local, el reproductor usa el WebSocket de `127.0.0.1:8787` por defecto.
 
-## Publicación en GitHub Pages
+El backend de salas mantiene el estado en memoria y elimina las salas diez minutos después de quedar sin participantes. No es un servicio persistente ni un despliegue multiinstancia.
 
-El workflow [Deploy GitHub Pages](.github/workflows/deploy-pages.yml) valida ambos complementos y publica `player.html`, los scripts/estilos y los fragmentos de prueba al hacer push a `main` o al ejecutarlo manualmente. La página queda en <https://bukaii.github.io/crunchyroll-watch-party-poc/player.html>. Firefox y Chrome admiten ese origen solo en la ruta del reproductor; las rutas locales siguen habilitadas. La primera vez, configura **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+## Arquitectura
 
-Para cargar la variante Chrome durante desarrollo, abre `chrome://extensions`, activa **Modo de desarrollador** y pulsa **Cargar descomprimida** sobre `extension/chrome/`. Esta variante usa Manifest V3 y todavía no se ha probado en Chrome real; cargarla para desarrollo no implica aprobación de Chrome Web Store.
+- `web/`: página de salas, reproductor Shaka, controles, catálogo, chat, sincronización y registros técnicos.
+- `extension/firefox/`: extensión Firefox (Manifest V2) y puente con el reproductor.
+- `extension/chrome/`: extensión Chrome (Manifest V3) y puente equivalente.
+- `extension/shared/`: textos, metadatos y configuración compartida entre navegadores.
+- `diagnostics/watchparty-room-backend/`: servidor WebSocket y almacenamiento en memoria de las salas.
+- `diagnostics/watchparty-room-tests/`: pruebas del estado de sala, sincronización, chat y relay.
+- `diagnostics/firefox-extension-tests/`: pruebas automatizadas del comportamiento del puente Firefox.
+- `docs/ACTIONS.md`: workflows de CI y publicación.
+- `docs/LOGGING.md`: contrato de los registros técnicos.
+- `docs/PRIVACIDAD_EXTENSION.md`: tratamiento de datos y permisos de las extensiones.
 
-## Flujo técnico
+### Flujo de reproducción y sala
 
-1. El complemento observa solicitudes oficiales de `/accounts/v1/me` y `/playback/v3/{id}/web/{cliente}/play`, y conserva el encabezado bearer en `browser.storage.session`. La página local no recibe ese valor.
-2. Al solicitar un episodio, el complemento pide los datos de playback y mantiene los tokens de esa sesión en el almacenamiento temporal de Firefox. El catálogo se cachea sin credenciales en el perfil durante 24 horas para búsquedas, 7 días para temporadas y 12 horas para episodios; una respuesta vencida puede reutilizarse durante fallos o cooldown hasta 30 días. Los enlaces con episodio no inician playback automáticamente al recargar.
-3. Shaka carga el manifiesto y los segmentos. El complemento limita los destinos a Crunchyroll y a los CDN anunciados por la sesión, y no adjunta el bearer a los segmentos CDN.
-4. Shaka envía el desafío EME al complemento; Firefox entrega la respuesta al CDM Widevine. La POC no extrae claves DRM.
-5. Ante `429`/`4294` de catálogo, playback, liberación, licencia o recursos, el complemento respeta `Retry-After` y persiste localmente la pausa para bloquear nuevas solicitudes de playback y catálogo no cacheado incluso tras reiniciar Firefox. También serializa inicios de playback simultáneos entre pestañas del mismo perfil.
-6. El progreso se guarda por primera vez a los dos minutos y luego en lotes como máximo cada diez minutos por perfil (hasta seis veces por hora). También se intenta guardar al pausar, salir de la pestaña o cambiar de episodio. Al terminar el video se encola una marca de visto, con una separación mínima de dos minutos. Los eventos del reproductor se leen localmente; no producen una petición por segundo. Las escrituras respetan el cooldown y se agrupan entre pestañas del perfil.
+1. Cada extensión observa solicitudes concretas de Crunchyroll y conserva temporalmente las credenciales necesarias en el almacenamiento de sesión del navegador. No las entrega a la página del reproductor.
+2. El reproductor solicita catálogo y datos de playback a través de la extensión.
+3. Shaka Player utiliza el CDM Widevine del navegador para el procesamiento DRM. El proyecto no extrae ni almacena claves DRM.
+4. Los participantes se conectan al servidor WebSocket con un código de sala. El servidor mantiene presencia, catálogo compartido, estado de reproducción y metadatos multimedia.
+5. Las solicitudes de licencia y recursos que requieren una sesión de Crunchyroll se retransmiten a un participante con extensión registrada. Cada participante necesita su propia extensión y sesión.
+6. El progreso de reproducción se sincroniza con la cuenta de Crunchyroll mediante la extensión, respetando los intervalos y límites implementados.
 
-## Archivos principales
+## Pruebas y validación
 
-| Ruta | Contenido |
-| --- | --- |
-| `web/` | Página, reproductor Shaka, controles y estilos. |
-| `web/player-test-mode.js` | Catálogo local y modo de prueba integrados en la página principal. |
-| `.github/workflows/deploy-pages.yml` | Validación y publicación de `web/` en GitHub Pages. |
-| `extension/firefox/README.md`, `extension/chrome/README.md` | Orígenes admitidos e instalación por navegador. |
-| `extension/firefox/` | Complemento Firefox y configuración AMO. |
-| `extension/chrome/` | Port Chrome MV3 del complemento; aún requiere prueba en Chrome real. |
-| `extension/icons/` | Marca vectorial y generador de iconos PNG para ambos navegadores. |
-| `diagnostics/firefox-extension-tests/` | Pruebas locales del background y el puente Firefox. |
-| `diagnostics/` | Experimentos aislados que no forman parte del flujo de reproducción. |
-| `docs/RESULTADOS_POC.md` | Evidencia e historial de las pruebas. |
+Las pruebas automatizadas se ejecutan con Node.js, sin dependencias externas para los tests `.cjs` de las carpetas indicadas:
 
-Comprobaciones locales disponibles:
+- `diagnostics/firefox-extension-tests/`
+- `diagnostics/watchparty-room-tests/`
 
-```powershell
-node --check web/player.js
-node --check web/player-controls.js
-node --check extension/firefox/background.js
-node --check extension/chrome/background.js
-node diagnostics/firefox-extension-tests/auth-refresh.cjs
-node diagnostics/firefox-extension-tests/local-origin.cjs
-node diagnostics/firefox-extension-tests/toggle.cjs
-```
+La validación de CI también comprueba la sintaxis de JavaScript, los manifiestos de ambos navegadores, la coherencia de versiones, la integridad de recursos web y los archivos necesarios para Pages.
 
-## Alcance y licencia
+Para ejecutar localmente la validación completa definida por el repositorio, usa en PowerShell el comando de **Validación obligatoria antes de finalizar** de [AGENTS.md](AGENTS.md). Ese comando es la referencia; no mantengas una lista manual de pruebas distinta en este README.
 
-Proyecto independiente, no afiliado ni respaldado por Crunchyroll. No incluye ni aloja episodios; el acceso y playback dependen de Crunchyroll y de los permisos de la cuenta. La [licencia MIT](LICENSE) cubre el código y la documentación originales de este repositorio, no marcas, servicios, contenido ni dependencias de terceros.
+## GitHub Actions y versiones
+
+Los workflows propios siguen los prefijos `CI | acción` y `Release | acción`:
+
+- **CI | Validar y desplegar GitHub Pages:** valida el código y publica el reproductor estático.
+- **Release | Enviar versiones de Firefox a Mozilla AMO:** envía en orden las versiones que AMO todavía no recibió y comprueba su estado.
+- **Release | Publicar versiones aprobadas en GitHub:** recupera las versiones públicas de AMO, crea o completa sus GitHub Releases y conserva el XPI firmado.
+
+Los disparadores, intervalos, secretos y condiciones de publicación están documentados en [docs/ACTIONS.md](docs/ACTIONS.md). Una versión enviada a AMO no equivale a una versión aprobada y pública. Las descargas oficiales se encuentran en [GitHub Releases](https://github.com/Bukaii/crunchyroll-watch-party-poc/releases/latest); para Firefox, utiliza el XPI adjunto a una versión publicada.
+
+## Seguridad y privacidad
+
+- Cada participante debe usar su propia cuenta y su propia extensión.
+- No se deben guardar en el repositorio tokens Bearer, cookies, credenciales Basic, challenges, respuestas de licencia, manifiestos firmados ni segmentos.
+- Las credenciales observadas permanecen en el almacenamiento de sesión del navegador; los registros técnicos no deben incluir credenciales ni material DRM.
+- No se extraen, almacenan ni reproducen claves DRM ni contenido protegido.
+- Los destinos de red y permisos de las extensiones se limitan a los servicios de Crunchyroll, licencias, CDN y recursos necesarios para el playback.
+- Consulta [docs/PRIVACIDAD_EXTENSION.md](docs/PRIVACIDAD_EXTENSION.md) y [docs/LOGGING.md](docs/LOGGING.md) para los detalles.
+
+## Licencia y marcas
+
+Proyecto independiente, no afiliado, autorizado ni respaldado por Crunchyroll. Crunchyroll, sus marcas y su contenido pertenecen a sus respectivos titulares. El proyecto no aloja episodios ni ofrece una biblioteca propia. La licencia [MIT](LICENSE) cubre únicamente el código y la documentación originales de este repositorio, no las marcas, servicios, contenido ni dependencias de terceros.
