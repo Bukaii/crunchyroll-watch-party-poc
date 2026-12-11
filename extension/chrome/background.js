@@ -1286,7 +1286,7 @@ async function restoreRoomSessionFromCache(message) {
     return { ok: false, reason: "room_session_cache_miss" };
   }
 
-  const playbackKey = `PLAYBACK_PREFIX${roomValue.sessionKey}`;
+  const playbackKey = `${PLAYBACK_PREFIX}${roomValue.sessionKey}`;
   const playback = (await chrome.storage.session.get(playbackKey))[playbackKey];
   const now = Date.now();
   if (!playback || playback.episodeId !== episodeId || playback.playbackLocale !== locale ||
