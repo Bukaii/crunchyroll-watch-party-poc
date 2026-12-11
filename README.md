@@ -63,10 +63,6 @@ El cliente permite indicar el endpoint WebSocket mediante el parámetro `ws` de 
 
 El backend de salas mantiene el estado en memoria y elimina las salas diez minutos después de quedar sin participantes. No es un servicio persistente ni un despliegue multiinstancia.
 
-## Modalidad nativa en Crunchyroll
-
-La misma extensión añade controles locales al reproductor HTML5 de Crunchyroll. Activá la extensión y recargá el episodio: aparecerá un panel dentro del reproductor con reproducción, pausa y saltos de 10 segundos. La extensión identifica el episodio desde la ruta del sitio y comunica únicamente ese ID al frame del reproductor. Esta modalidad no utiliza Shaka ni el relay DRM de Watch Party externa. En esta etapa los controles son locales; la sincronización entre participantes dentro de Crunchyroll todavía no está implementada.
-
 ## Arquitectura
 
 - `web/`: página de salas, reproductor Shaka, controles, catálogo, chat, sincronización y registros técnicos.
