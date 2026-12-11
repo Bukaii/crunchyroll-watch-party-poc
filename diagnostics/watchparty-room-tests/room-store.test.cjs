@@ -136,5 +136,5 @@ test('rechaza preferencias vacías o con valores fuera de rango', () => {
   store.join('H8J9K2', 'provider');
   assert.equal(store.applyPlayerPreferences('H8J9K2', {}), null);
   assert.equal(store.applyPlayerPreferences('H8J9K2', { qualityHeight: 9000 }), null);
-  assert.equal(store.getRoomState('H8J9K2').playback.qualityHeight, 0);
+  assert.equal(store.getRoomState('H8J9K2').playback.qualityHeight, -1);
 });
