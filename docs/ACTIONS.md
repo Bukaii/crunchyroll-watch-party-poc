@@ -40,7 +40,7 @@ El orden evita saltarse versiones si se realizan varios incrementos seguidos. El
 
 En GitHub: **Actions** → seleccionar el workflow correspondiente → **Run workflow**.
 
-- Para reenviar la siguiente versión faltante a AMO, ejecutar **Release | Enviar versiones de Firefox a Mozilla AMO**.
+- Para enviar la siguiente versión faltante o comprobar si una versión ya enviada fue aprobada, ejecutar **Release | Enviar versiones de Firefox a Mozilla AMO**.
 - Para recuperar las publicaciones públicas que falten en GitHub, ejecutar **Release | Publicar versiones aprobadas en GitHub**.
 - Para validar y desplegar el reproductor, ejecutar **CI | Validar y desplegar GitHub Pages**.
 
