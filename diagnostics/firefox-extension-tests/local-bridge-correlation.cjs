@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-async function verify(browserName) {
+async function verify(folderName, apiName) {
   let messageHandler;
   const posted = [];
   const window = {
@@ -27,8 +27,8 @@ async function verify(browserName) {
       };
     },
   };
-  const context = vm.createContext({ window, [browserName]: { runtime }, Set, Map, Promise, setTimeout, clearTimeout });
-  const source = fs.readFileSync(path.join(__dirname, "..", "..", "extension", browserName, "local-bridge.js"), "utf8");
+  const context = vm.createContext({ window, [apiName]: { runtime }, Set, Map, Promise, setTimeout, clearTimeout });
+  const source = fs.readFileSync(path.join(__dirname, "..", "..", "extension", folderName, "local-bridge.js"), "utf8");
   vm.runInContext(source, context);
 
   await messageHandler({
@@ -41,16 +41,16 @@ async function verify(browserName) {
     },
   });
 
-  assert.equal(posted.length, 1, browserName + ": exactly one bridge response");
-  assert.equal(posted[0].message.requestId, "local-window-request-id", browserName + ": local correlation ID must be preserved");
-  assert.equal(posted[0].message.providerRequestId, "websocket-provider-request-id", browserName + ": provider request ID must remain available separately");
+  assert.equal(posted.length, 1, folderName + ": exactly one bridge response");
+  assert.equal(posted[0].message.requestId, "local-window-request-id", folderName + ": local correlation ID must be preserved");
+  assert.equal(posted[0].message.providerRequestId, "websocket-provider-request-id", folderName + ": provider request ID must remain available separately");
   assert.equal(posted[0].message.type, "CR_LOCAL_BRIDGE_ROOM_RESOURCE_RESULT");
   assert.equal(posted[0].message.bodyBase64, "c2VnbWVudA==");
 }
 
 (async () => {
-  await verify("browser");
-  await verify("chrome");
+  await verify("firefox", "browser");
+  await verify("chrome", "chrome");
   console.log("local bridge request correlation: Firefox and Chrome passed");
 })().catch((error) => {
   console.error(error);
