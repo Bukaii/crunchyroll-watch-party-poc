@@ -839,6 +839,35 @@
       hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
     });
   }
+  function sanitizeLogText(value) {
+    return String(value)
+      .replace(/\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]')
+      .replace(/\\b(authorization|cookie|set-cookie)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[REDACTED]')
+      .replace(/([?&](?:token|access_token|refresh_token|policy|signature|key|auth|hdnea|expires)=)[^&\\s]+/gi, '$1[REDACTED]')
+      .replace(/https?:\\/\\/[^\\s"'<>]+/gi, (value) => {
+        try {
+          const url = new URL(value);
+          if (url.search) url.search = '?[REDACTED]';
+          url.username = '';
+          url.password = '';
+          return url.toString();
+        } catch {
+          return value.split('?')[0] + (value.includes('?') ? '?[REDACTED]' : '');
+        }
+      });
+  }
+  function sanitizeLogDetails(value, depth = 0) {
+    if (depth > 3 || value == null) return null;
+    if (typeof value === 'string') return sanitizeLogText(value);
+    if (typeof value === 'number' || typeof value === 'boolean') return value;
+    if (Array.isArray(value)) return value.slice(0, 20).map((item) => sanitizeLogDetails(item, depth + 1));
+    if (typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).slice(0, 30)
+        .filter(([key]) => !/(?:token|authorization|cookie|secret|challenge|license|manifest|url|credential|bearer)/i.test(key))
+        .map(([key, item]) => [key, sanitizeLogDetails(item, depth + 1)]));
+    }
+    return null;
+  }
   function appendLog({ level = 'INFO', category = 'SISTEMA', event = 'GENERAL', message = '', details = null } = {}) {
     const entry = {
       timestamp: new Date().toISOString(),
@@ -846,7 +875,7 @@
       category,
       event,
       message: String(message || 'Evento sin descripción').replace(/\s*\n\s*/g, ' · ').trim(),
-      details: details && typeof details === 'object' ? details : null,
+      details: details && typeof details === 'object' ? sanitizeLogDetails(details) : null,
     };
     diagnosticLogs.push(entry);
     if (diagnosticLogs.length > MAX_DIAGNOSTIC_LOGS) diagnosticLogs.shift();
