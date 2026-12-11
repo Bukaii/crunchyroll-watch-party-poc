@@ -56,7 +56,7 @@ jobs:
           }
 
           const parts = (value) => {
-            if (!/^\d+(\.\d+){1,3}$/.test(value)) throw new Error(`Versión no válida: ${value}`);
+            if (!/^\\d+(\\.\\d+){1,3}$/.test(value)) throw new Error(`Versión no válida: ${value}`);
             return value.split('.').map(Number);
           };
           const compare = (left, right) => {
@@ -71,23 +71,8 @@ jobs:
 
           const addon = readJson(process.env.RUNNER_TEMP + '/amo-addon.json');
           const publicVersion = addon.current_version?.version || '0.1.21';
-          const listed = addon.latest_listed_version;
-          const listedVersion = listed?.version;
-          const listedStatus = listed?.file?.status;
-
-          if (listedVersion && compare(listedVersion, publicVersion) > 0) {
-            if (listedStatus === 'unreviewed' || listedStatus === 'pending') {
-              console.log(`AMO ya recibió ${listedVersion}; estado: ${listedStatus}. Se esperará la revisión y no se enviará de nuevo.`);
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=pending\nversion=${listedVersion}\n`);
-              process.exit(0);
-            }
-            if (listedStatus !== 'public') {
-              throw new Error(`La versión ${listedVersion} está en AMO con estado "${listedStatus || 'desconocido'}". Requiere revisión manual en AMO.`);
-            }
-          }
-
           const commits = execFileSync('git', ['log', '--reverse', '--format=%H', '--', 'extension/shared/copy.es.json'], { encoding: 'utf8' })
-            .trim().split(/\r?\n/).filter(Boolean);
+            .trim().split(/\\r?\\n/).filter(Boolean);
           const history = [];
           let previous = null;
 
@@ -112,12 +97,35 @@ jobs:
 
           if (!next) {
             console.log(`AMO está al día con ${publicVersion}; no hay versiones nuevas en el historial hasta ${targetVersion}.`);
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'state=up_to_date\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'state=up_to_date\\n');
             process.exit(0);
           }
 
+          const versionsResponse = execFileSync('curl', [
+            '--fail', '--location', '--silent', '--show-error',
+            '--retry', '5', '--retry-all-errors', '--retry-delay', '3', '--retry-max-time', '90',
+            'https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/versions/?page_size=100'
+          ], { encoding: 'utf8' });
+          const versions = JSON.parse(versionsResponse).results || [];
+          const existing = versions.find((item) => item.version === next.version);
+
+          if (existing) {
+            const status = existing.file?.status || 'desconocido';
+            if (status === 'public') {
+              console.log(`AMO ya publicó ${next.version}; no se vuelve a enviar.`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=up_to_date\\nversion=${next.version}\\n`);
+              process.exit(0);
+            }
+            if (['unreviewed', 'pending'].includes(status)) {
+              console.log(`AMO ya recibió ${next.version}; estado: ${status}. Se esperará la revisión y no se enviará de nuevo.`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=pending\\nversion=${next.version}\\n`);
+              process.exit(0);
+            }
+            throw new Error(`La versión ${next.version} ya existe en AMO con estado "${status}". No se repetirá el envío; requiere revisión manual.`);
+          }
+
           console.log(`Siguiente envío: ${next.version} (commit ${next.sha}). Versión pública actual: ${publicVersion}.`);
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=submit\nversion=${next.version}\ncommit=${next.sha}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=submit\\nversion=${next.version}\\ncommit=${next.sha}\\n`);
           NODE
 
       - name: Preparar el código exacto de la versión
