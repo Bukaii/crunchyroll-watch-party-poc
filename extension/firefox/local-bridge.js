@@ -26,7 +26,6 @@ const ALLOWED_TYPES = new Set([
   "CR_LOCAL_BRIDGE_ROOM_SESSION",
   "CR_LOCAL_BRIDGE_ROOM_LICENSE_CHALLENGE",
   "CR_LOCAL_BRIDGE_ROOM_SUBTITLE_VTT",
-  "CR_LOCAL_BRIDGE_ROOM_RESOURCE",
 ]);
 
 window.addEventListener("message", async (event) => {
@@ -44,20 +43,13 @@ window.addEventListener("message", async (event) => {
   let timeoutId;
   try {
     const timeout = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error("background_response_timeout")), 55_000);
+      timeoutId = setTimeout(() => reject(new Error("background_response_timeout")), 20_000);
     });
     const result = await Promise.race([
       browser.runtime.sendMessage({ type, ...payload }),
       timeout,
     ]);
-    const response = result && typeof result === "object"
-      ? { ...result }
-      : { ok: false, reason: "empty_background_response" };
-    if (typeof response.requestId === "string") {
-      response.providerRequestId = response.requestId;
-      delete response.requestId;
-    }
-    window.postMessage({ ...response, type: `${type}_RESULT`, requestId }, event.origin);
+    window.postMessage({ type: `${type}_RESULT`, requestId, ...(result || { ok: false, reason: "empty_background_response" }) }, event.origin);
   } catch (error) {
     const reason = error?.message === "background_response_timeout"
       ? "background_response_timeout"

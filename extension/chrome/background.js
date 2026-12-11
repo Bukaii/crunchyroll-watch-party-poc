@@ -1143,10 +1143,8 @@ async function fetchPlaybackResource(message) {
   const expectedPrefix = `/playback/v2/manifest/${playback.episodeId}/`;
   const isPrimaryHostResource = target.hostname === "www.crunchyroll.com" &&
     target.pathname.startsWith(expectedPrefix);
-  const isInitialManifestCdn = message.resourceType === "MANIFEST" &&
-    target.hostname.endsWith(".crunchyrollcdn.com");
   const isManifestListedCdn = target.hostname.endsWith(".crunchyrollcdn.com") &&
-    (isInitialManifestCdn || (Array.isArray(playback.allowedHosts) && playback.allowedHosts.includes(target.hostname)));
+    Array.isArray(playback.allowedHosts) && playback.allowedHosts.includes(target.hostname);
   if (target.protocol !== "https:" || (!isPrimaryHostResource && !isManifestListedCdn)) {
     return { ok: false, reason: "resource_host_or_path_not_allowed" };
   }
@@ -1176,7 +1174,7 @@ async function fetchPlaybackResource(message) {
   const rateLimitSeconds = await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", retryAfter);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_RESOURCE_BYTES) return { ok: false, status: response.status, reason: "resource_too_large" };
-  if (message.resourceType === "MANIFEST" && response.ok) {
+  if (target.pathname.endsWith("/manifest.mpd") && response.ok) {
     const allowedHosts = manifestAllowedHosts(bytes, response.url || target.href);
     const current = (await chrome.storage.session.get(storageKey))[storageKey];
     if (current) {
@@ -1309,27 +1307,6 @@ async function fetchRoomLicenseChallenge(message) {
   const response = await fetchLicense({
     sessionKey: linked.roomValue.sessionKey,
     challengeBase64: message.challengeBase64,
-  });
-  return {
-    ...response,
-    roomCode,
-    requestId: typeof message.requestId === "string" ? message.requestId.slice(0, 120) : "",
-  };
-}
-
-async function fetchRoomResource(message) {
-  const roomCode = sanitizeRoomCode(message?.roomCode);
-  if (!roomCode || typeof message?.targetUrl !== "string") {
-    return { ok: false, reason: "invalid_room_resource_request" };
-  }
-  const linked = await roomLinkedPlayback(roomCode);
-  if (!linked.ok) return linked;
-  const response = await fetchPlaybackResource({
-    sessionKey: linked.roomValue.sessionKey,
-    targetUrl: message.targetUrl,
-    resourceType: typeof message.resourceType === "string" ? message.resourceType : "",
-    method: typeof message.method === "string" ? message.method : "GET",
-    headers: message.headers && typeof message.headers === "object" ? message.headers : {},
   });
   return {
     ...response,
@@ -1501,12 +1478,6 @@ async function handleRuntimeMessage(message, sender) {
     return fetchRoomSubtitleVtt(message).catch((error) => ({
       ok: false,
       reason: `${error?.name || "Error"}: ${error?.message || "room_subtitle_failed"}`,
-    }));
-  }
-  if (message.type === "CR_LOCAL_BRIDGE_ROOM_RESOURCE") {
-    return fetchRoomResource(message).catch((error) => ({
-      ok: false,
-      reason: `${error?.name || "Error"}: ${error?.message || "room_resource_failed"}`,
     }));
   }
   if (message.type === "CR_LOCAL_BRIDGE_LICENSE") {

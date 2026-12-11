@@ -17,13 +17,7 @@
     .session[data-state="error"] .indicator { background: var(--error); }
     #state { margin: 0; font-weight: 650; }
     #details { margin: 3px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-    .credential-mode { margin: -7px 0 12px; color: var(--success); font-size: 11px; }
-    .info-details { margin: 0 0 14px; color: var(--muted); font-size: 11px; }
-    .info-details summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
-    .info-details summary::-webkit-details-marker { display: none; }
-    .info-details summary span:first-child { display: inline-grid; width: 16px; height: 16px; place-items: center; border: 1px solid var(--border); border-radius: 50%; font-size: 10px; font-weight: 700; }
-    .info-details[open] summary { color: var(--text); }
-    .data-use { margin: 8px 0 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 3px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .data-use { margin: 0 0 14px; color: var(--muted); font-size: 11px; line-height: 1.45; }
     button { min-height: 35px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 3px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
     button:hover { border-color: var(--muted); color: var(--text); }
     button:disabled { cursor: not-allowed; opacity: .45; }
@@ -50,11 +44,7 @@
       <p id="details" data-copy="detailLoading">Consultando el estado…</p>
     </div>
   </section>
-  <p id="credential-mode" class="credential-mode" data-copy="credentialMode">Sesión propia · no compartida</p>
-  <details class="info-details">
-    <summary><span aria-hidden="true">i</span><span data-copy="dataUseHeading">Información sobre la sesión</span></summary>
-    <p class="data-use" data-copy="dataUseNotice"></p>
-  </details>
+  <p class="data-use" data-copy="dataUseNotice"></p>
   <div class="actions">
     <button id="toggle" type="button" aria-pressed="false" data-copy="acceptAndEnable">Acepto y activar</button>
     <button id="forget" type="button" disabled data-copy="forget">Borrar datos temporales</button>
