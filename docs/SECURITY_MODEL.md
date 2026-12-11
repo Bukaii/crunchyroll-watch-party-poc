@@ -37,7 +37,7 @@ El servidor recibe conexiones en una ruta fija y rechaza orígenes que no estén
 
 El servidor retransmite ciertos mensajes de licencia y recursos entre participantes. Por tanto, aunque no almacene esos mensajes en disco en el backend inspeccionado, sí procesa temporalmente su contenido. En producción debe utilizarse wss:// y un operador de servidor de confianza.
 
-El registro REGISTER_SESSION recibe un identificador enviado por el cliente y conserva su SHA-256 en memoria. No existe una prueba criptográfica en ese flujo que demuestre que el emisor sea una extensión instalada. La marca extensionVerified debe interpretarse como registro declarativo, no como autenticación fuerte.
+El registro REGISTER_SESSION recibe el UUID de la sesión de playback que la extensión devolvió al reproductor y conserva su SHA-256 en memoria. No existe una prueba criptográfica en ese flujo que demuestre que el emisor sea una extensión instalada. La marca extensionVerified debe interpretarse como registro declarativo, no como autenticación fuerte.
 
 ### Servicios externos
 
