@@ -105,7 +105,7 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 62vh; obj
 #play-toggle[data-playing="true"] .icon-pause, #mute-toggle[data-muted="true"] .icon-muted { display: block; }
 .time-display { margin-left: 5px; color: #f7f7f9; font: 600 .82rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; }
 .volume-percent { min-width: 3ch; color: #f7f7f9; font: 600 .75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; text-align: right; }
-.seek-range, .volume-range { appearance: none; height: 14px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
+.seek-range, .volume-range { -webkit-appearance: none; appearance: none; height: 14px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
 .seek-range { display: block; width: 100%; }
 .volume-range { width: 78px; }
 .seek-range:disabled { cursor: default; opacity: .5; }
