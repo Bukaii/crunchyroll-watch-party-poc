@@ -3,6 +3,8 @@ name: CI | Validar y desplegar GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,16 +14,13 @@ permissions:
   id-token: write
 
 concurrency:
-  group: github-pages
+  group: pages-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    name: Validar y desplegar reproductor
+  validate:
+    name: Validar código y pruebas
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Obtener código
         uses: actions/checkout@v6
@@ -58,6 +57,18 @@ jobs:
           test -f web/assets/lab/sita-sings-the-blues-clip.mp4
           test -f web/assets/lab/morevna-episode3-clip.mp4
           test -f web/assets/lab/ATTRIBUTION.md
+
+  deploy:
+    name: Construir y desplegar reproductor
+    needs: validate
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v6
 
       - name: Preparar sitio estático
         run: |
