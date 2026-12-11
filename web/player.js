@@ -2378,7 +2378,7 @@
     audioSelect.replaceChildren();
     if (audioVersions.length) {
       audioVersions.forEach((version) => audioSelect.add(new Option(versionLabel(version), `version:${version.id}`)));
-      audioSelect.value = `version:${currentEpisodeId}`;
+      audioSelect.value = `version:${String(state.episodeId || '')}`;
       audioSelect.disabled = audioVersions.length < 2;
     } else {
       audioSelect.add(new Option('Audio del manifiesto', ''));
