@@ -190,11 +190,10 @@ select {
 .primary-button:hover:not(:disabled) { filter: brightness(1.08); }
 .supporting-text { margin: 12px 0 0; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
 
-.log-panel { margin: 2px 0 42px; padding: 14px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.log-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.log-panel { position: relative; margin: 2px 0 42px; padding: 14px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .log-panel > summary { width: fit-content; color: var(--muted); cursor: pointer; font-size: .8rem; font-weight: 650; list-style: none; }
 .log-panel > summary::-webkit-details-marker { display: none; }
-.copy-logs-button { min-height: 30px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 2px; background: transparent; color: var(--muted); font-size: .7rem; }
+.copy-logs-button { position: absolute; top: 7px; right: 0; min-height: 30px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 2px; background: transparent; color: var(--muted); font-size: .7rem; }
 .copy-logs-button:hover { border-color: var(--accent); color: var(--text); }
 .copy-logs-button[data-copy-state="success"] { border-color: var(--accent); color: var(--text); }
 .copy-logs-button[data-copy-state="error"] { border-color: var(--error); color: var(--error); }
