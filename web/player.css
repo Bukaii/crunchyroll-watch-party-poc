@@ -418,3 +418,35 @@ body.solo-view #player-shell .time-display { font-size: 1rem; }
 body.solo-view #player-shell .volume-percent { font-size: .9rem; }
 body.solo-view #player-shell .volume-range { width: 110px; }
 body.solo-view #player-shell .seek-range { height: 18px; }
+
+
+/* Acceso independiente al modo solo vídeo; no comparte posición ni iconografía con fullscreen. */
+.solo-view-button {
+  position: absolute;
+  z-index: 12;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid #ffffff40;
+  border-radius: 999px;
+  background: #111c;
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 650;
+  letter-spacing: .01em;
+  opacity: .86;
+  backdrop-filter: blur(10px);
+  transition: opacity .16s ease, background-color .16s ease, border-color .16s ease;
+}
+.solo-view-button:hover, .solo-view-button:focus-visible {
+  opacity: 1;
+  border-color: var(--accent);
+  background: #24242beF;
+}
+.solo-view-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+body.solo-view .solo-view-button { position: fixed; top: 18px; right: 20px; }
+body.solo-view #player-shell .player-controls.is-idle ~ .solo-view-button { opacity: .8; }

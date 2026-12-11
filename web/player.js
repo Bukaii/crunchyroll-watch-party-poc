@@ -2199,15 +2199,23 @@
     }
     cachedEpisodesBySeason[seasonId] = items;
     currentSeasonId = seasonId;
-    selectedEpisodeId = restoreEpisodeId.toUpperCase();
+    const normalizedRestoreEpisodeId = String(restoreEpisodeId || '').toUpperCase();
+    const restoredEpisode = normalizedRestoreEpisodeId
+      ? items.find((episode) => String(episode.id || '').toUpperCase() === normalizedRestoreEpisodeId)
+      : null;
+    selectedEpisodeId = restoredEpisode ? String(restoredEpisode.id).toUpperCase() : normalizedRestoreEpisodeId;
     episodePicker.replaceChildren(new Option('Elige un episodio', ''), ...items.map((episode, index) => {
       const number = episode.number || index + 1;
       return new Option(String(number), episode.id);
     }));
-    episodePicker.disabled = !extensionAvailable || items.length === 0;
-    if (restoreEpisodeId && items.some((episode) => episode.id === restoreEpisodeId)) {
-      episodePicker.value = restoreEpisodeId;
-      selectedEpisodeId = restoreEpisodeId;
+    episodePicker.disabled = !extensionAvailable && !roomMediaAvailable || items.length === 0;
+    if (restoredEpisode) episodePicker.value = String(restoredEpisode.id);
+    else if (normalizedRestoreEpisodeId) {
+      appendLog({
+        level: 'WARNING', category: 'CATÁLOGO', event: 'RESTORED_EPISODE_NOT_IN_SEASON',
+        message: 'El episodio guardado no aparece en la temporada restaurada.',
+        details: { seasonId, episodeId: normalizedRestoreEpisodeId, episodeCount: items.length },
+      });
     }
     renderEpisodeNumbers();
     saveRoomState();

@@ -287,8 +287,8 @@
   soloViewToggle.addEventListener('click', () => {
     const enabled = document.body.classList.toggle('solo-view');
     soloViewToggle.setAttribute('aria-pressed', String(enabled));
-    soloViewToggle.setAttribute('aria-label', enabled ? 'Salir del modo solo vídeo' : 'Activar modo solo vídeo');
-    soloViewToggle.title = enabled ? 'Mostrar toda la página' : 'Solo vídeo';
+    soloViewToggle.querySelector('span').textContent = enabled ? 'Mostrar interfaz' : 'Solo vídeo';
+    soloViewToggle.title = enabled ? 'Volver a mostrar toda la interfaz' : 'Ocultar toda la interfaz';
     revealControls();
   });
   document.addEventListener('fullscreenchange', () => {
