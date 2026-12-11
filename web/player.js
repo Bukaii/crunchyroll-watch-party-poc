@@ -478,6 +478,7 @@
   }
 
   function handleRoomState(message) {
+    if (message.sourceClientId && message.sourceClientId === providerClientId) return;
     const state = message.state || {};
     providerClientId = typeof message.clientId === 'string' ? message.clientId : providerClientId;
     roomUsers = Number.isFinite(state.connectedUsers) ? state.connectedUsers : roomUsers;
