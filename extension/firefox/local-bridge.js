@@ -43,7 +43,7 @@ window.addEventListener("message", async (event) => {
   let timeoutId;
   try {
     const timeout = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error("background_response_timeout")), 20_000);
+      timeoutId = setTimeout(() => reject(new Error("background_response_timeout")), 40_000);
     });
     const result = await Promise.race([
       browser.runtime.sendMessage({ type, ...payload }),
