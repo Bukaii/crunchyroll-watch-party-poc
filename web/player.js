@@ -1816,10 +1816,10 @@
       if (reason) status(hasRoom
         ? (roomExtensionVerifiedUsers > 0
           ? (roomMediaAvailable
-            ? 'Modo espectador. Medios compartidos disponibles; el relay DRM lo proporciona otro participante.'
-            : 'Extensión remota verificada. Esperando que el proveedor publique el manifiesto de reproducción…')
-          : 'Esperando a que un participante de esta sala active la extensión para compartir los medios.')
-        : reason);
+            ? 'Modo espectador activo. Medios compartidos disponibles; el relay DRM corresponde a otro participante.'
+            : 'Extensión remota verificada. Esperando la publicación del manifiesto de reproducción.')
+          : 'Esperando la activación de la extensión por un participante de la sala.')
+        : reason, { category: 'EXTENSIÓN', event: 'EXTENSION_AVAILABILITY' });
       return;
     }
     seasonPicker.disabled = seasonPicker.options.length <= 1;
@@ -2077,13 +2077,13 @@
             : `\nCrunchyroll está limitando las solicitudes. No vuelvas a intentar login ni playback por ahora. Espera${playback.retryAfter ? ` ${playback.retryAfter} s` : ' al menos 15 minutos'}; el bridge detendrá nuevos intentos localmente durante ese intervalo. Las sesiones antiguas pueden expirar en el servidor.`
           : '';
         const authHint = playback.reason === 'auto_refresh_failed'
-          ? '\nLa pestaña oficial no emitió un bearer nuevo. Comprueba que sigues conectado a Crunchyroll en este perfil de Firefox; después pulsa Reproducir.'
+          ? '\nLa pestaña oficial no emitió un bearer nuevo. Verificar que la sesión de Crunchyroll siga activa en este perfil de Firefox y reiniciar la reproducción.'
           : playback.reason === 'auto_refresh_cooldown'
             ? '\nLa renovación automática falló recientemente. La extensión volverá a intentarla después de dos minutos.'
             : playback.reason === 'direct_refresh_rate_limited'
               ? '\nCrunchyroll limitó la renovación directa. La extensión no enviará más solicitudes de renovación durante 15 minutos.' : '';
         const extensionHint = playback.reason === 'extension_disabled'
-          ? '\nEnciende el complemento desde su popup para reproducir.' : '';
+          ? '\nLa extensión debe estar habilitada desde su menú para iniciar la reproducción.' : '';
         const playbackBusyHint = playback.reason === 'playback_request_in_progress'
           ? '\nYa hay una solicitud de playback en curso en otra pestaña de este perfil. Espera a que termine antes de iniciar otra.' : '';
         status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}). ${playback.upstreamMessage || ''} Motivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}${extensionHint}${playbackBusyHint}`, { level: 'ERROR', category: 'SESIÓN', event: 'PLAYBACK_ACCESS_FAILED' });
@@ -2192,7 +2192,7 @@
       player.addEventListener('error', (event) => {
         const error = event.detail || {};
         const licenseInfo = error.code === 6008 ? `\nFormato de respuesta de licencia recibido: ${lastLicenseFormat}.` : '';
-        status(`Shaka error ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}).\n${shakaFailureDetails(error)}${licenseInfo}`);
+        status(`Error de Shaka ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}). ${shakaFailureDetails(error)}${licenseInfo}`, { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'SHAKA_ERROR', details: { code: error.code ?? null, category: error.category ?? null } });
       });
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
       status('Carga de los primeros fragmentos de video y audio iniciada.', { category: 'REPRODUCCIÓN', event: 'SEGMENTS_LOADING' });
