@@ -213,7 +213,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version_url="$(grep -Eo 'https://addons\\.mozilla\\.org/en-US/developers/addon/[^[:space:]]+/versions/[0-9]+' "$RUNNER_TEMP/amo-sign.log" | tail -n 1)"
+          version_url="$(grep -Eo 'https://addons\.mozilla\.org/en-US/developers/addon/[^[:space:]]+/versions/[0-9]+' "$RUNNER_TEMP/amo-sign.log" | tail -n 1)"
           if [[ -z "$version_url" ]]; then
             echo "::error::web-ext no devolvió el enlace de la versión registrada en AMO."
             exit 1
