@@ -255,21 +255,6 @@ video::cue {
 body.extension-locked .header-search,
 body.extension-locked .catalog-pickers { opacity: .45; pointer-events: none; }
 
-.main-stage { display: grid; place-items: center; min-height: calc(100vh - 131px); padding: 40px clamp(20px, 3vw, 48px); }
-.room-hub { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(760px, 100%); border: 1px solid var(--border); background: var(--surface); }
-.room-panel { display: flex; flex-direction: column; gap: 14px; padding: 28px; }
-.room-panel + .room-panel { border-left: 1px solid var(--border); }
-.room-panel h2 { margin: 0; font-size: 1rem; font-weight: 650; }
-.room-panel .supporting-text { margin: 0; font-size: .84rem; line-height: 1.5; }
-.primary-action, .secondary-action { min-height: 40px; padding: 0 18px; border-radius: 3px; font-size: .875rem; font-weight: 600; cursor: pointer; }
-.primary-action { width: fit-content; margin-top: auto; border: 1px solid var(--accent); background: var(--accent); color: #0b0b0d; }
-.primary-action:hover { filter: brightness(1.06); }
-.secondary-action { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
-.secondary-action:hover { border-color: #3a3d4a; background: #262833; }
-.join-room-row { display: flex; gap: 10px; margin-top: auto; }
-.room-code-input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--text); font: 600 .95rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
-.room-code-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.room-error { color: var(--error); }
 
 .chat-status { margin: 0 0 10px; color: var(--muted); font-size: .78rem; }
 .chat-log {
@@ -303,15 +288,3 @@ body.extension-locked .catalog-pickers { opacity: .45; pointer-events: none; }
   font-size: .75rem;
   font-weight: 700;
 }
-
-
-.room-active-panel[hidden] { display: none; }
-.room-active-panel { display: flex; flex-wrap: wrap; align-items: end; gap: 18px 28px; padding: 14px clamp(20px, 3vw, 48px); border-bottom: 1px solid var(--border); background: var(--surface); }
-.room-active-code, .room-active-link { display: grid; gap: 7px; min-width: 0; }
-.room-active-code { flex: 0 0 190px; }
-.room-active-link { flex: 1 1 360px; }
-.room-active-panel label { color: var(--muted); font-size: .76rem; }
-.room-copy-row { display: flex; gap: 8px; min-width: 0; }
-.room-copy-row input { min-width: 0; width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font: .82rem ui-monospace, SFMono-Regular, Consolas, monospace; }
-.room-copy-row button { flex: 0 0 auto; padding: 8px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); cursor: pointer; }
-.room-copy-row button:hover { border-color: var(--accent); }
