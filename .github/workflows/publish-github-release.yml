@@ -207,10 +207,10 @@ jobs:
                 '--', 'extension/firefox', 'extension/chrome', 'extension/shared'
               ], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
               return paths.some((path) => !isVersionOnly(path, `${sha}^1`, sha))
-                ? [subjectParts.join('\t').trim()]
+                ? [{ sha, subject: subjectParts.join('\t').trim() }]
                 : [];
             });
-            const uniqueCommits = [...new Set(commits)].filter(Boolean);
+            const uniqueCommits = [...new Map(commits.map((commit) => [commit.sha, commit])).values()];
             fs.writeFileSync(process.env.CHANGES_JSON, JSON.stringify({
               files: visible,
               commits: uniqueCommits
@@ -236,6 +236,7 @@ jobs:
           - Versión: $VERSION
           - Cambios desde: $PREVIOUS_VERSION
           - Commit de origen de la extensión: https://github.com/$GITHUB_REPOSITORY/commit/$VERSION_COMMIT
+          - Diferencias completas desde $PREVIOUS_VERSION: https://github.com/$GITHUB_REPOSITORY/compare/$PREVIOUS_COMMIT...$VERSION_COMMIT
           - Paquete: extensión firmada y aprobada por Mozilla Add-ons.
           - Instalación: descarga el archivo .xpi y ábrelo con Firefox.
           - SHA-256: $SHA256
