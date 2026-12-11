@@ -1,4 +1,4 @@
-name: Deploy GitHub Pages
+name: CI | Validar y desplegar GitHub Pages
 
 on:
   push:
@@ -17,15 +17,16 @@ concurrency:
 
 jobs:
   deploy:
+    name: Validar y desplegar reproductor
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout
+      - name: Obtener código
         uses: actions/checkout@v6
 
-      - name: Check extension scripts, backend, manifests and room tests
+      - name: Validar JavaScript, extensiones y pruebas
         run: |
           node --check web/main.js
           node --check web/player.js
@@ -58,23 +59,22 @@ jobs:
           test -f web/assets/lab/morevna-episode3-clip.mp4
           test -f web/assets/lab/ATTRIBUTION.md
 
-      - name: Prepare static player site
+      - name: Preparar sitio estático
         run: |
-          mkdir -p _site
           mkdir -p _site/assets
           cp web/index.html web/main.js web/player.html web/player-loader.js web/player-test-mode.js web/player.js web/player.css web/player-controls.js _site/
           cp -R web/assets/lab _site/assets/lab
 
-      - name: Configure Pages
+      - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload player files
+      - name: Subir artefacto del reproductor
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
           name: github-pages-${{ github.run_attempt }}
 
-      - name: Wait for the Pages artifact to be indexed
+      - name: Comprobar disponibilidad del artefacto
         uses: actions/github-script@v7
         with:
           script: |
@@ -87,15 +87,15 @@ jobs:
                 per_page: 100,
               });
               if (data.artifacts.some((artifact) => artifact.name === name && !artifact.expired)) {
-                core.info(`Artifact ${name} is available.`);
+                core.info(`Artefacto ${name} disponible.`);
                 return;
               }
-              core.info(`Artifact ${name} is not visible yet (check ${attempt}/15).`);
+              core.info(`Artefacto ${name} todavía no visible (comprobación ${attempt}/15).`);
               await new Promise((resolve) => setTimeout(resolve, 1000));
             }
-            core.setFailed(`Artifact ${name} did not become visible for deployment.`);
+            core.setFailed(`El artefacto ${name} no apareció para el despliegue.`);
 
-      - name: Deploy Pages
+      - name: Desplegar reproductor en GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
         with:
