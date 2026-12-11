@@ -39,6 +39,7 @@
   const externalTextTracks = new Map();
   const subtitleObjectUrls = new Set();
   let licenseResponses = 0;
+  let localMediaCacheHitLogged = false;
   let lastLicenseFormat = 'todavía no recibida';
   const pending = new Map();
   const requestKinds = new Map();
@@ -1946,6 +1947,20 @@
           licenseResponses++;
           lastLicenseFormat = result.licenseFormat || result.contentType || 'binaria';
         }
+        if (messageType === 'RESOURCE' && result.cacheHit === true && !localMediaCacheHitLogged) {
+          localMediaCacheHitLogged = true;
+          appendLog({
+            level: 'SUCCESS',
+            category: 'REPRODUCCIÓN',
+            event: 'LOCAL_MEDIA_CACHE_HIT',
+            message: 'Se reutilizó un recurso multimedia desde la caché temporal local.',
+            details: {
+              episodeId: currentEpisodeId,
+              resourceType: payload.resourceType,
+              cacheAgeSeconds: Number.isFinite(result.cacheAgeSeconds) ? result.cacheAgeSeconds : 0,
+            },
+          });
+        }
         if (messageType === 'RESOURCE' && hasRoom && extensionAvailable &&
           payload.resourceType === 'MANIFEST' &&
           typeof result.bodyBase64 === 'string') {
@@ -1963,7 +1978,7 @@
             ? (result.headers || {})
             : (result.contentType ? { 'content-type': result.contentType } : {}),
           timeMs: 0,
-          fromCache: false,
+          fromCache: result.cacheHit === true,
         };
       })();
       return new shaka.util.AbortableOperation(promise, () => { canceled = true; });
