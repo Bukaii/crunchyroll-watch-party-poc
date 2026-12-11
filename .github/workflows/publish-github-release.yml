@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - extension/firefox/manifest.json
+      - extension/chrome/manifest.json
       - extension/shared/copy.es.json
       - .github/workflows/publish-github-release.yml
   schedule:
@@ -72,10 +73,10 @@ jobs:
           };
 
           const rows = fs.readFileSync(process.env.RUNNER_TEMP + '/amo-versions.ndjson', 'utf8')
-            .split(/\\r?\\n/).filter(Boolean).map((line) => JSON.parse(line));
+            .split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
           const unique = new Map(rows.map((row) => [row.version, row]));
           const commits = execFileSync('git', ['log', '--reverse', '--format=%H', '--', 'extension/shared/copy.es.json'], { encoding: 'utf8' })
-            .trim().split(/\\r?\\n/).filter(Boolean);
+            .trim().split(/\r?\n/).filter(Boolean);
           const versionCommits = new Map();
           let previous = null;
 
@@ -101,7 +102,7 @@ jobs:
 
           fs.writeFileSync(process.env.RUNNER_TEMP + '/release-queue.json', JSON.stringify(queue, null, 2));
           console.log(`AMO informa ${queue.length} versiones públicas posteriores a 0.1.23. Se procesarán en orden ascendente.`);
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `count=${queue.length}\\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `count=${queue.length}\n`);
           NODE
 
       - name: Publicar o completar las versiones que faltan
@@ -129,7 +130,7 @@ jobs:
 
             if gh release view "$TAG" >/dev/null 2>&1; then
               existing_assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-              if printf '%s\\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
+              if printf '%s\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
                 echo "La publicación $TAG ya contiene $ASSET_NAME."
                 echo "::endgroup::"
                 continue
