@@ -2325,6 +2325,18 @@
     }
   }
 
+  function roomManifestDurationSeconds(bodyBase64) {
+    try {
+      const xml = new TextDecoder().decode(decodeBase64(bodyBase64));
+      const duration = xml.match(/\\bmediaPresentationDuration=["']PT(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?["']/i);
+      if (!duration) return 0;
+      return (Number(duration[1] || 0) * 3600) +
+        (Number(duration[2] || 0) * 60) + Number(duration[3] || 0);
+    } catch {
+      return 0;
+    }
+  }
+
   function loadRemoteRoomMedia(state, serverTime = Date.now()) {
     const load = roomMediaLoadQueue.then(() => loadRemoteRoomMediaInternal(state, serverTime));
     roomMediaLoadQueue = load.catch(() => { });
@@ -2362,6 +2374,27 @@
     const mediaSnapshot = state.mediaSnapshot || {};
     audioVersions = Array.isArray(mediaSnapshot.audioVersions) ? mediaSnapshot.audioVersions : [];
     subtitleCatalog = Array.isArray(mediaSnapshot.subtitleCatalog) ? mediaSnapshot.subtitleCatalog : [];
+    const interfaceDuration = roomManifestDurationSeconds(descriptor.bodyBase64);
+    audioSelect.replaceChildren();
+    if (audioVersions.length) {
+      audioVersions.forEach((version) => audioSelect.add(new Option(versionLabel(version), `version:${version.id}`)));
+      audioSelect.value = `version:${currentEpisodeId}`;
+      audioSelect.disabled = audioVersions.length < 2;
+    } else {
+      audioSelect.add(new Option('Audio del manifiesto', ''));
+      audioSelect.disabled = true;
+    }
+    textSelect.replaceChildren(new Option('Desactivados', ''));
+    subtitleCatalog.forEach((track, index) => {
+      const language = track.locale || track.language || 'und';
+      const suffix = track.caption ? ' · CC' : track.forced ? ' · forzados' : '';
+      textSelect.add(new Option(`${languageName(language)}${suffix}`, `external:${index}`));
+    });
+    textSelect.disabled = subtitleCatalog.length === 0;
+    trackStatus.textContent = `${audioVersions.length} versiones de audio · ${subtitleCatalog.length} pistas de subtítulos disponibles en la sala`;
+    window.dispatchEvent(new CustomEvent('watchparty:interface-ready', {
+      detail: { duration: interfaceDuration, episodeId: String(state.episodeId || '') },
+    }));
     roomSubtitleVtts = [];
     for (const track of (Array.isArray(mediaSnapshot.subtitleTracks) ? mediaSnapshot.subtitleTracks : [])) {
       if (Number.isInteger(track?.trackIndex) && track.trackIndex >= 0 && track.trackIndex < 80) {
@@ -2414,24 +2447,31 @@
       const error = event.detail || {};
       status('Error de Shaka ' + (error.code ?? 'desconocido') + ' (categoría ' + (error.category ?? 'desconocida') + '). ' + shakaFailureDetails(error), { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'SHAKA_ERROR', details: { code: error.code ?? null, category: error.category ?? null } });
     });
-    await player.load(roomPlaybackManifest);
-    roomPlaybackLoaded = true;
     roomMediaAvailable = true;
     setExtensionAvailability(false);
-    const pendingPlayback = roomPendingPlayback;
-    roomPendingPlayback = null;
-    if (pendingPlayback) applyRoomPlayback(pendingPlayback.playback, pendingPlayback.serverTime);
-    else if (state.playback) applyRoomPlayback(state.playback, serverTime);
-    for (let index = 0; index < subtitleCatalog.length; index += 1) {
-      try { await loadExternalSubtitle(index); } catch { }
-    }
-    refreshTrackControls();
-    if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
-    qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
+    status('Interfaz del reproductor cargada desde los metadatos de la sala. La reproducción espera la disponibilidad de los recursos.', { level: 'SUCCESS', category: 'SALA', event: 'ROOM_PLAYER_INTERFACE_READY', details: { durationSeconds: interfaceDuration, audioVersions: audioVersions.length, subtitleTracks: subtitleCatalog.length } });
+    const roomLoadPromise = player.load(roomPlaybackManifest);
+    roomLoadPromise.then(async () => {
+      roomPlaybackLoaded = true;
+      const pendingPlayback = roomPendingPlayback;
+      roomPendingPlayback = null;
+      if (pendingPlayback) applyRoomPlayback(pendingPlayback.playback, pendingPlayback.serverTime);
+      else if (state.playback) applyRoomPlayback(state.playback, serverTime);
+      for (let index = 0; index < subtitleCatalog.length; index += 1) {
+        try { await loadExternalSubtitle(index); } catch { }
+      }
+      refreshTrackControls();
+      if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
+      if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);
+      qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
+      status('Manifiesto procesado; el reproductor está preparado para solicitar los medios.', { level: 'SUCCESS', category: 'SALA', event: 'ROOM_MEDIA_RECEIVED' });
+    }).catch((error) => {
+      status(`La interfaz está disponible, pero Shaka no pudo completar la carga de medios: ${error.message || 'sin detalle'}.`, { level: 'WARNING', category: 'SALA', event: 'ROOM_MEDIA_LOAD_PENDING', details: { errorName: error.name || 'Error' } });
+    });
     if (roomExtensionVerifiedUsers > 0) {
-      status('Medios recibidos. Participante con extensión verificada disponible para el relay DRM.', { level: 'SUCCESS', category: 'SALA', event: 'ROOM_MEDIA_RECEIVED' });
+      status('Participante con extensión verificada disponible para el relay DRM.', { level: 'INFO', category: 'SALA', event: 'DRM_PROVIDER_AVAILABLE' });
     } else {
-      status('Medios recibidos. Esperando la activación de la sesión DRM por un participante.', { category: 'SALA', event: 'WAITING_FOR_PROVIDER' });
+      status('Interfaz disponible. Esperando la disponibilidad del proveedor de recursos y DRM.', { category: 'SALA', event: 'WAITING_FOR_PROVIDER' });
     }
   }
 
