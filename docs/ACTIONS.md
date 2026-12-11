@@ -24,7 +24,8 @@ El orden evita saltarse versiones si se realizan varios incrementos seguidos. El
 - Consulta todas las páginas del historial público de AMO; no depende solo de la versión actual del manifiesto.
 - Recupera versiones públicas posteriores a `0.1.23`, en orden ascendente. Esto permite completar publicaciones antiguas que nunca llegaron a GitHub.
 - Descarga el paquete firmado desde AMO, comprueba la versión, el ID de Firefox y la firma, y calcula SHA-256.
-- Crea el tag en el commit que introdujo la versión. Si la publicación ya existe, solo agrega el XPI si falta; no duplica recursos existentes.
+- Crea un snapshot basado en `main` con los workflows actuales y las carpetas `extension/firefox`, `extension/chrome` y `extension/shared` tomadas del commit que introdujo esa versión. Así el tag conserva el código exacto de la extensión sin modificar workflows históricos.
+- El cuerpo del release enlaza el commit original de la versión. Si la publicación ya existe, solo agrega el XPI si falta; no duplica recursos existentes.
 - No espera 24 horas: la aprobación pública de AMO es la condición necesaria para distribuir el XPI.
 
 ## Reintentos y comprobaciones
