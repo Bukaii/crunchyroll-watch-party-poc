@@ -30,6 +30,7 @@ async function main() {
       createdAt: Date.now(),
       episodeId: "GN7UD1427",
       videoToken: "video-token-test",
+      allowedHosts: [],
       subtitleTracks: [
         {
           locale: "es-419",
@@ -91,6 +92,16 @@ async function main() {
           async arrayBuffer() { return subtitleBody.buffer.slice(subtitleBody.byteOffset, subtitleBody.byteOffset + subtitleBody.byteLength); },
         };
       }
+      if (String(url) === "https://manifest-1.crunchyrollcdn.com/GN7UD1427/manifest.mpd") {
+        const body = Buffer.from('<MPD><BaseURL>https://segments-1.crunchyrollcdn.com/GN7UD1427/</BaseURL></MPD>');
+        return {
+          ok: true,
+          status: 200,
+          url: String(url),
+          headers: { get(name) { return name.toLowerCase() === "content-type" ? "application/dash+xml" : ""; } },
+          async arrayBuffer() { return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength); },
+        };
+      }
       if (String(url) === LICENSE_URL) {
         return {
           ok: true,
@@ -111,6 +122,19 @@ async function main() {
   assert.equal(subtitle.format, "vtt");
   assert.match(subtitle.vtt, /^WEBVTT/);
   assert.match(subtitle.vtt, /00:00:00\.000 --> 00:00:01\.300/);
+
+  const manifest = await onMessage({
+    type: "CR_LOCAL_BRIDGE_RESOURCE",
+    sessionKey: "11111111-1111-4111-8111-111111111111",
+    targetUrl: "https://manifest-1.crunchyrollcdn.com/GN7UD1427/manifest.mpd",
+    resourceType: "MANIFEST",
+    method: "GET",
+    headers: {},
+  }, sender);
+  assert.equal(manifest.ok, true);
+  assert.equal(manifest.status, 200);
+  assert.ok(sessionValues[PLAYBACK_KEY].allowedHosts.includes("manifest-1.crunchyrollcdn.com"));
+  assert.ok(sessionValues[PLAYBACK_KEY].allowedHosts.includes("segments-1.crunchyrollcdn.com"));
 
   const challenge = bytesToBase64(Uint8Array.from([9, 8, 7]));
   const license = await onMessage({
