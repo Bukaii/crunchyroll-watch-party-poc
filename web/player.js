@@ -346,19 +346,15 @@
   function relayRoomResourceChallenge(targetUrl, resourceType, headers, timeoutMs = 70000) {
     return new Promise((resolve, reject) => {
       const requestId = crypto.randomUUID();
+      const startedAt = Date.now();
       const timer = setTimeout(() => {
         pendingRoomResources.delete(requestId);
+        appendLog({ level: 'ERROR', category: 'SALA', event: 'RESOURCE_RELAY_TIMEOUT', message: 'El proveedor no respondió a la solicitud de un recurso multimedia dentro del plazo.', details: { resourceType, timeoutMs, elapsedMs: Date.now() - startedAt } });
         reject(new Error('La sala no respondió al pedido de recurso.'));
       }, timeoutMs);
-      pendingRoomResources.set(requestId, { resolve, reject, timer });
-      const sent = roomSocketSend({
-        type: 'RESOURCE_CHALLENGE',
-        roomCode,
-        requestId,
-        targetUrl,
-        resourceType,
-        headers,
-      });
+      pendingRoomResources.set(requestId, { resolve, reject, timer, startedAt, resourceType });
+      const sent = roomSocketSend({ type: 'RESOURCE_CHALLENGE', roomCode, requestId, targetUrl, resourceType, headers });
+      if (sent) appendLog({ level: 'INFO', category: 'SALA', event: 'RESOURCE_RELAY_REQUEST_SENT', message: 'Solicitud de recurso multimedia enviada al proveedor de la sala.', details: { resourceType, timeoutMs } });
       if (!sent) {
         clearTimeout(timer);
         pendingRoomResources.delete(requestId);
@@ -411,6 +407,9 @@
 
   async function answerRoomResourceChallenge(message) {
     if (!message?.requestId || !message?.sourceClientId) return;
+    const startedAt = Date.now();
+    const resourceType = typeof message.resourceType === 'string' ? message.resourceType : 'desconocido';
+    appendLog({ level: 'INFO', category: 'SALA', event: 'RESOURCE_RELAY_REQUEST_RECEIVED', message: 'Solicitud de recurso multimedia recibida para el proveedor.', details: { resourceType } });
     if (!extensionAvailable || !roomSessionRegistered || typeof message?.targetUrl !== 'string') {
       const reason = !extensionAvailable ? 'extension_not_available_for_room_resource'
         : !roomSessionRegistered ? 'room_session_not_registered'
@@ -438,6 +437,7 @@
     } catch (error) {
       response = { ok: false, reason: error?.message || 'room_resource_bridge_failed' };
     }
+    appendLog({ level: response?.ok ? 'SUCCESS' : 'ERROR', category: 'SALA', event: response?.ok ? 'RESOURCE_RELAY_PROVIDER_FETCHED' : 'RESOURCE_RELAY_PROVIDER_FAILED', message: response?.ok ? 'El proveedor obtuvo el recurso multimedia y lo devolverá a la sala.' : 'El proveedor no pudo obtener el recurso multimedia.', details: { resourceType, status: Number.isFinite(response?.status) ? response.status : 0, reason: typeof response?.reason === 'string' ? response.reason : '', bytesBase64: typeof response?.bodyBase64 === 'string' ? response.bodyBase64.length : 0, elapsedMs: Date.now() - startedAt } });
     roomSocketSend({
       type: 'RESOURCE_RESPONSE',
       roomCode,
@@ -520,14 +520,18 @@
     if (!waiter) return;
     pendingRoomResources.delete(message.requestId);
     window.clearTimeout(waiter.timer);
+    const elapsedMs = Date.now() - (waiter.startedAt || Date.now());
     if (!message.ok) {
+      appendLog({ level: 'ERROR', category: 'SALA', event: 'RESOURCE_RELAY_RESPONSE_REJECTED', message: 'El proveedor rechazó la solicitud de un recurso multimedia.', details: { resourceType: waiter.resourceType, status: message.status || 0, reason: message.reason || 'sin detalle', elapsedMs } });
       waiter.reject(new Error(message.reason || `Recurso de sala HTTP ${message.status ?? 'sin respuesta'}.`));
       return;
     }
     if (typeof message.bodyBase64 !== 'string') {
+      appendLog({ level: 'ERROR', category: 'SALA', event: 'RESOURCE_RELAY_EMPTY_RESPONSE', message: 'El proveedor respondió sin contenido para el recurso multimedia.', details: { resourceType: waiter.resourceType, status: message.status || 0, elapsedMs } });
       waiter.reject(new Error('La respuesta del recurso llegó vacía.'));
       return;
     }
+    appendLog({ level: 'SUCCESS', category: 'SALA', event: 'RESOURCE_RELAY_RESPONSE_RECEIVED', message: 'Respuesta del recurso multimedia recibida desde el proveedor.', details: { resourceType: waiter.resourceType, status: message.status || 0, bytesBase64: message.bodyBase64.length, elapsedMs } });
     waiter.resolve(message);
   }
 
@@ -1747,7 +1751,7 @@
         for (const [name, value] of Object.entries(request.headers || {})) {
           if (['range', 'if-range', 'accept'].includes(name.toLowerCase())) allowedHeaders[name] = value;
         }
-        const result = await relayRoomResourceChallenge(targetUrl, resourceType, allowedHeaders, 45000);
+        const result = await relayRoomResourceChallenge(targetUrl, resourceType, allowedHeaders, 68000);
         if (canceled) throw new Error('Solicitud de recurso de sala cancelada.');
         if (!result.ok) {
           const rejectedTarget = safeRequestTarget(result.finalUrl || targetUrl);
