@@ -29,6 +29,8 @@
   let lastVolume = 1;
   let scrubbing = false;
   let sourcePending = true;
+  let roomInterfaceReady = false;
+  let roomInterfaceDuration = 0;
 
   function formatTime(seconds) {
     if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -40,12 +42,13 @@
   }
 
   function syncTime(previewTime) {
-    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const mediaDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const duration = mediaDuration || roomInterfaceDuration;
     const current = previewTime ?? video.currentTime;
-    timeDisplay.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
-    seek.disabled = !duration;
-    skipBack.disabled = !duration;
-    skipForward.disabled = !duration;
+    timeDisplay.textContent = `${formatTime(current)} / ${duration ? formatTime(duration) : '--:--'}`;
+    seek.disabled = !mediaDuration;
+    skipBack.disabled = !mediaDuration;
+    skipForward.disabled = !mediaDuration;
     if (!scrubbing && previewTime === undefined) seek.value = duration ? String(Math.round(video.currentTime / duration * 1000)) : '0';
     seek.style.setProperty('--range-progress', `${Number(seek.value) / 10}%`);
     seek.setAttribute('aria-valuetext', `${formatTime(current)} de ${formatTime(duration)}`);
@@ -53,11 +56,13 @@
 
   function syncPlayback() {
     const mediaReady = !sourcePending && video.readyState >= HTMLMediaElement.HAVE_METADATA && video.videoWidth > 0;
+    const interfaceReady = roomInterfaceReady || mediaReady;
     const playing = !video.paused && !video.ended;
-    controls.hidden = !mediaReady;
-    centerPlay.hidden = !mediaReady || playing;
+    controls.hidden = !interfaceReady;
+    centerPlay.hidden = !interfaceReady || playing;
     playToggle.dataset.playing = String(playing);
     playToggle.setAttribute('aria-label', playing ? 'Pausar' : 'Reproducir');
+    playToggle.disabled = !mediaReady;
     centerPlay.disabled = !mediaReady;
     scheduleIdle();
   }
@@ -172,6 +177,13 @@
   skipBack.addEventListener('click', () => seekBy(-10));
   skipForward.addEventListener('click', () => seekBy(10));
   video.addEventListener('click', togglePlayback);
+  window.addEventListener('watchparty:interface-ready', (event) => {
+    roomInterfaceReady = true;
+    roomInterfaceDuration = Number.isFinite(event.detail?.duration) ? Math.max(0, event.detail.duration) : 0;
+    sourcePending = false;
+    syncTime();
+    syncPlayback();
+  });
   video.addEventListener('play', syncPlayback);
   video.addEventListener('pause', syncPlayback);
   video.addEventListener('ended', syncPlayback);
