@@ -56,7 +56,7 @@ jobs:
           }
 
           const parts = (value) => {
-            if (!/^\\d+(\\.\\d+){1,3}$/.test(value)) throw new Error(`Versión no válida: ${value}`);
+            if (!/^\d+(\.\d+){1,3}$/.test(value)) throw new Error(`Versión no válida: ${value}`);
             return value.split('.').map(Number);
           };
           const compare = (left, right) => {
@@ -92,7 +92,7 @@ jobs:
           const publicVersion = published.at(-1)?.version || addon.current_version?.version || '0.1.21';
 
           const commits = execFileSync('git', ['log', '--reverse', '--format=%H', '--', 'extension/shared/copy.es.json'], { encoding: 'utf8' })
-            .trim().split(/\\r?\\n/).filter(Boolean);
+            .trim().split(/\r?\n/).filter(Boolean);
           const history = [];
           let previous = null;
 
