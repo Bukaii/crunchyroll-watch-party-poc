@@ -25,11 +25,6 @@
   const trackStatus = document.querySelector('#track-status');
   const qualityStatus = document.querySelector('#quality-status');
   const appShell = document.querySelector('.app-shell');
-  const roomGate = document.querySelector('#room-gate');
-  const createRoomButton = document.querySelector('#create-room');
-  const joinRoomForm = document.querySelector('#join-room-form');
-  const joinRoomInput = document.querySelector('#join-room-code');
-  const roomGateError = document.querySelector('#room-gate-error');
   const chatStatus = document.querySelector('#chat-status');
   const chatLog = document.querySelector('#chat-log');
   const chatForm = document.querySelector('#chat-form');
@@ -188,63 +183,8 @@
     roomBadge.textContent = `SALA ${roomCode}`;
     roomBadge.hidden = false;
   }
-  const activeRoomPanel = document.querySelector('#room-active-panel');
-  const activeRoomCode = document.querySelector('#active-room-code');
-  const activeRoomLink = document.querySelector('#active-room-link');
-  const copyRoomCodeButton = document.querySelector('#copy-room-code');
-  const copyRoomLinkButton = document.querySelector('#copy-room-link');
-  if (hasRoom) {
-    if (roomGate) roomGate.hidden = true;
-    if (activeRoomPanel) activeRoomPanel.hidden = false;
-    const shareUrl = new URL('./player.html', window.location.href);
-    const explicitSocket = new URLSearchParams(window.location.search).get('ws');
-    if (explicitSocket) shareUrl.searchParams.set('ws', explicitSocket);
-    shareUrl.searchParams.set('room', roomCode);
-    if (activeRoomCode) activeRoomCode.value = roomCode;
-    if (activeRoomLink) activeRoomLink.value = shareUrl.toString();
-    copyRoomCodeButton?.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(roomCode); status('Código de sala copiado.'); }
-      catch { status('No se pudo copiar el código; selecciónalo y cópialo manualmente.'); }
-    });
-    copyRoomLinkButton?.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(shareUrl.toString()); status('Enlace de sala copiado.'); }
-      catch { status('No se pudo copiar el enlace; selecciónalo y cópialo manualmente.'); }
-    });
-  }
   if (!hasRoom) {
     if (appShell) appShell.hidden = true;
-    if (roomGate) roomGate.hidden = false;
-    const formatRoomCode = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-    const randomRoomCode = () => {
-      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let output = '';
-      for (let i = 0; i < 6; i += 1) output += alphabet[Math.floor(Math.random() * alphabet.length)];
-      return output;
-    };
-    const openRoom = (code) => {
-      const normalized = formatRoomCode(code);
-      if (!/^[A-Z0-9]{6}$/.test(normalized)) {
-        if (roomGateError) {
-          roomGateError.hidden = false;
-          roomGateError.textContent = 'El código debe tener 6 caracteres alfanuméricos.';
-        }
-        return;
-      }
-      const url = new URL('./player.html', window.location.href);
-      const explicitSocket = new URLSearchParams(window.location.search).get('ws');
-      if (explicitSocket) url.searchParams.set('ws', explicitSocket);
-      url.searchParams.set('room', normalized);
-      window.location.assign(url.toString());
-    };
-    createRoomButton?.addEventListener('click', () => openRoom(randomRoomCode()));
-    joinRoomInput?.addEventListener('input', () => {
-      joinRoomInput.value = formatRoomCode(joinRoomInput.value);
-      if (roomGateError) roomGateError.hidden = true;
-    });
-    joinRoomForm?.addEventListener('submit', (event) => {
-      event.preventDefault();
-      openRoom(joinRoomInput?.value || '');
-    });
     return;
   }
   let extensionAvailable = false;
