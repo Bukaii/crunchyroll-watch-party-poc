@@ -115,6 +115,18 @@ Los disparadores, intervalos, secretos y condiciones de publicación están docu
 - Los destinos de red y permisos de las extensiones se limitan a los servicios de Crunchyroll, licencias, CDN y recursos necesarios para el playback.
 - Consulta [docs/PRIVACIDAD_EXTENSION.md](docs/PRIVACIDAD_EXTENSION.md) y [docs/LOGGING.md](docs/LOGGING.md) para los detalles.
 
+
+### Seguridad, privacidad y auditoría
+
+La implementación procesa temporalmente credenciales de sesión de Crunchyroll para realizar solicitudes de catálogo, playback, recursos y licencias. Los detalles técnicos, límites, destinatarios y riesgos conocidos están documentados aquí:
+
+- [Modelo de seguridad](docs/SECURITY_MODEL.md): límites de confianza, datos sensibles, almacenamiento y permisos.
+- [Flujo de datos](docs/DATA_FLOW.md): recorrido de datos entre Crunchyroll, la extensión, el reproductor y los participantes.
+- [Auditoría estática](docs/SECURITY_AUDIT.md): hallazgos comprobables del código, impacto, controles existentes y cuestiones pendientes.
+- [Política de privacidad](docs/PRIVACIDAD_EXTENSION.md): datos procesados, destinatarios y controles disponibles.
+
+La auditoría es una revisión estática del código del repositorio; no constituye una prueba de penetración, una certificación ni una validación de seguridad de Crunchyroll. Las funciones de autenticación, licencias y relay se mantienen documentadas mientras se evalúan sus dependencias y alternativas. No se han retirado como parte de esta revisión.
+
 ## Licencia y marcas
 
 Proyecto independiente, no afiliado, autorizado ni respaldado por Crunchyroll. Crunchyroll, sus marcas y su contenido pertenecen a sus respectivos titulares. El proyecto no aloja episodios ni ofrece una biblioteca propia. La licencia [MIT](LICENSE) cubre únicamente el código y la documentación originales de este repositorio, no las marcas, servicios, contenido ni dependencias de terceros.
