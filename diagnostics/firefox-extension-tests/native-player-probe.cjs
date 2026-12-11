@@ -30,7 +30,10 @@ assert.ok(script.includes("HTMLMediaElement.HAVE_METADATA"));
 assert.ok(script.includes("selected.play()"));
 assert.ok(script.includes("selected.pause()"));
 assert.ok(script.includes("selected.currentTime = target"));
-assert.ok(script.includes("window === window.top"));\nassert.ok(script.includes("host.contains(record.target)"), "el observer debe ignorar mutaciones de su propio panel");\nassert.ok(script.includes("EPISODE_CONTEXT"));\nassert.ok(script.includes("episodeFromPath(location.pathname)"));
+assert.ok(script.includes("window === window.top"));
+assert.ok(script.includes("host.contains(record.target)"), "el observer debe ignorar mutaciones de su propio panel");
+assert.ok(script.includes("EPISODE_CONTEXT"));
+assert.ok(script.includes("episodeFromPath(location.pathname)"));
 for (const forbidden of ["fetch(", "XMLHttpRequest", "webRequest", "Authorization", "Bearer ", "challengeBase64"]) {
   assert.equal(script.includes(forbidden), false, "el diagnóstico no debe contener " + forbidden);
 }
