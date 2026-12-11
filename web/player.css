@@ -303,3 +303,14 @@ body.extension-locked .catalog-pickers { opacity: .45; pointer-events: none; }
   font-size: .75rem;
   font-weight: 700;
 }
+
+
+.room-active-panel { display: flex; flex-wrap: wrap; align-items: end; gap: 18px 28px; padding: 14px clamp(20px, 3vw, 48px); border-bottom: 1px solid var(--border); background: var(--surface); }
+.room-active-code, .room-active-link { display: grid; gap: 7px; min-width: 0; }
+.room-active-code { flex: 0 0 190px; }
+.room-active-link { flex: 1 1 360px; }
+.room-active-panel label { color: var(--muted); font-size: .76rem; }
+.room-copy-row { display: flex; gap: 8px; min-width: 0; }
+.room-copy-row input { min-width: 0; width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text-primary); font: .82rem ui-monospace, SFMono-Regular, Consolas, monospace; }
+.room-copy-row button { flex: 0 0 auto; padding: 8px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text-primary); cursor: pointer; }
+.room-copy-row button:hover { border-color: var(--accent); }
