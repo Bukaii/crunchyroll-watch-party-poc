@@ -1930,11 +1930,11 @@
     if (!items) {
       if (!(await ensureExtensionReady())) return;
       closeSearchResults();
-      if (!restore) status(`Buscando temporadas de «${series.title}»…`);
+      if (!restore) status(`Búsqueda de temporadas iniciada para «${series.title}».`, { category: 'CATÁLOGO', event: 'SEASONS_SEARCH_STARTED' });
       const result = await bridge('CATALOG_SEASONS', { seriesId: series.id, locale: 'es-419' }, 20000);
       if (!result.ok) {
         if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
-        else if (!restore) status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`);
+        else if (!restore) status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`, { level: 'ERROR', category: 'CATÁLOGO', event: 'SEASONS_SEARCH_FAILED' });
         return;
       }
       items = result.items;
@@ -1961,7 +1961,7 @@
       await loadSeasonEpisodes(items[0].id, restore?.episodeId || '', Boolean(restore), restore?.episodesBySeason?.[items[0].id] || null);
     }
     saveRoomState();
-    if (!restore) status(items.length ? `«${series.title}»: ${items.length} temporadas disponibles.` : `Crunchyroll no devolvió temporadas para «${series.title}».`);
+    if (!restore) status(items.length ? `Se encontraron ${items.length} temporadas para «${series.title}».` : `Crunchyroll no devolvió temporadas para «${series.title}».`, { level: items.length ? 'SUCCESS' : 'WARNING', category: 'CATÁLOGO', event: items.length ? 'SEASONS_LOADED' : 'SEASONS_EMPTY' });
   }
 
   async function loadSeasonEpisodes(seasonId, restoreEpisodeId = '', quiet = false, cachedList = null) {
@@ -1977,7 +1977,7 @@
       if (!result.ok) {
         seasonPicker.value = currentSeasonId || '';
         if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
-        else if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`);
+        else if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`, { level: 'ERROR', category: 'CATÁLOGO', event: 'EPISODES_LOAD_FAILED' });
         return;
       }
       items = result.items.map((episode, index) => ({ id: episode.id, number: episode.number || index + 1 }));
@@ -1996,7 +1996,7 @@
     }
     renderEpisodeNumbers();
     saveRoomState();
-    if (!quiet) status(`${items.length} episodios disponibles en esta temporada.`);
+    if (!quiet) status(`${items.length} episodios disponibles en esta temporada.`, { level: 'SUCCESS', category: 'CATÁLOGO', event: 'EPISODES_LOADED' });
   }
 
   episodeInput.addEventListener('input', () => {
