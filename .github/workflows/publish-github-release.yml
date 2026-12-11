@@ -178,7 +178,7 @@ jobs:
               const [status, ...names] = line.split('\t');
               return { status: status[0], path: names.at(-1) };
             }) : [];
-            const isVersionOnly = (path) => {
+            const isVersionOnly = (path, from = base, to = head) => {
               if (!['manifest.json', 'copy.es.json'].includes(path.split('/').at(-1))) return false;
               try {
                 const before = JSON.parse(execFileSync('git', ['show', `${base}:${path}`], { encoding: 'utf8' }));
@@ -196,14 +196,21 @@ jobs:
               }
             };
             const visible = entries.filter((entry) => !isVersionOnly(entry.path));
-            const commits = execFileSync('git', [
-              'log', '--no-merges', '--format=%s', `${base}..${head}`,
+            const commitRows = execFileSync('git', [
+              'log', '--no-merges', '--format=%H%x09%s', `${base}..${head}`,
               '--', 'extension/firefox', 'extension/chrome', 'extension/shared'
-            ], { encoding: 'utf8' }).split(/\r?\n/)
-              .map((subject) => subject.trim())
-              .filter(Boolean)
-              .filter((subject) => !/^(?:chore|release|build)(?:\([^)]*\))?:?\s*(?:bump|version|release version)|^(?:bump|update) version\b/i.test(subject));
-            const uniqueCommits = [...new Set(commits)];
+            ], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+            const commits = commitRows.flatMap((row) => {
+              const [sha, ...subjectParts] = row.split('\t');
+              const paths = execFileSync('git', [
+                'diff-tree', '--no-commit-id', '--name-only', '-r', sha,
+                '--', 'extension/firefox', 'extension/chrome', 'extension/shared'
+              ], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+              return paths.some((path) => !isVersionOnly(path, `${sha}^1`, sha))
+                ? [subjectParts.join('\t').trim()]
+                : [];
+            });
+            const uniqueCommits = [...new Set(commits)].filter(Boolean);
             fs.writeFileSync(process.env.CHANGES_JSON, JSON.stringify({
               files: visible,
               commits: uniqueCommits
