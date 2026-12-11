@@ -34,7 +34,8 @@
     "forgetFailed": "No se pudieron borrar los datos temporales.",
     "nonAffiliation": "Proyecto independiente, sin afiliación ni respaldo de Crunchyroll. Las marcas y el contenido pertenecen a sus titulares.",
     "githubLink": "Código fuente en GitHub",
-    "versionLabel": "Versión {version}"
+    "versionLabel": "Versión {version}",
+    "credentialMode": "Cuenta propia · credenciales locales"
   },
   "store": {
     "longDescription": "watchparty. conecta el reproductor local del proyecto con una sesión propia de Crunchyroll. El complemento solicita catálogo y datos de reproducción, procesa licencias Widevine mediante el CDM del navegador y sincroniza con la cuenta del usuario la posición y finalización de episodios. Observa solicitudes concretas de Crunchyroll y procesa temporalmente encabezados de autenticación Bearer y Basic; también dispone de mecanismos de renovación de sesión. Las credenciales y el progreso pendiente permanecen en el almacenamiento de sesión del navegador. En una sala, el servidor WebSocket configurado retransmite entre participantes desafíos y respuestas binarias de licencia, además de solicitudes y bytes de recursos multimedia codificados en Base64. Base64 no es cifrado: el servidor procesa temporalmente esos datos. Los manifiestos y segmentos cifrados solicitados fuera del relay pueden conservarse temporalmente en CacheStorage local por hasta 5 minutos y con un límite de 256 MB. No se almacenan claves DRM ni contenido descifrado. El navegador puede adjuntar cookies a solicitudes a Crunchyroll; el complemento no lee ni guarda sus valores. Proyecto independiente, sin afiliación ni respaldo de Crunchyroll.",
