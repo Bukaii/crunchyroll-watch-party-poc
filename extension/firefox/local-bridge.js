@@ -50,14 +50,7 @@ window.addEventListener("message", async (event) => {
       browser.runtime.sendMessage({ type, ...payload }),
       timeout,
     ]);
-    const response = result && typeof result === "object"
-      ? { ...result }
-      : { ok: false, reason: "empty_background_response" };
-    if (typeof response.requestId === "string") {
-      response.providerRequestId = response.requestId;
-      delete response.requestId;
-    }
-    window.postMessage({ ...response, type: `${type}_RESULT`, requestId }, event.origin);
+    window.postMessage({ type: `${type}_RESULT`, requestId, ...(result || { ok: false, reason: "empty_background_response" }) }, event.origin);
   } catch (error) {
     const reason = error?.message === "background_response_timeout"
       ? "background_response_timeout"
