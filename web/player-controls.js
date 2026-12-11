@@ -248,7 +248,8 @@
 
   seek.addEventListener('pointerdown', () => { scrubbing = true; revealControls(); });
   seek.addEventListener('input', () => {
-    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    const mediaDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const duration = mediaDuration || roomInterfaceDuration;
     syncTime(duration * Number(seek.value) / 1000);
   });
   seek.addEventListener('change', () => {
@@ -293,7 +294,7 @@
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest('input, textarea, select, button, a, [contenteditable="true"]')) return;
-    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+    if (!(Number.isFinite(video.duration) && video.duration > 0) && !(roomInterfaceReady && roomInterfaceDuration > 0)) return;
     event.preventDefault();
     seekBy(event.key === 'ArrowRight' ? 10 : -10);
     revealControls();
