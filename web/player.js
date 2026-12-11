@@ -2447,7 +2447,7 @@
   }
 
   async function loadRemoteRoomMediaInternal(state, serverTime = Date.now()) {
-    if (!hasRoom || (roomPlaybackLoaded && roomSessionRegistered && Boolean(roomManifestDescriptor?.bodyBase64))) return;
+    if (!hasRoom || (player && roomPlaybackLoaded && Boolean(roomManifestDescriptor?.bodyBase64))) return;
     const mediaSnapshot = state?.mediaSnapshot;
     if (!mediaSnapshot || typeof mediaSnapshot !== 'object' ||
       !Array.isArray(mediaSnapshot.audioVersions) || !Array.isArray(mediaSnapshot.subtitleCatalog)) {
