@@ -129,3 +129,12 @@ test('aplica preferencias remotas sin modificar playhead ni estado de reproducci
   assert.equal(snapshot.playback.subtitleLocale, 'es-419');
   assert.equal(snapshot.playback.qualityHeight, 1080);
 });
+
+
+test('rechaza preferencias vacías o con valores fuera de rango', () => {
+  const store = new RoomStore();
+  store.join('H8J9K2', 'provider');
+  assert.equal(store.applyPlayerPreferences('H8J9K2', {}), null);
+  assert.equal(store.applyPlayerPreferences('H8J9K2', { qualityHeight: 9000 }), null);
+  assert.equal(store.getRoomState('H8J9K2').playback.qualityHeight, 0);
+});
