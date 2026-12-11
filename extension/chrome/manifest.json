@@ -19,7 +19,8 @@
     "https://www.crunchyroll.com/*",
     "https://cr-license-proxy.prd.crunchyrollsvc.com/*",
     "https://*.crunchyrollcdn.com/*",
-    "https://*.vrv.co/*"
+    "https://*.vrv.co/*",
+    "https://static.crunchyroll.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -35,6 +36,25 @@
         "local-bridge.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.crunchyroll.com/*"
+      ],
+      "js": [
+        "episode-context.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://static.crunchyroll.com/*"
+      ],
+      "js": [
+        "native-player.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
     }
   ],
   "action": {
