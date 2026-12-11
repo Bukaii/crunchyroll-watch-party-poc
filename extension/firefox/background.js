@@ -1391,21 +1391,23 @@ async function fetchPlaybackResource(message) {
   if (message.method && message.method !== "GET") return { ok: false, reason: "resource_method_not_allowed" };
 
   const headers = { Accept: "*/*" };
+  for (const [name, value] of Object.entries(message.headers || {})) {
+    const normalizedName = name.toLowerCase();
+    if (["range", "if-range", "accept"].includes(normalizedName) &&
+        typeof value === "string" && value.length < 512 && !/[\\r\\n\\x00-\\x1F]/.test(value)) {
+      headers[normalizedName] = value;
+    }
+  }
+
+  // MANIFEST/SEGMENT cache hits must not trigger an unnecessary auth refresh.
+  const cached = await getCachedPlaybackResource(playback, message, target, headers);
+  if (cached) return cached;
+
   if (isPrimaryHostResource) {
     const auth = await getCurrentAuth();
     if (auth.error) return { ok: false, reason: "session_expired" };
     headers.Authorization = auth.authorization;
   }
-  for (const [name, value] of Object.entries(message.headers || {})) {
-    const normalizedName = name.toLowerCase();
-    if (["range", "if-range", "accept"].includes(normalizedName) &&
-        typeof value === "string" && value.length < 512 && !/[\r\n\x00-\x1F]/.test(value)) {
-      headers[normalizedName] = value;
-    }
-  }
-
-  const cached = await getCachedPlaybackResource(playback, message, target, headers);
-  if (cached) return cached;
 
   const cooldown = await activeRequestCooldown();
   if (cooldown) return cooldown;

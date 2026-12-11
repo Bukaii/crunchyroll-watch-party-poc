@@ -106,6 +106,7 @@
         controls.classList.add('is-idle');
         centerPlay.classList.add('is-idle');
         if (document.fullscreenElement === shell) shell.classList.add('cursor-idle');
+        if (document.body.classList.contains('solo-view')) soloViewToggle.classList.add('is-idle');
       }
     }, delay);
   }
@@ -114,6 +115,7 @@
     controls.classList.remove('is-idle');
     centerPlay.classList.remove('is-idle');
     shell.classList.remove('cursor-idle');
+    soloViewToggle.classList.remove('is-idle');
     scheduleIdle();
   }
 

@@ -157,7 +157,12 @@
     episodeNumberGrid.replaceChildren();
     episodeNumberGrid.setAttribute('aria-disabled', String(episodePicker.disabled || episodes.length === 0));
     episodeListCount.textContent = episodes.length ? `${episodes.length} episodios` : '';
-    const selected = episodes.find((option) => option.value === episodePicker.value);
+    let selected = episodes.find((option) => option.value === episodePicker.value);
+    const restoreId = String(selectedEpisodeId || currentEpisodeId || '').toUpperCase();
+    if (!selected && restoreId) {
+      selected = episodes.find((option) => String(option.value || '').toUpperCase() === restoreId);
+      if (selected) episodePicker.value = selected.value;
+    }
     episodeCurrent.textContent = selected ? `Episodio ${selected.textContent}` : 'Elige un episodio';
     for (const option of episodes) {
       const button = document.createElement('button');
@@ -2512,7 +2517,7 @@
       });
       if (reloadPlayhead && reloadPlayhead.episodeId === String(saved.episodeId || '').toUpperCase() && !reloadPlayheadRestoreStarted) {
         reloadPlayheadRestoreStarted = true;
-        void startPlayback();
+        void startPlayback({ restoreOnly: true });
       }
       return;
     }
@@ -2527,7 +2532,7 @@
       renderEpisodeNumbers();
       if (reloadPlayhead && reloadPlayhead.episodeId === selectedEpisodeId && !reloadPlayheadRestoreStarted) {
         reloadPlayheadRestoreStarted = true;
-        void startPlayback();
+        void startPlayback({ restoreOnly: true });
       }
     }
   }
