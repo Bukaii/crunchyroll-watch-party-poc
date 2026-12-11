@@ -77,17 +77,17 @@ jobs:
           const unique = new Map(rows.map((row) => [row.version, row]));
           const commits = execFileSync('git', ['log', '--reverse', '--format=%H', '--', 'extension/shared/copy.es.json'], { encoding: 'utf8' })
             .trim().split(/\r?\n/).filter(Boolean);
-          const versionCommits = new Map();
+          const versionHistory = [];
           let previous = null;
 
           for (const sha of commits) {
             try {
               const source = execFileSync('git', ['show', `${sha}:extension/shared/copy.es.json`], { encoding: 'utf8' });
               const version = JSON.parse(source).manifest.version;
-              if (version !== previous && !versionCommits.has(version)) versionCommits.set(version, sha);
+              if (version !== previous) versionHistory.push({ version, commit: sha });
               previous = version;
             } catch {
-              // Commits without the shared manifest are not release points.
+              continue;
             }
           }
 
@@ -95,9 +95,12 @@ jobs:
             .filter((row) => compare(row.version, '0.1.23') > 0)
             .sort((a, b) => compare(a.version, b.version))
             .map((row) => {
-              const commit = versionCommits.get(row.version);
-              if (!commit) throw new Error(`AMO publicó ${row.version}, pero no se encontró su commit de versión en Git.`);
-              return { ...row, commit };
+              const index = versionHistory.findIndex((entry) => entry.version === row.version);
+              if (index < 0) throw new Error(`AMO publicó ${row.version}, pero no se encontró su commit de versión en Git.`);
+              const current = versionHistory[index];
+              const prior = versionHistory[index - 1];
+              if (!prior) throw new Error(`No se encontró una versión anterior para generar los cambios de ${row.version}.`);
+              return { ...row, commit: current.commit, previous_commit: prior.commit, previous_version: prior.version };
             });
 
           fs.writeFileSync(process.env.RUNNER_TEMP + '/release-queue.json', JSON.stringify(queue, null, 2));
@@ -158,12 +161,65 @@ jobs:
             fi
 
             SHA256="$(sha256sum "$XPI_PATH" | cut -d ' ' -f 1)"
-            NOTES_JSON="$RUNNER_TEMP/notes-$VERSION.json"
+            PREVIOUS_COMMIT="$(jq -r '.previous_commit' <<< "$item")"
+            PREVIOUS_VERSION="$(jq -r '.previous_version' <<< "$item")"
             NOTES_FILE="$RUNNER_TEMP/release-$VERSION.md"
+            CHANGES_JSON="$RUNNER_TEMP/changes-$VERSION.json"
 
-            NOTES_FILE="$RUNNER_TEMP/release-$VERSION.md"
-          CHANGES="$(git log -1 --format='%s (%h)' "$VERSION_COMMIT")"
-          cat > "$NOTES_FILE" <<EOF
+            git diff --no-ext-diff --find-renames --name-status "$PREVIOUS_COMMIT" "$VERSION_COMMIT" -- extension/firefox extension/chrome extension/shared > "$RUNNER_TEMP/diff-$VERSION.txt"
+
+            PREVIOUS_COMMIT="$PREVIOUS_COMMIT" VERSION_COMMIT="$VERSION_COMMIT" DIFF_FILE="$RUNNER_TEMP/diff-$VERSION.txt" CHANGES_JSON="$CHANGES_JSON" node <<'NODE'
+            const fs = require('node:fs');
+            const { execFileSync } = require('node:child_process');
+            const base = process.env.PREVIOUS_COMMIT;
+            const head = process.env.VERSION_COMMIT;
+            const diff = fs.readFileSync(process.env.DIFF_FILE, 'utf8').trim();
+            const entries = diff ? diff.split(/\\r?\\n/).map((line) => {
+              const [status, ...names] = line.split('\\t');
+              return { status: status[0], path: names.at(-1) };
+            }) : [];
+            const isVersionOnly = (path) => {
+              if (!['manifest.json', 'copy.es.json'].includes(path.split('/').at(-1))) return false;
+              try {
+                const before = JSON.parse(execFileSync('git', ['show', `${base}:${path}`], { encoding: 'utf8' }));
+                const after = JSON.parse(execFileSync('git', ['show', `${head}:${path}`], { encoding: 'utf8' }));
+                if (path.endsWith('/copy.es.json')) {
+                  if (before.manifest) delete before.manifest.version;
+                  if (after.manifest) delete after.manifest.version;
+                } else {
+                  delete before.version;
+                  delete after.version;
+                }
+                return JSON.stringify(before) === JSON.stringify(after);
+              } catch {
+                return false;
+              }
+            };
+            const visible = entries.filter((entry) => !isVersionOnly(entry.path));
+            const commits = execFileSync('git', [
+              'log', '--no-merges', '--format=%s', `${base}..${head}`,
+              '--', 'extension/firefox', 'extension/chrome', 'extension/shared'
+            ], { encoding: 'utf8' }).split(/\\r?\\n/)
+              .map((subject) => subject.trim())
+              .filter(Boolean)
+              .filter((subject) => !/^(?:chore|release|build)(?:\\([^)]*\\))?:?\\s*(?:bump|version|release version)|^(?:bump|update) version\\b/i.test(subject));
+            const uniqueCommits = [...new Set(commits)];
+            fs.writeFileSync(process.env.CHANGES_JSON, JSON.stringify({
+              files: visible,
+              commits: uniqueCommits
+            }));
+            NODE
+
+            CHANGE_FILES="$(jq -r '.files[] | "- \\(.status) \\(.path)"' "$CHANGES_JSON")"
+            CHANGE_COMMITS="$(jq -r '.commits[] | "- \\(.)"' "$CHANGES_JSON")"
+            if [[ -z "$CHANGE_FILES" ]]; then
+              CHANGE_FILES="- Sin cambios funcionales en los archivos de las extensiones."
+            fi
+            if [[ -z "$CHANGE_COMMITS" ]]; then
+              CHANGE_COMMITS="- No hay mensajes de commits descriptivos para este intervalo."
+            fi
+
+            cat > "$NOTES_FILE" <<EOF
           ## Descargas
 
           - **Firefox:** descarga el archivo $ASSET_NAME desde los recursos adjuntos a esta publicación.
@@ -171,6 +227,7 @@ jobs:
           ## Información
 
           - Versión: $VERSION
+          - Cambios desde: $PREVIOUS_VERSION
           - Commit de origen de la extensión: https://github.com/$GITHUB_REPOSITORY/commit/$VERSION_COMMIT
           - Paquete: extensión firmada y aprobada por Mozilla Add-ons.
           - Instalación: descarga el archivo .xpi y ábrelo con Firefox.
@@ -180,7 +237,11 @@ jobs:
 
           ## Cambios
 
-          $CHANGES
+          ### Cambios funcionales registrados
+          $CHANGE_COMMITS
+
+          ### Archivos modificados
+          $CHANGE_FILES
           EOF
 
           release_json="$RUNNER_TEMP/release-$VERSION.json"
