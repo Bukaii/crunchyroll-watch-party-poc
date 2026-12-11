@@ -250,6 +250,54 @@ test('el proveedor de extensión procesa solicitudes de cambio de audio de otro 
   }
 });
 
+test('reenvía RESOURCE_CHALLENGE al proveedor y RESOURCE_RESPONSE al solicitante', async () => {
+  const app = startWatchpartyServer({ port: 8895, ttlMs: 200 });
+  await app.listen();
+  try {
+    const waitForType = (socket, type) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('timeout waiting for ' + type)), 1200);
+      const listener = (event) => {
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.type !== type) return;
+        clearTimeout(timer);
+        socket.removeEventListener('message', listener);
+        resolve(message);
+      };
+      socket.addEventListener('message', listener);
+    });
+    const connect = async () => {
+      const socket = new WebSocket('ws://127.0.0.1:8895/watchparty/ws', { headers: { Origin: 'http://localhost:8080' } });
+      await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
+      const joined = waitForType(socket, 'ROOM_STATE');
+      socket.send(JSON.stringify({ type: 'WS_JOIN', roomCode: 'RES0UR' }));
+      await joined;
+      return socket;
+    };
+    const provider = await connect();
+    const requester = await connect();
+    const registered = waitForType(provider, 'SESSION_REGISTERED');
+    provider.send(JSON.stringify({ type: 'REGISTER_SESSION', sessionToken: 'resource-provider-session-token' }));
+    await registered;
+    const forwarded = waitForType(provider, 'RESOURCE_CHALLENGE');
+    requester.send(JSON.stringify({ type: 'RESOURCE_CHALLENGE', requestId: 'resource-request-1', targetUrl: 'https://static.crunchyrollcdn.com/segment.m4s', resourceType: 'SEGMENT', headers: { range: 'bytes=0-1023' } }));
+    const challenge = await forwarded;
+    assert.equal(challenge.type, 'RESOURCE_CHALLENGE');
+    assert.equal(challenge.requestId, 'resource-request-1');
+    assert.equal(challenge.resourceType, 'SEGMENT');
+    assert.equal(challenge.headers.range, 'bytes=0-1023');
+    const responseAtRequester = waitForType(requester, 'RESOURCE_RESPONSE');
+    provider.send(JSON.stringify({ type: 'RESOURCE_RESPONSE', requestId: challenge.requestId, targetClientId: challenge.sourceClientId, ok: true, status: 206, headers: { 'content-type': 'video/mp4' }, bodyBase64: 'AQIDBA==' }));
+    const response = await responseAtRequester;
+    assert.equal(response.ok, true);
+    assert.equal(response.status, 206);
+    assert.equal(response.bodyBase64, 'AQIDBA==');
+    provider.close();
+    requester.close();
+  } finally {
+    await app.close();
+  }
+});
 test('rechazo de frames fragmentados', async () => {
   const app = startWatchpartyServer({ port: 8898 });
   await app.listen();
