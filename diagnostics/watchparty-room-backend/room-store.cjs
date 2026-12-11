@@ -16,7 +16,7 @@ function createPlayback(nowMs) {
 		playbackRate: 1,
 		audioLocale: '',
 		subtitleLocale: '',
-		qualityHeight: 0,
+		qualityHeight: -1,
 	};
 }
 
