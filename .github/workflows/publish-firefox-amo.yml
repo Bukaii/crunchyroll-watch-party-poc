@@ -1,122 +1,143 @@
-name: Publish Firefox version to AMO
+name: Release | Enviar versiones de Firefox a Mozilla AMO
 
 on:
   push:
     branches: [main]
     paths:
-      - extension/firefox/manifest.json
-      - extension/chrome/manifest.json
+      - extension/firefox/**
       - extension/shared/copy.es.json
       - .github/workflows/publish-firefox-amo.yml
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: firefox-amo-listed
+  group: release-firefox-amo
   cancel-in-progress: false
 
 jobs:
-  publish:
+  submit:
+    name: Enviar la siguiente versión pendiente
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository history
+      - name: Obtener historial completo
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Set up Node.js
+      - name: Preparar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Check version bump and browser version parity
+      - name: Detectar la siguiente versión que falta en AMO
         id: version
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
         run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 \
+            "https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/" \
+            --output "$RUNNER_TEMP/amo-addon.json"
+
           node <<'NODE'
           const fs = require('node:fs');
           const { execFileSync } = require('node:child_process');
 
-          const firefox = JSON.parse(fs.readFileSync('extension/firefox/manifest.json', 'utf8'));
-          const chrome = JSON.parse(fs.readFileSync('extension/chrome/manifest.json', 'utf8'));
-          const shared = JSON.parse(fs.readFileSync('extension/shared/copy.es.json', 'utf8'));
-          const versions = [firefox.version, chrome.version, shared.manifest.version];
-          if (!versions.every((version) => version === firefox.version)) {
-            throw new Error(`Firefox (${firefox.version}), Chrome (${chrome.version}), and shared source (${shared.manifest.version}) versions must match.`);
+          const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+          const firefox = readJson('extension/firefox/manifest.json');
+          const chrome = readJson('extension/chrome/manifest.json');
+          const shared = readJson('extension/shared/copy.es.json');
+          const targetVersion = firefox.version;
+
+          if (chrome.version !== targetVersion || shared.manifest.version !== targetVersion) {
+            throw new Error(`Versiones desalineadas: Firefox ${targetVersion}, Chrome ${chrome.version}, shared ${shared.manifest.version}.`);
           }
 
-          const beforeSha = process.env.BEFORE_SHA;
-          const recoverPendingRelease = false;
-
-          const parse = (value) => {
-            if (!/^\d+(\.\d+)*$/.test(value)) throw new Error(`Unsupported extension version: ${value}`);
+          const parts = (value) => {
+            if (!/^\\d+(\\.\\d+){1,3}$/.test(value)) throw new Error(`Versión no válida: ${value}`);
             return value.split('.').map(Number);
           };
           const compare = (left, right) => {
-            const length = Math.max(left.length, right.length);
-            for (let i = 0; i < length; i += 1) {
-              const difference = (left[i] || 0) - (right[i] || 0);
-              if (difference !== 0) return difference;
+            const a = parts(left);
+            const b = parts(right);
+            for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+              const difference = (a[i] || 0) - (b[i] || 0);
+              if (difference) return difference;
             }
             return 0;
           };
-          const currentParts = parse(firefox.version);
-          const firstAutomatedVersion = parse('0.1.21');
-          let previousVersion;
-          try {
-            if (!beforeSha || /^0+$/.test(beforeSha)) throw new Error('Previous SHA is unavailable.');
-            const previous = JSON.parse(execFileSync('git', ['show', `${beforeSha}:extension/shared/copy.es.json`], { encoding: 'utf8' }));
-            previousVersion = previous.manifest.version;
-            const previousWorkflow = execFileSync('git', ['show', `${beforeSha}:.github/workflows/publish-firefox-amo.yml`], { encoding: 'utf8' });
-            const currentWorkflow = fs.readFileSync('.github/workflows/publish-firefox-amo.yml', 'utf8');
-            if (firefox.version === '0.1.23' && previousVersion === '0.1.23' && !previousWorkflow.includes('"description"') && currentWorkflow.includes('"description"')) {
-              previousVersion = '0.1.22';
-              console.log('Retrying 0.1.23 because the previous AMO metadata omitted the required description.');
+
+          const addon = readJson(process.env.RUNNER_TEMP + '/amo-addon.json');
+          const publicVersion = addon.current_version?.version || '0.1.21';
+          const listed = addon.latest_listed_version;
+          const listedVersion = listed?.version;
+          const listedStatus = listed?.file?.status;
+
+          if (listedVersion && compare(listedVersion, publicVersion) > 0) {
+            if (listedStatus === 'unreviewed' || listedStatus === 'pending') {
+              console.log(`AMO ya recibió ${listedVersion}; estado: ${listedStatus}. Se esperará la revisión y no se enviará de nuevo.`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=pending\\nversion=${listedVersion}\\n`);
+              process.exit(0);
             }
-          } catch {
-            // Recovery for rewritten/missing pre-automation history.
-            previousVersion = '0.1.21';
-            console.log('Previous shared manifest unavailable; using the AMO migration baseline 0.1.21.');
+            if (listedStatus !== 'public') {
+              throw new Error(`La versión ${listedVersion} está en AMO con estado "${listedStatus || 'desconocido'}". Requiere revisión manual en AMO.`);
+            }
           }
 
-          if (firefox.version === previousVersion && !recoverPendingRelease) {
-            console.log(`Firefox remains at ${firefox.version}; no AMO submission is needed.`);
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\n');
+          const commits = execFileSync('git', ['log', '--reverse', '--format=%H', '--', 'extension/shared/copy.es.json'], { encoding: 'utf8' })
+            .trim().split(/\\r?\\n/).filter(Boolean);
+          const history = [];
+          let previous = null;
+
+          for (const sha of commits) {
+            let version;
+            try {
+              const source = execFileSync('git', ['show', `${sha}:extension/shared/copy.es.json`], { encoding: 'utf8' });
+              version = JSON.parse(source).manifest.version;
+            } catch {
+              continue;
+            }
+            if (version !== previous) {
+              history.push({ version, sha });
+              previous = version;
+            }
+          }
+
+          const next = history.find((entry) =>
+            compare(entry.version, publicVersion) > 0 &&
+            compare(entry.version, targetVersion) <= 0
+          );
+
+          if (!next) {
+            console.log(`AMO está al día con ${publicVersion}; no hay versiones nuevas en el historial hasta ${targetVersion}.`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'state=up_to_date\\n');
             process.exit(0);
           }
 
-          if (firefox.version === previousVersion && recoverPendingRelease) {
-            console.log(`Recovering the skipped AMO submission for ${firefox.version}.`);
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=true\n');
-            process.exit(0);
-          }
-
-          if (compare(currentParts, firstAutomatedVersion) <= 0) {
-            console.log(`Version ${firefox.version} is the initial AMO release; no automated submission is needed.`);
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\n');
-            process.exit(0);
-          }
-          const previousParts = parse(previousVersion);
-          if (compare(currentParts, previousParts) <= 0) {
-            throw new Error(`Firefox version ${firefox.version} must be greater than ${previousVersion}.`);
-          }
-
-          console.log(`AMO submission enabled for ${previousVersion} → ${firefox.version}.`);
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=true\n');
+          console.log(`Siguiente envío: ${next.version} (commit ${next.sha}). Versión pública actual: ${publicVersion}.`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=submit\\nversion=${next.version}\\ncommit=${next.sha}\\n`);
           NODE
 
-      - name: Submit the listed version to Mozilla Add-ons
-        if: steps.version.outputs.changed == 'true'
+      - name: Preparar el código exacto de la versión
+        if: steps.version.outputs.state == 'submit'
         env:
+          VERSION_COMMIT: ${{ steps.version.outputs.commit }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/amo-source" "$VERSION_COMMIT"
+
+      - name: Enviar versión a Mozilla AMO
+        if: steps.version.outputs.state == 'submit'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           if [[ -z "$WEB_EXT_API_KEY" || -z "$WEB_EXT_API_SECRET" ]]; then
-            echo "::error::Configure AMO_JWT_ISSUER and AMO_JWT_SECRET in the repository Actions secrets."
+            echo "::error::Faltan los secretos AMO_JWT_ISSUER y AMO_JWT_SECRET en GitHub Actions."
             exit 1
           fi
+
           cat > "$RUNNER_TEMP/amo-metadata.json" <<'JSON'
           {
             "default_locale": "es-ES",
@@ -137,39 +158,43 @@ jobs:
             }
           }
           JSON
+
           npx --yes web-ext@10.8.0 sign \
-            --source-dir extension/firefox \
+            --source-dir "$RUNNER_TEMP/amo-source/extension/firefox" \
+            --artifacts-dir "$RUNNER_TEMP/amo-artifacts" \
             --channel listed \
             --amo-metadata "$RUNNER_TEMP/amo-metadata.json" \
             --approval-timeout 0
 
-      - name: Upload Firefox listing icon to AMO
-        if: steps.version.outcome == 'success'
+      - name: Verificar que AMO registró el envío
+        if: steps.version.outputs.state == 'submit'
         env:
-          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
-          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          token="$(node <<'NODE'
-          const crypto = require('node:crypto');
-          const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
-          const now = Math.floor(Date.now() / 1000);
-          const header = encode({ alg: 'HS256', typ: 'JWT' });
-          const payload = encode({
-            iss: process.env.AMO_JWT_ISSUER,
-            jti: crypto.randomUUID(),
-            iat: now,
-            exp: now + 60
-          });
-          const signature = crypto
-            .createHmac('sha256', process.env.AMO_JWT_SECRET)
-            .update(`${header}.${payload}`)
-            .digest('base64url');
-          process.stdout.write(`${header}.${payload}.${signature}`);
-          NODE
-          )"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 \
+            "https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/" \
+            --output "$RUNNER_TEMP/amo-after-submit.json"
 
-          curl --silent --show-error --fail-with-body \
-            --request PATCH \
-            --header "Authorization: JWT $token" \
-            --form "icon=@extension/firefox/icons/watchparty-128.png;type=image/png" \
-            "https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/"
+          node -e "const a=require(process.env.RUNNER_TEMP+'/amo-after-submit.json'); const v=process.env.VERSION; const latest=a.latest_listed_version; if(latest?.version!==v || !['unreviewed','pending','public'].includes(latest?.file?.status)) throw new Error('AMO no confirmó el registro de '+v+'; latest_listed_version='+JSON.stringify(latest)); console.log('AMO registró '+v+' con estado '+latest.file.status+'. La publicación pública depende de la revisión de Mozilla.')"
+
+      - name: Informar el estado de la cola AMO
+        if: always()
+        env:
+          STATE: ${{ steps.version.outputs.state }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [[ "$STATE" == "pending" ]]; then
+            echo "La versión $VERSION ya está enviada y espera revisión de Mozilla. La próxima ejecución programada volverá a comprobar el estado."
+            {
+              echo "### Mozilla AMO"
+              echo "La versión **$VERSION** ya está enviada y espera revisión de Mozilla. No se duplicó el envío."
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$STATE" == "submit" ]]; then
+            echo "La versión $VERSION fue enviada y registrada en AMO. Queda pendiente la aprobación de Mozilla."
+            {
+              echo "### Mozilla AMO"
+              echo "La versión **$VERSION** fue enviada y registrada. La publicación pública queda pendiente de aprobación de Mozilla."
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$STATE" == "up_to_date" ]]; then
+            echo "No hay versiones pendientes de envío a AMO."
+          fi
