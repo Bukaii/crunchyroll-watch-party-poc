@@ -201,12 +201,17 @@ class RoomStore {
 	applyPlayerPreferences(rawRoomCode, payload = {}) {
 		const state = this.getRoomState(rawRoomCode);
 		if (!state) return null;
-		if (typeof payload.subtitleLocale === 'string') state.playback.subtitleLocale = payload.subtitleLocale.slice(0, 32);
-		if (Number.isInteger(payload.qualityHeight) && payload.qualityHeight >= 0 && payload.qualityHeight <= 4320) {
-			state.playback.qualityHeight = payload.qualityHeight;
-		}
-		state.playback.updatedAt = this.now();
-		state.lastActivityAt = this.now();
+		const hasSubtitlePreference = typeof payload.subtitleLocale === 'string';
+		const hasQualityPreference = Number.isInteger(payload.qualityHeight) &&
+			payload.qualityHeight >= 0 && payload.qualityHeight <= 4320;
+		if (!hasSubtitlePreference && !hasQualityPreference) return null;
+
+		const nowMs = this.now();
+		state.playback.playhead = computeLivePlayhead(state.playback, nowMs);
+		if (hasSubtitlePreference) state.playback.subtitleLocale = payload.subtitleLocale.slice(0, 32);
+		if (hasQualityPreference) state.playback.qualityHeight = payload.qualityHeight;
+		state.playback.updatedAt = nowMs;
+		state.lastActivityAt = nowMs;
 		return this.getRoomSnapshot(rawRoomCode);
 	}
 
