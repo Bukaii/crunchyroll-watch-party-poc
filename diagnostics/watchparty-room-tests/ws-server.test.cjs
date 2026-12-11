@@ -366,3 +366,49 @@ test('acepta y codifica frames WebSocket extendidos mayores de 64 KiB', () => {
   assert.equal(encoded[1], 127);
   assert.equal(Number(encoded.readBigUInt64BE(2)), payload.length);
 });
+
+
+test('reenvía preferencias de subtítulos y calidad a los demás participantes', async () => {
+  const app = startWatchpartyServer({ port: 8894, ttlMs: 200 });
+  await app.listen();
+  try {
+    const waitForType = (socket, type) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('timeout waiting for ' + type)), 1200);
+      const listener = (event) => {
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.type !== type) return;
+        clearTimeout(timer);
+        socket.removeEventListener('message', listener);
+        resolve(message);
+      };
+      socket.addEventListener('message', listener);
+    });
+    const connect = async () => {
+      const socket = new WebSocket('ws://127.0.0.1:8894/watchparty/ws', {
+        headers: { Origin: 'http://localhost:8080' },
+      });
+      await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
+      const joined = waitForType(socket, 'ROOM_STATE');
+      socket.send(JSON.stringify({ type: 'WS_JOIN', roomCode: 'PREF01' }));
+      await joined;
+      return socket;
+    };
+    const host = await connect();
+    const viewer = await connect();
+    const updateAtHost = waitForType(host, 'SYNC_STATE');
+    viewer.send(JSON.stringify({
+      type: 'PLAYER_PREFERENCES',
+      subtitleLocale: 'es-419',
+      qualityHeight: 1080,
+    }));
+    const update = await updateAtHost;
+    assert.equal(update.action, 'preferences');
+    assert.equal(update.playback.subtitleLocale, 'es-419');
+    assert.equal(update.playback.qualityHeight, 1080);
+    host.close();
+    viewer.close();
+  } finally {
+    await app.close();
+  }
+});
