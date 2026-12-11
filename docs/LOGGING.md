@@ -38,7 +38,7 @@ La exportación conserva el timestamp ISO 8601, el identificador del evento y lo
 2. Escribe una frase breve para el resultado y coloca los datos técnicos en `details`.
 3. No concatenes registros anteriores. Cada llamada crea un evento independiente.
 4. Usa identificadores estables en mayúsculas con guion bajo, por ejemplo `MANIFEST_READY`.
-5. No incluyas tokens, cookies, encabezados de autorización, secretos Basic, challenges, respuestas de licencia, claves DRM, manifiestos firmados ni URLs con credenciales.
+5. No incluyas tokens, cookies, encabezados de autorización, secretos Basic, challenges, respuestas de licencia, claves DRM, manifiestos firmados ni URLs con credenciales. El sanitizador debe ocultar credenciales y valores de query sensibles también en mensajes de error.
 6. No añadas diagnósticos automáticos de cambio de foco, pestañas ocultas ni referencias a Discord.
 7. No uses el texto visible para inferir el estado del reproductor; usa campos estructurados.
 8. El botón **Copiar registros** exporta el historial cronológico como texto plano, con timestamps ISO 8601 para su análisis por otra IA.
