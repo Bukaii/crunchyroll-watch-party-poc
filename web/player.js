@@ -600,11 +600,11 @@
     roomExtensionVerifiedUsers = Number.isFinite(count) ? Math.max(0, count) : 0;
     if (roomExtensionVerifiedUsers > 0) {
       setChatState(`Conectado · ${roomUsers} participante(s)`);
-      if (!extensionAvailable && roomMediaAvailable && roomLatestPlayback?.state === 'playing' && video.paused) {
+      if (!extensionAvailable && roomPlaybackLoaded && video.currentSrc && roomLatestPlayback?.state === 'playing' && video.paused) {
         status('Participante con extensión verificada; sesión DRM disponible. Reanudando reproducción.', { level: 'SUCCESS', category: 'SALA', event: 'DRM_PROVIDER_READY' });
         void video.play().catch(() => { });
       } else if (!extensionAvailable && roomMediaAvailable) {
-        status('Participante con extensión verificada; sesión DRM disponible.', { level: 'SUCCESS', category: 'SALA', event: 'DRM_PROVIDER_READY' });
+        status('Catálogo de sala disponible; la reproducción local requiere medios autorizados en este participante.', { level: 'INFO', category: 'SALA', event: 'ROOM_METADATA_PROVIDER_AVAILABLE' });
       } else if (!extensionAvailable && !roomMediaAvailable) {
         status('Participante con extensión verificada; esperando los medios de reproducción.', { category: 'SALA', event: 'WAITING_FOR_MEDIA' });
       }
@@ -2379,18 +2379,6 @@
     if (selectedEpisodeId) {
       episodeInput.value = selectedEpisodeId;
       currentTitle.textContent = `Episodio ${selectedEpisodeId}`;
-    }
-  }
-
-  function roomManifestDurationSeconds(bodyBase64) {
-    try {
-      const xml = new TextDecoder().decode(decodeBase64(bodyBase64));
-      const duration = xml.match(/\\bmediaPresentationDuration=["']PT(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?["']/i);
-      if (!duration) return 0;
-      return (Number(duration[1] || 0) * 3600) +
-        (Number(duration[2] || 0) * 60) + Number(duration[3] || 0);
-    } catch {
-      return 0;
     }
   }
 
