@@ -79,13 +79,24 @@ test('flujo WS_JOIN + REGISTER_SESSION + PLAYER_ACTION + chat + relay de licenci
     assert.equal(errorFromCatalog.code, 'extension_verification_required');
 
     // CATALOG_UPDATE funciona para A (verificado)
+    const sharedMediaMetadata = {
+      manifestUrlOrDescriptor: JSON.stringify({
+        version: 1,
+        manifestUrl: 'https://media.example.test/manifest.mpd',
+        bodyBase64: 'AQID',
+      }),
+      audioVersions: [{ id: 'EPISODE02', audioLocale: 'ja-JP', original: true }],
+      subtitleCatalog: [{ locale: 'es-419', format: 'vtt' }],
+      subtitleTracks: [{ trackIndex: 0, vtt: 'WEBVTT\\n' }],
+    };
     a.send(JSON.stringify({
       type: 'CATALOG_UPDATE',
-      state: { episodeId: 'EP-2' },
+      state: { episodeId: 'EP-2', mediaSnapshot: sharedMediaMetadata },
     }));
     const roomStateAtB = await waitForMessage(b);
     assert.equal(roomStateAtB.type, 'ROOM_STATE');
     assert.equal(roomStateAtB.state.episodeId, 'EP-2');
+    assert.deepEqual(roomStateAtB.state.mediaSnapshot, sharedMediaMetadata);
 
     // Reto de licencia: B pide a A
     b.send(JSON.stringify({
