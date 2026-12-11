@@ -188,6 +188,29 @@
     roomBadge.textContent = `SALA ${roomCode}`;
     roomBadge.hidden = false;
   }
+  const activeRoomPanel = document.querySelector('#room-active-panel');
+  const activeRoomCode = document.querySelector('#active-room-code');
+  const activeRoomLink = document.querySelector('#active-room-link');
+  const copyRoomCodeButton = document.querySelector('#copy-room-code');
+  const copyRoomLinkButton = document.querySelector('#copy-room-link');
+  if (hasRoom) {
+    if (roomGate) roomGate.hidden = true;
+    if (activeRoomPanel) activeRoomPanel.hidden = false;
+    const shareUrl = new URL('./player.html', window.location.href);
+    const explicitSocket = new URLSearchParams(window.location.search).get('ws');
+    if (explicitSocket) shareUrl.searchParams.set('ws', explicitSocket);
+    shareUrl.searchParams.set('room', roomCode);
+    if (activeRoomCode) activeRoomCode.value = roomCode;
+    if (activeRoomLink) activeRoomLink.value = shareUrl.toString();
+    copyRoomCodeButton?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(roomCode); status('Código de sala copiado.'); }
+      catch { status('No se pudo copiar el código; selecciónalo y cópialo manualmente.'); }
+    });
+    copyRoomLinkButton?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(shareUrl.toString()); status('Enlace de sala copiado.'); }
+      catch { status('No se pudo copiar el enlace; selecciónalo y cópialo manualmente.'); }
+    });
+  }
   if (!hasRoom) {
     if (appShell) appShell.hidden = true;
     if (roomGate) roomGate.hidden = false;
@@ -579,9 +602,14 @@
       roomSocketReconnectTimer = 0;
     }
     let socket;
-    try { socket = new WebSocket(roomSocketUrl()); }
-    catch {
-      roomSocketReconnectTimer = window.setTimeout(connectRoomSocket, 2500);
+    try {
+      const endpoint = roomSocketUrl();
+      status(`Conectando al servidor de sala: ${endpoint}`);
+      socket = new WebSocket(endpoint);
+    } catch (error) {
+      status(`No se pudo crear el WebSocket de la sala: ${error?.message || error}`);
+      setChatState('Error de configuración · revisa el Registro técnico.');
+      roomSocketReconnectTimer = window.setTimeout(connectRoomSocket, 5000);
       return;
     }
     roomSocket = socket;
@@ -605,6 +633,7 @@
       roomSocketConnected = false;
       roomSessionRegistered = false;
       setChatState('Desconectado · intentando reconectar…');
+      status('La conexión WebSocket de la sala se cerró. Se intentará reconectar en 2,5 segundos.');
       if (roomRegistrationWaiter) {
         window.clearTimeout(roomRegistrationWaiter.timer);
         roomRegistrationWaiter.reject(new Error('Se perdió la conexión durante el registro de sesión.'));
@@ -616,6 +645,7 @@
       if (roomSocket === socket) {
         roomSocketConnected = false;
         setChatState('Error de conexión · intentando reconectar…');
+        status('Error de transporte WebSocket. Comprueba que el backend esté activo y que ?ws= apunte a un endpoint WSS válido.');
       }
     });
   }
@@ -1589,7 +1619,9 @@
       closeSearchResults();
       seasonPicker.disabled = true;
       episodePicker.disabled = true;
-      if (reason) status(reason);
+      if (reason) status(hasRoom
+        ? 'Modo espectador en sala. No se detectó una extensión local; la reproducción DRM necesita que otro participante de esta sala tenga la extensión activa.'
+        : reason);
       return;
     }
     seasonPicker.disabled = seasonPicker.options.length <= 1;
