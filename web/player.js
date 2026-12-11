@@ -841,10 +841,10 @@
   }
   function sanitizeLogText(value) {
     return String(value)
-      .replace(/\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]')
-      .replace(/\\b(authorization|cookie|set-cookie)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[REDACTED]')
-      .replace(/([?&](?:token|access_token|refresh_token|policy|signature|key|auth|hdnea|expires)=)[^&\\s]+/gi, '$1[REDACTED]')
-      .replace(/https?:\\/\\/[^\\s"'<>]+/gi, (value) => {
+      .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]')
+      .replace(/\b(authorization|cookie|set-cookie)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+      .replace(/([?&](?:token|access_token|refresh_token|policy|signature|key|auth|hdnea|expires)=)[^&\s]+/gi, '$1[REDACTED]')
+      .replace(/https?:\/\/[^\s"'<>]+/gi, (value) => {
         try {
           const url = new URL(value);
           if (url.search) url.search = '?[REDACTED]';
@@ -874,7 +874,7 @@
       level,
       category,
       event,
-      message: String(message || 'Evento sin descripción').replace(/\s*\n\s*/g, ' · ').trim(),
+      message: sanitizeLogText(String(message || 'Evento sin descripción').replace(/\s*\n\s*/g, ' · ').trim()),
       details: details && typeof details === 'object' ? sanitizeLogDetails(details) : null,
     };
     diagnosticLogs.push(entry);
