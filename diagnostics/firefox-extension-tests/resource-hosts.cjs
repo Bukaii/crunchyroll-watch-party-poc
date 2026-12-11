@@ -28,8 +28,9 @@ function makeHarness(browserName) {
     runtime: { onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
     storage: { session: storage, local: storage },
   };
+  const browserGlobals = browserName === "firefox" ? { browser: api } : { chrome: api };
   const context = vm.createContext({
-    [browserName]: api,
+    ...browserGlobals,
     URL,
     URLSearchParams,
     AbortController,
