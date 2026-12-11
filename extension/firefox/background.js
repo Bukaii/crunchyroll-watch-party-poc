@@ -405,7 +405,7 @@ function allowedEpisode(value) {
 function initialManifestHost(value, depth = 0) {
   if (!value || typeof value !== "object" || depth > 8) return "";
   for (const key of ["url", "manifest_url", "manifestUrl", "stream_url"]) {
-    if (typeof value[key] !== "string" || !/\\.mpd(?:[?#]|$)|\\.m3u8(?:[?#]|$)/i.test(value[key])) continue;
+    if (typeof value[key] !== "string" || !/\.mpd(?:[?#]|$)|\.m3u8(?:[?#]|$)/i.test(value[key])) continue;
     try {
       const url = new URL(value[key]);
       const host = url.hostname.toLowerCase();
