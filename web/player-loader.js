@@ -24,11 +24,20 @@
         return;
       }
 
-      await loadScript(
-        'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
-        'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
-      );
+      // La sala y el chat no deben depender de que Shaka esté disponible en el CDN.
       await loadScript('player.js');
+
+      try {
+        await loadScript(
+          'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
+          'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
+        );
+      } catch (error) {
+        const status = document.querySelector('#status');
+        const playbackState = document.querySelector('#playback-state');
+        if (status) status.textContent = `${status.textContent}\\n${error.message} La sala y el chat siguen disponibles; la reproducción requiere Shaka.`.trim();
+        if (playbackState) playbackState.textContent = 'Sala disponible; reproductor no inicializado.';
+      }
 
       const query = params.get('q')?.slice(0, 80) || '';
       if (query) {
@@ -37,8 +46,10 @@
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
     } catch (error) {
-      document.querySelector('#status').textContent = error.message;
-      document.querySelector('#playback-state').textContent = 'No se pudo iniciar el reproductor.';
+      const status = document.querySelector('#status');
+      const playbackState = document.querySelector('#playback-state');
+      if (status) status.textContent = error.message;
+      if (playbackState) playbackState.textContent = 'No se pudo iniciar el reproductor.';
     }
   }
 
