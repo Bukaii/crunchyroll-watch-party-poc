@@ -21,6 +21,7 @@ function makeCacheStorage() {
       return response ? response.clone() : undefined;
     },
     async put(request, response) {
+      if (response.status === 206) throw new TypeError("CacheStorage does not accept partial responses");
       records.set(urlOf(request), response.clone());
     },
     async delete(request) {
@@ -92,11 +93,19 @@ function makeHarness(browserName) {
   const localValues = { crunchyrollBridgeEnabled: true };
   const fetchCalls = [];
   const cacheStorage = makeCacheStorage();
+  let alarmListener = null;
+  let startupListener = null;
+  let createdAlarm = null;
   const api = {
     runtime: {
       id: "cache-test-extension",
       onMessage: { addListener() {} },
       onInstalled: { addListener() {} },
+      onStartup: { addListener(listener) { startupListener = listener; } },
+    },
+    alarms: {
+      onAlarm: { addListener(listener) { alarmListener = listener; } },
+      async create(name, info) { createdAlarm = { name, ...info }; },
     },
     webRequest: { onBeforeSendHeaders: { addListener() {} } },
     storage: {
@@ -150,7 +159,7 @@ function makeHarness(browserName) {
     },
   });
   vm.runInContext(fs.readFileSync(backgroundPath, "utf8"), context);
-  return { context, sessionValues, fetchCalls, cacheStorage };
+  return { context, sessionValues, fetchCalls, cacheStorage, get alarmListener() { return alarmListener; }, get startupListener() { return startupListener; }, get createdAlarm() { return createdAlarm; } };
 }
 
 async function main() {
@@ -158,6 +167,10 @@ async function main() {
     const harness = makeHarness(browserName);
     const { context, sessionValues, fetchCalls, cacheStorage } = harness;
     const call = (expression) => vm.runInContext(expression, context);
+    assert.equal(harness.createdAlarm?.name, "watchparty-media-cache-cleanup", browserName + ": cache cleanup alarm is registered");
+    assert.equal(harness.createdAlarm?.periodInMinutes, 1, browserName + ": cache cleanup runs every minute");
+    assert.equal(typeof harness.alarmListener, "function", browserName + ": alarm handler is installed");
+    assert.equal(typeof harness.startupListener, "function", browserName + ": startup cleanup is installed");
     const manifestUrl = "https://manifest-1.crunchyrollcdn.com/GN7UD1427/manifest.mpd";
     const segmentUrl = "https://segments-1.crunchyrollcdn.com/GN7UD1427/segment-001.m4s";
 
@@ -171,6 +184,7 @@ async function main() {
     const segmentAgain = await call(`fetchPlaybackResource({ sessionKey: "${SESSION_KEY}", targetUrl: "${segmentUrl}", resourceType: "SEGMENT", headers: { Range: "bytes=0-99" } })`);
     assert.equal(segmentFirst.status, 206);
     assert.equal(segmentAgain.cacheHit, true, browserName + ": identical byte range is reused locally");
+    assert.equal(segmentAgain.status, 206, browserName + ": cache hit preserves original HTTP 206 status");
 
     const differentRange = await call(`fetchPlaybackResource({ sessionKey: "${SESSION_KEY}", targetUrl: "${segmentUrl}", resourceType: "SEGMENT", headers: { Range: "bytes=100-199" } })`);
     assert.equal(differentRange.cacheHit, undefined, browserName + ": a different byte range is not served from the wrong cache entry");
@@ -191,6 +205,23 @@ async function main() {
     const callsAfterLicense = fetchCalls.filter((item) => item.url === LICENSE_URL).length;
     assert.equal(callsAfterLicense - callsBeforeLicense, 2, browserName + ": Widevine license requests are never cached");
 
+    const cache = await cacheStorage.open("watchparty-media-resources-v1");
+    const expiredKey = new Request("https://watchparty-media-cache.invalid/expired");
+    await cache.put(expiredKey, new Response("expired", {
+      status: 200,
+      headers: {
+        "x-watchparty-stored-at": String(Date.now() - 6 * 60 * 1000),
+        "x-watchparty-expires-at": String(Date.now() - 60 * 1000),
+        "x-watchparty-size": "7",
+        "x-watchparty-episode-id": EPISODE_ID,
+        "x-watchparty-session-key": SESSION_KEY,
+        "x-watchparty-original-status": "206",
+      },
+    }));
+    const cleanup = await call("pruneExpiredMediaResourceCache()");
+    assert.ok(cleanup.removed >= 1, browserName + ": expired cache entries are purged");
+    assert.equal(await cache.match(expiredKey), undefined, browserName + ": expired CacheStorage bytes are removed");
+
     const index = sessionValues.volatileMediaResourceCacheIndex;
     assert.ok(Array.isArray(index) && index.length > 0, browserName + ": cache index contains metadata only");
     assert.ok(index.every((item) => !("body" in item) && !("bodyBase64" in item)), browserName + ": cache index stores no media bytes");
@@ -199,7 +230,7 @@ async function main() {
     assert.equal(sessionValues.volatileMediaResourceCacheIndex, undefined);
   }
 
-  console.log("media resource cache: local reuse, range/session isolation, relay exclusion, license exclusion and cleanup passed in Firefox and Chrome");
+  console.log("media resource cache: local reuse, HTTP 206 preservation, range/session isolation, relay exclusion, license exclusion and timed cleanup passed in Firefox and Chrome");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });
