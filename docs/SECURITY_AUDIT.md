@@ -44,7 +44,7 @@ El flujo recupera el Basic guardado y realiza un POST a https://www.crunchyroll.
 
 ### AUD-03 — Relay de desafíos y respuestas binarias de licencia
 
-**Severidad orientativa: Alta**
+**Severidad orientativa: Media-alta**
 
 **Ubicación:** web/player.js; fetchRoomLicenseChallenge() y fetchLicense() en ambos backgrounds; LICENSE_CHALLENGE y LICENSE_RESPONSE en diagnostics/watchparty-room-backend/watchparty-ws-server.cjs.
 
@@ -58,7 +58,7 @@ El reproductor envía el challenge codificado en Base64 al servidor de sala. El 
 
 ### AUD-04 — Relay de manifiestos y segmentos cifrados
 
-**Severidad orientativa: Alta**
+**Severidad orientativa: Media-alta**
 
 **Ubicación:** relayRoomResourceChallenge() en web/player.js; RESOURCE_CHALLENGE y RESOURCE_RESPONSE en el backend; fetchRoomResource() y fetchPlaybackResource() en ambos backgrounds.
 
@@ -72,7 +72,7 @@ El servidor recibe la URL, tipo de recurso y encabezados de la solicitud, y los 
 
 ### AUD-05 — Registro de extensión declarativo, no autenticación fuerte
 
-**Severidad orientativa: Alta**
+**Severidad orientativa: Media**
 
 **Ubicación:** REGISTER_SESSION y selección de proveedor en diagnostics/watchparty-room-backend/watchparty-ws-server.cjs.
 
