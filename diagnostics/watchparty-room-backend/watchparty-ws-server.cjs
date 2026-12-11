@@ -340,6 +340,23 @@ function startWatchpartyServer(options = {}) {
       return;
     }
 
+    if (message.type === 'PLAYER_PREFERENCES') {
+      const snapshot = roomStore.applyPlayerPreferences(meta.roomCode, message);
+      if (!snapshot) {
+        json(socket, errorMessage('invalid_player_preferences', 'subtitleLocale or qualityHeight is invalid'));
+        return;
+      }
+      broadcast(meta.roomCode, {
+        type: 'SYNC_STATE',
+        roomCode: meta.roomCode,
+        sourceClientId: meta.clientId,
+        action: 'preferences',
+        playback: snapshot.playback,
+        serverTime: now(),
+      }, socket);
+      return;
+    }
+
     if (message.type === 'PLAYER_ACTION') {
       const snapshot = roomStore.applyPlayerAction(meta.roomCode, message);
       if (!snapshot) {
