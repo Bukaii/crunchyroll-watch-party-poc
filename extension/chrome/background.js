@@ -953,17 +953,22 @@ async function invalidatePlayback(episodeId, token, authorization, usesStreamLim
   if (await activeRequestCooldown()) return false;
   const url = "https://www.crunchyroll.com/playback/v1/token/" +
     encodeURIComponent(episodeId) + "/" + encodeURIComponent(token);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4_000);
   try {
     const response = await fetch(url, {
       method: "DELETE",
       headers: { Authorization: authorization, Accept: "*/*" },
       credentials: "omit",
       cache: "no-store",
+      signal: controller.signal,
     });
     await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", response.headers.get("retry-after") || "");
     return response.ok || response.status === 404;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
