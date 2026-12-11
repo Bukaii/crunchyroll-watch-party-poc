@@ -77,28 +77,31 @@ jobs:
           const unique = new Map(rows.map((row) => [row.version, row]));
           const commits = execFileSync('git', ['log', '--reverse', '--format=%H', '--', 'extension/shared/copy.es.json'], { encoding: 'utf8' })
             .trim().split(/\r?\n/).filter(Boolean);
-          const versionCommits = new Map();
+          const versionHistory = [];
           let previous = null;
 
           for (const sha of commits) {
             try {
               const source = execFileSync('git', ['show', `${sha}:extension/shared/copy.es.json`], { encoding: 'utf8' });
               const version = JSON.parse(source).manifest.version;
-              if (version !== previous && !versionCommits.has(version)) versionCommits.set(version, sha);
+              if (version !== previous) versionHistory.push({ version, commit: sha });
               previous = version;
             } catch {
-              // Commits without the shared manifest are not release points.
+              continue;
             }
           }
 
-          const queue = [...unique.values()]
+          const publicVersions = [...unique.values()]
             .filter((row) => compare(row.version, '0.1.23') > 0)
-            .sort((a, b) => compare(a.version, b.version))
-            .map((row) => {
-              const commit = versionCommits.get(row.version);
-              if (!commit) throw new Error(`AMO publicó ${row.version}, pero no se encontró su commit de versión en Git.`);
-              return { ...row, commit };
-            });
+            .sort((a, b) => compare(a.version, b.version));
+          const queue = publicVersions.map((row, index) => {
+            const current = versionHistory.find((entry) => entry.version === row.version);
+            const previousVersion = index > 0 ? publicVersions[index - 1].version : '0.1.23';
+            const prior = versionHistory.find((entry) => entry.version === previousVersion);
+            if (!current) throw new Error(`AMO publicó ${row.version}, pero no se encontró su commit de versión en Git.`);
+            if (!prior) throw new Error(`No se encontró el commit de la versión pública anterior ${previousVersion} para ${row.version}.`);
+            return { ...row, commit: current.commit, previous_commit: prior.commit, previous_version: prior.version };
+          });
 
           fs.writeFileSync(process.env.RUNNER_TEMP + '/release-queue.json', JSON.stringify(queue, null, 2));
           console.log(`AMO informa ${queue.length} versiones públicas posteriores a 0.1.23. Se procesarán en orden ascendente.`);
@@ -158,12 +161,72 @@ jobs:
             fi
 
             SHA256="$(sha256sum "$XPI_PATH" | cut -d ' ' -f 1)"
-            NOTES_JSON="$RUNNER_TEMP/notes-$VERSION.json"
+            PREVIOUS_COMMIT="$(jq -r '.previous_commit' <<< "$item")"
+            PREVIOUS_VERSION="$(jq -r '.previous_version' <<< "$item")"
             NOTES_FILE="$RUNNER_TEMP/release-$VERSION.md"
+            CHANGES_JSON="$RUNNER_TEMP/changes-$VERSION.json"
 
-            NOTES_FILE="$RUNNER_TEMP/release-$VERSION.md"
-          CHANGES="$(git log -1 --format='%s (%h)' "$VERSION_COMMIT")"
-          cat > "$NOTES_FILE" <<EOF
+            git diff --no-ext-diff --find-renames --name-status "$PREVIOUS_COMMIT" "$VERSION_COMMIT" -- extension/firefox extension/chrome extension/shared > "$RUNNER_TEMP/diff-$VERSION.txt"
+
+            PREVIOUS_COMMIT="$PREVIOUS_COMMIT" VERSION_COMMIT="$VERSION_COMMIT" DIFF_FILE="$RUNNER_TEMP/diff-$VERSION.txt" CHANGES_JSON="$CHANGES_JSON" node <<'NODE'
+            const fs = require('node:fs');
+            const { execFileSync } = require('node:child_process');
+            const base = process.env.PREVIOUS_COMMIT;
+            const head = process.env.VERSION_COMMIT;
+            const diff = fs.readFileSync(process.env.DIFF_FILE, 'utf8').trim();
+            const entries = diff ? diff.split(/\r?\n/).map((line) => {
+              const [status, ...names] = line.split('\t');
+              return { status: status[0], path: names.at(-1) };
+            }) : [];
+            const isVersionOnly = (path, from = base, to = head) => {
+              if (!['manifest.json', 'copy.es.json'].includes(path.split('/').at(-1))) return false;
+              try {
+                const before = JSON.parse(execFileSync('git', ['show', `${base}:${path}`], { encoding: 'utf8' }));
+                const after = JSON.parse(execFileSync('git', ['show', `${head}:${path}`], { encoding: 'utf8' }));
+                if (path.endsWith('/copy.es.json')) {
+                  if (before.manifest) delete before.manifest.version;
+                  if (after.manifest) delete after.manifest.version;
+                } else {
+                  delete before.version;
+                  delete after.version;
+                }
+                return JSON.stringify(before) === JSON.stringify(after);
+              } catch {
+                return false;
+              }
+            };
+            const visible = entries.filter((entry) => !isVersionOnly(entry.path));
+            const commitRows = execFileSync('git', [
+              'log', '--no-merges', '--format=%H%x09%s', `${base}..${head}`,
+              '--', 'extension/firefox', 'extension/chrome', 'extension/shared'
+            ], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+            const commits = commitRows.flatMap((row) => {
+              const [sha, ...subjectParts] = row.split('\t');
+              const paths = execFileSync('git', [
+                'diff-tree', '--no-commit-id', '--name-only', '-r', sha,
+                '--', 'extension/firefox', 'extension/chrome', 'extension/shared'
+              ], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+              return paths.some((path) => !isVersionOnly(path, `${sha}^1`, sha))
+                ? [subjectParts.join('\t').trim()]
+                : [];
+            });
+            const uniqueCommits = [...new Set(commits)].filter(Boolean);
+            fs.writeFileSync(process.env.CHANGES_JSON, JSON.stringify({
+              files: visible,
+              commits: uniqueCommits
+            }));
+          NODE
+
+            CHANGE_FILES="$(jq -r '.files[] | "- \(.status) \(.path)"' "$CHANGES_JSON")"
+            CHANGE_COMMITS="$(jq -r '.commits[] | "- \(.)"' "$CHANGES_JSON")"
+            if [[ -z "$CHANGE_FILES" ]]; then
+              CHANGE_FILES="- Sin cambios funcionales en los archivos de las extensiones."
+            fi
+            if [[ -z "$CHANGE_COMMITS" ]]; then
+              CHANGE_COMMITS="- No hay mensajes de commits descriptivos para este intervalo."
+            fi
+
+            cat > "$NOTES_FILE" <<EOF
           ## Descargas
 
           - **Firefox:** descarga el archivo $ASSET_NAME desde los recursos adjuntos a esta publicación.
@@ -171,6 +234,7 @@ jobs:
           ## Información
 
           - Versión: $VERSION
+          - Cambios desde: $PREVIOUS_VERSION
           - Commit de origen de la extensión: https://github.com/$GITHUB_REPOSITORY/commit/$VERSION_COMMIT
           - Paquete: extensión firmada y aprobada por Mozilla Add-ons.
           - Instalación: descarga el archivo .xpi y ábrelo con Firefox.
@@ -180,19 +244,22 @@ jobs:
 
           ## Cambios
 
-          $CHANGES
+          ### Cambios funcionales registrados
+          $CHANGE_COMMITS
+
+          ### Archivos modificados
+          $CHANGE_FILES
           EOF
 
           release_json="$RUNNER_TEMP/release-$VERSION.json"
           http_code="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 --output "$release_json" --write-out '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG")"
 
+          HAS_ASSET=false
           if [[ "$http_code" == "200" ]]; then
             RELEASE_ID="$(jq -r '.id' "$release_json")"
             existing_assets="$(jq -r '.assets[].name' "$release_json")"
             if printf '%s\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
-              echo "La publicación $TAG ya contiene $ASSET_NAME."
-              echo "::endgroup::"
-              continue
+              HAS_ASSET=true
             fi
           elif [[ "$http_code" == "404" ]]; then
             RELEASE_ID=""
@@ -201,8 +268,8 @@ jobs:
             exit 1
           fi
 
+          release_body="$(cat "$NOTES_FILE")"
           if [[ -z "$RELEASE_ID" ]]; then
-            release_body="$(cat "$NOTES_FILE")"
             release_response="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Crunchyroll Watch Party Bridge $TAG" -f body="$release_body")"
             RELEASE_ID="$(jq -r '.id' <<< "$release_response")"
             if [[ -z "$RELEASE_ID" || "$RELEASE_ID" == "null" ]]; then
@@ -210,11 +277,18 @@ jobs:
               exit 1
             fi
             echo "Se creó $TAG desde el commit exacto de la versión."
+          else
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -f body="$release_body" >/dev/null
+            echo "Se actualizaron las notas de $TAG."
           fi
 
-          curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 --request POST --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" --header "Content-Type: application/octet-stream" --data-binary "@$XPI_PATH" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$ASSET_NAME&label=Firefox%20(.xpi)" --output "$RUNNER_TEMP/upload-$VERSION.json"
+          if [[ "$HAS_ASSET" != "true" ]]; then
+            curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 --request POST --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" --header "Content-Type: application/octet-stream" --data-binary "@$XPI_PATH" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$ASSET_NAME&label=Firefox%20(.xpi)" --output "$RUNNER_TEMP/upload-$VERSION.json"
+          else
+            echo "La publicación $TAG ya contiene $ASSET_NAME; se conserva el paquete existente."
+          fi
 
-          echo "Se publicó el XPI de $VERSION en $TAG."
+          echo "Se procesaron las notas y el paquete de $VERSION en $TAG."
           echo "::endgroup::"
           done < <(jq -c '.[]' "$RUNNER_TEMP/release-queue.json")
 
