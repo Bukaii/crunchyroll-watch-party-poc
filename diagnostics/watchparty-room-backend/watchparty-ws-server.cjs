@@ -106,6 +106,7 @@ function startWatchpartyServer(options = {}) {
   const rooms = new Map();
   const pendingChallenges = new Map(); // requestId -> { requesterClientId, providerClientId, expiresAt }
   const pendingResourceChallenges = new Map(); // requestId -> { requesterClientId, providerClientId, expiresAt }
+  const pendingAudioVersionRequests = new Map(); // requestId -> { requesterClientId, providerClientId, expiresAt }
 
   function socketByClientId(clientId) {
     for (const [socket, meta] of clients.entries()) {
@@ -184,6 +185,17 @@ function startWatchpartyServer(options = {}) {
         }
       }
     }
+    for (const [requestId, pending] of pendingAudioVersionRequests) {
+      if (pending.requesterClientId === meta.clientId) {
+        pendingAudioVersionRequests.delete(requestId);
+      } else if (pending.providerClientId === meta.clientId) {
+        pendingAudioVersionRequests.delete(requestId);
+        const requester = socketByClientId(pending.requesterClientId);
+        if (requester && !requester.destroyed) {
+          json(requester, { type: 'AUDIO_VERSION_RESULT', roomCode: meta.roomCode, requestId, ok: false, reason: 'extension_provider_disconnected', serverTime: now() });
+        }
+      }
+    }
   }
 
   function closeClient(socket) {
@@ -256,6 +268,75 @@ function startWatchpartyServer(options = {}) {
       meta.sessionRegisteredAt = now();
       json(socket, { type: 'SESSION_REGISTERED', roomCode: meta.roomCode, serverTime: now() });
       broadcastPresence(meta.roomCode, socket);
+      return;
+    }
+
+    if (message.type === 'AUDIO_VERSION_REQUEST') {
+      const requestId = typeof message.requestId === 'string' ? message.requestId.trim().slice(0, 120) : '';
+      const versionId = typeof message.versionId === 'string' ? message.versionId.trim() : '';
+      if (!requestId || !/^[A-Z0-9]{8,16}$/i.test(versionId)) {
+        json(socket, errorMessage('invalid_audio_version_request', 'requestId or versionId is invalid'));
+        return;
+      }
+      const providerSocket = [...(rooms.get(meta.roomCode) || [])]
+        .filter((candidate) => {
+          if (candidate === socket || candidate.destroyed) return false;
+          const providerMeta = clients.get(candidate);
+          return Boolean(providerMeta?.extensionVerified && providerMeta.sessionTokenDigest);
+        })
+        .sort((left, right) =>
+          (clients.get(right)?.sessionRegisteredAt || 0) - (clients.get(left)?.sessionRegisteredAt || 0))[0] || null;
+      if (!providerSocket) {
+        json(socket, { type: 'AUDIO_VERSION_RESULT', roomCode: meta.roomCode, requestId, ok: false, reason: 'extension_provider_not_available', serverTime: now() });
+        return;
+      }
+      const providerMeta = clients.get(providerSocket);
+      pendingAudioVersionRequests.set(requestId, {
+        requesterClientId: meta.clientId,
+        providerClientId: providerMeta.clientId,
+        expiresAt: now() + 75000,
+      });
+      json(providerSocket, {
+        type: 'AUDIO_VERSION_REQUEST',
+        roomCode: meta.roomCode,
+        requestId,
+        versionId,
+        sourceClientId: meta.clientId,
+        serverTime: now(),
+      });
+      return;
+    }
+
+    if (message.type === 'AUDIO_VERSION_RESULT') {
+      if (!meta.extensionVerified) {
+        json(socket, errorMessage('extension_verification_required', 'audio version responses require a verified extension session'));
+        return;
+      }
+      const requestId = typeof message.requestId === 'string' ? message.requestId.trim().slice(0, 120) : '';
+      const targetClientId = typeof message.targetClientId === 'string' ? message.targetClientId.trim() : '';
+      const pending = pendingAudioVersionRequests.get(requestId);
+      if (!pending || pending.providerClientId !== meta.clientId ||
+          pending.requesterClientId !== targetClientId || now() > pending.expiresAt) {
+        pendingAudioVersionRequests.delete(requestId);
+        json(socket, errorMessage('invalid_or_expired_audio_version_request', 'audio version response does not match a pending request'));
+        return;
+      }
+      pendingAudioVersionRequests.delete(requestId);
+      const targetSocket = socketByClientId(targetClientId);
+      const targetMeta = targetSocket ? clients.get(targetSocket) : null;
+      if (!targetSocket || !targetMeta || targetMeta.roomCode !== meta.roomCode) {
+        json(socket, errorMessage('audio_version_target_not_found', 'target client is not available in this room'));
+        return;
+      }
+      json(targetSocket, {
+        type: 'AUDIO_VERSION_RESULT',
+        roomCode: meta.roomCode,
+        requestId,
+        ok: Boolean(message.ok),
+        reason: typeof message.reason === 'string' ? message.reason.slice(0, 200) : '',
+        sourceClientId: meta.clientId,
+        serverTime: now(),
+      });
       return;
     }
 

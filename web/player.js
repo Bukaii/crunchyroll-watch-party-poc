@@ -614,6 +614,45 @@
     if (state.playback) applyRoomPlayback(state.playback, message.serverTime);
   }
 
+  async function answerRoomAudioVersionRequest(message) {
+    if (!message?.requestId || !message?.sourceClientId) return;
+    const versionId = typeof message.versionId === 'string' ? message.versionId : '';
+    if (!extensionAvailable || !roomSessionRegistered || !/^[A-Z0-9]{8,16}$/i.test(versionId)) {
+      roomSocketSend({
+        type: 'AUDIO_VERSION_RESULT',
+        roomCode,
+        requestId: message.requestId,
+        targetClientId: message.sourceClientId,
+        ok: false,
+        reason: 'audio_version_provider_not_ready',
+      });
+      return;
+    }
+    const option = [...audioSelect.options].find((item) => item.value === `version:${versionId}`);
+    if (!option) {
+      roomSocketSend({
+        type: 'AUDIO_VERSION_RESULT',
+        roomCode,
+        requestId: message.requestId,
+        targetClientId: message.sourceClientId,
+        ok: false,
+        reason: 'audio_version_not_available',
+      });
+      return;
+    }
+    audioSelect.value = option.value;
+    await handleAudioSelectionChange();
+    const ok = currentEpisodeId === versionId && Boolean(roomManifestDescriptor?.manifestUrl);
+    roomSocketSend({
+      type: 'AUDIO_VERSION_RESULT',
+      roomCode,
+      requestId: message.requestId,
+      targetClientId: message.sourceClientId,
+      ok,
+      reason: ok ? '' : 'provider_audio_switch_failed',
+    });
+  }
+
   function handleRoomSocketMessage(message) {
     if (!message || (message.roomCode && message.roomCode !== roomCode)) return;
     if (message.type === 'ROOM_STATE') handleRoomState(message);
@@ -630,6 +669,11 @@
     else if (message.type === 'LICENSE_RESPONSE') handleRoomLicenseResponse(message);
     else if (message.type === 'RESOURCE_CHALLENGE') void answerRoomResourceChallenge(message);
     else if (message.type === 'RESOURCE_RESPONSE') handleRoomResourceResponse(message);
+    else if (message.type === 'AUDIO_VERSION_REQUEST') void answerRoomAudioVersionRequest(message);
+    else if (message.type === 'AUDIO_VERSION_RESULT') {
+      trackStatus.textContent = message.ok ? 'Versión de audio cambiada por el proveedor.' : `No se pudo cambiar el audio: ${message.reason || 'error del proveedor'}.`;
+      if (message.ok) refreshTrackControls();
+    }
     else if (message.type === 'SESSION_REGISTERED') {
       roomSessionRegistered = true;
       if (roomRegistrationWaiter) {
@@ -718,6 +762,11 @@
   video.addEventListener('play', () => publishRoomPlayerAction('play'));
   video.addEventListener('pause', () => publishRoomPlayerAction('pause'));
   video.addEventListener('seeked', () => publishRoomPlayerAction('seek'));
+  window.setInterval(() => {
+    if (extensionAvailable && roomPlaybackLoaded && roomSocketConnected && !video.paused && !video.ended) {
+      publishRoomPlayerAction('sync');
+    }
+  }, 2000);
 
   chatForm?.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -744,9 +793,6 @@
         const source = subtitleCatalog[index] || {};
         subtitleTracksForRoom.push({
           trackIndex: index,
-          locale: source.locale || source.language || 'und',
-          caption: Boolean(source.caption),
-          forced: Boolean(source.forced),
           vtt: result.vtt,
         });
       } catch { }
@@ -765,7 +811,22 @@
         episodeId: currentEpisodeId,
         seasonsCache: cachedSeasons,
         episodesCache: cachedEpisodesBySeason,
-        mediaSnapshot: { manifestUrlOrDescriptor: descriptor, subtitleTracks: subtitleTracksForRoom },
+        mediaSnapshot: {
+          manifestUrlOrDescriptor: descriptor,
+          audioVersions: audioVersions.map((version) => ({
+            id: version.id,
+            audioLocale: version.audioLocale || version.audio_locale || 'und',
+            original: version.original === true,
+            roles: Array.isArray(version.roles) ? version.roles.slice(0, 4) : [],
+          })),
+          subtitleCatalog: subtitleCatalog.map((track) => ({
+            locale: track.locale || track.language || 'und',
+            caption: Boolean(track.caption),
+            forced: Boolean(track.forced),
+            format: track.format || 'unknown',
+          })),
+          subtitleTracks: subtitleTracksForRoom,
+        },
       },
     });
   }
@@ -1341,7 +1402,15 @@
       audioSelect.disabled = true;
       trackStatus.textContent = 'Cambiando a otra versión de audio…';
       try {
-        const playback = await bridge('PLAYBACK', {
+        if (!extensionAvailable && hasRoom) {
+          const requestId = crypto.randomUUID();
+          const sent = roomSocketSend({ type: 'AUDIO_VERSION_REQUEST', requestId, versionId: nextId });
+          if (!sent) throw new Error('No hay conexión con el proveedor de la sala.');
+          trackStatus.textContent = 'Solicitando al proveedor cambiar la versión de audio…';
+          return;
+        }
+        const playback = await bridge(hasRoom ? 'ROOM_SESSION' : 'PLAYBACK', {
+          ...(hasRoom ? { roomCode } : {}),
           episodeId: nextId,
           locale: 'es-419',
           replaceSessionKey: sessionKey,
@@ -1355,6 +1424,7 @@
         subtitleCatalog = playback.subtitles || [];
         cleanupExternalTracks();
         await player.load(manifest, time);
+        if (hasRoom) await registerRoomSession(playback.sessionKey);
         restoreQualityAfterLoad(preferredHeight);
         refreshTrackControls();
         if (!applyingTrackPreferences) await applySavedSubtitlePreference();
@@ -1364,7 +1434,8 @@
         if (isSignedCloudFrontSegmentRejection(error)) {
           try {
             status(statusBox.textContent + '\nCloudFront rechazó un segmento firmado. Renovando playback una vez…');
-            const refreshed = await bridge('PLAYBACK', {
+            const refreshed = await bridge(hasRoom ? 'ROOM_SESSION' : 'PLAYBACK', {
+              ...(hasRoom ? { roomCode } : {}),
               episodeId: nextId,
               locale: 'es-419',
               replaceSessionKey: sessionKey,
@@ -1377,6 +1448,7 @@
             audioVersions = refreshed.versions || audioVersions;
             subtitleCatalog = refreshed.subtitles || subtitleCatalog;
             await player.load(refreshedManifest, time);
+            if (hasRoom) await registerRoomSession(refreshed.sessionKey);
             restoreQualityAfterLoad(preferredHeight);
             refreshTrackControls();
             if (!applyingTrackPreferences) await applySavedSubtitlePreference();
@@ -2203,14 +2275,15 @@
       return;
     }
     roomManifestDescriptor = descriptor;
-    roomSubtitleVtts = Array.isArray(state.mediaSnapshot.subtitleTracks) ? state.mediaSnapshot.subtitleTracks : [];
-    subtitleCatalog = roomSubtitleVtts.map((track) => ({
-      locale: track.locale || 'und',
-      caption: Boolean(track.caption),
-      forced: Boolean(track.forced),
-      format: 'vtt',
-    }));
-    audioVersions = [];
+    const mediaSnapshot = state.mediaSnapshot || {};
+    audioVersions = Array.isArray(mediaSnapshot.audioVersions) ? mediaSnapshot.audioVersions : [];
+    subtitleCatalog = Array.isArray(mediaSnapshot.subtitleCatalog) ? mediaSnapshot.subtitleCatalog : [];
+    roomSubtitleVtts = [];
+    for (const track of (Array.isArray(mediaSnapshot.subtitleTracks) ? mediaSnapshot.subtitleTracks : [])) {
+      if (Number.isInteger(track?.trackIndex) && track.trackIndex >= 0 && track.trackIndex < 80) {
+        roomSubtitleVtts[track.trackIndex] = track;
+      }
+    }
     sessionKey = '';
     currentEpisodeId = String(state.episodeId || '');
     selectedEpisodeId = currentEpisodeId;
@@ -2243,11 +2316,7 @@
         if (url.protocol !== 'https:') {
           throw new Error('La sala rechazó un recurso multimedia con protocolo no permitido.');
         }
-        if (url.hostname.endsWith('.crunchyrollcdn.com')) {
-          requestKinds.set(uri, { kind, target: safeRequestTarget(uri) });
-          return uri;
-        }
-        if (url.hostname === 'www.crunchyroll.com') {
+        if (url.hostname.endsWith('.crunchyrollcdn.com') || url.hostname === 'www.crunchyroll.com') {
           const proxied = `roomresource://resource?target=${encodeURIComponent(uri)}`;
           const mapped = { kind, target: safeRequestTarget(uri) };
           requestKinds.set(proxied, mapped);

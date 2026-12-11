@@ -30,6 +30,8 @@ function createRoomState(roomCode, nowMs) {
 		playback: createPlayback(nowMs),
 		mediaSnapshot: {
 			manifestUrlOrDescriptor: '',
+			audioVersions: [],
+			subtitleCatalog: [],
 			subtitleTracks: [],
 		},
 		lastActivityAt: nowMs,
@@ -171,6 +173,10 @@ class RoomStore {
 		} else if (action === 'seek') {
 			state.playback.playhead = nextPlayhead;
 			state.playback.updatedAt = nowMs;
+		} else if (action === 'sync') {
+			if (state.playback.state !== 'playing') return null;
+			state.playback.playhead = nextPlayhead;
+			state.playback.updatedAt = nowMs;
 		} else {
 			return null;
 		}
@@ -215,8 +221,14 @@ class RoomStore {
 				manifestUrlOrDescriptor: typeof payload.mediaSnapshot.manifestUrlOrDescriptor === 'string'
 					? payload.mediaSnapshot.manifestUrlOrDescriptor
 					: state.mediaSnapshot.manifestUrlOrDescriptor,
+				audioVersions: Array.isArray(payload.mediaSnapshot.audioVersions)
+					? payload.mediaSnapshot.audioVersions.slice(0, 40)
+					: state.mediaSnapshot.audioVersions,
+				subtitleCatalog: Array.isArray(payload.mediaSnapshot.subtitleCatalog)
+					? payload.mediaSnapshot.subtitleCatalog.slice(0, 80)
+					: state.mediaSnapshot.subtitleCatalog,
 				subtitleTracks: Array.isArray(payload.mediaSnapshot.subtitleTracks)
-					? payload.mediaSnapshot.subtitleTracks
+					? payload.mediaSnapshot.subtitleTracks.slice(0, 80)
 					: state.mediaSnapshot.subtitleTracks,
 			};
 			state.mediaSnapshot = mediaSnapshot;

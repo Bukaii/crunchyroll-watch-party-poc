@@ -131,7 +131,7 @@ test('flujo WS_JOIN + REGISTER_SESSION + PLAYER_ACTION + chat + relay de licenci
 
 test('el relay elige al proveedor de extensión registrado más recientemente', async () => {
   let clock = 1000;
-  const app = startWatchpartyServer({ port: 8897, now: () => clock });
+  const app = startWatchpartyServer({ port: 8897, ttlMs: 200, now: () => clock });
   await app.listen();
   try {
     const waitForType = (socket, expectedType) => new Promise((resolve, reject) => {
@@ -186,6 +186,65 @@ test('el relay elige al proveedor de extensión registrado más recientemente', 
     oldProvider.close();
     requester.close();
     newProvider.close();
+  } finally {
+    await app.close();
+  }
+});
+
+
+test('el proveedor de extensión procesa solicitudes de cambio de audio de otro participante', async () => {
+  const app = startWatchpartyServer({ port: 8896, ttlMs: 200 });
+  await app.listen();
+  try {
+    const waitForType = (socket, type) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`timeout waiting for ${type}`)), 1200);
+      const listener = (event) => {
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.type !== type) return;
+        clearTimeout(timer);
+        socket.removeEventListener('message', listener);
+        resolve(message);
+      };
+      socket.addEventListener('message', listener);
+    });
+    const connect = async () => {
+      const socket = new WebSocket('ws://127.0.0.1:8896/watchparty/ws', {
+        headers: { Origin: 'http://localhost:8080' },
+      });
+      await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
+      const joined = waitForType(socket, 'ROOM_STATE');
+      socket.send(JSON.stringify({ type: 'WS_JOIN', roomCode: 'AUDI07' }));
+      await joined;
+      return socket;
+    };
+    const provider = await connect();
+    const requester = await connect();
+    const registered = waitForType(provider, 'SESSION_REGISTERED');
+    provider.send(JSON.stringify({ type: 'REGISTER_SESSION', sessionToken: 'audio-provider-session-token' }));
+    await registered;
+
+    const forwarded = waitForType(provider, 'AUDIO_VERSION_REQUEST');
+    requester.send(JSON.stringify({
+      type: 'AUDIO_VERSION_REQUEST',
+      requestId: 'audio-request-1',
+      versionId: 'EPISODE02',
+    }));
+    const request = await forwarded;
+    assert.equal(request.versionId, 'EPISODE02');
+    assert.equal(request.sourceClientId.length > 0, true);
+
+    const resultAtRequester = waitForType(requester, 'AUDIO_VERSION_RESULT');
+    provider.send(JSON.stringify({
+      type: 'AUDIO_VERSION_RESULT',
+      requestId: request.requestId,
+      targetClientId: request.sourceClientId,
+      ok: true,
+    }));
+    const result = await resultAtRequester;
+    assert.equal(result.ok, true);
+    provider.close();
+    requester.close();
   } finally {
     await app.close();
   }

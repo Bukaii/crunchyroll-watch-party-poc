@@ -59,3 +59,34 @@ test('conserva cache y cancela purga si alguien vuelve antes del TTL', async () 
   assert.equal(state.episodeId, 'E1');
   assert.equal(state.mediaSnapshot.subtitleTracks.length, 1);
 });
+
+test('acepta sincronizaciones periódicas sin cambiar el estado playing', () => {
+  let nowMs = 10_000;
+  const store = new RoomStore({ now: () => nowMs });
+  store.join('D4E5F6', 'provider');
+  store.applyPlayerAction('D4E5F6', { action: 'play', playhead: 12, playbackRate: 1 });
+  nowMs = 12_000;
+  const snapshot = store.applyPlayerAction('D4E5F6', { action: 'sync', playhead: 14, playbackRate: 1 });
+  assert.equal(snapshot.playback.state, 'playing');
+  assert.equal(snapshot.playback.playhead, 14);
+  nowMs = 13_500;
+  assert.equal(store.getRoomSnapshot('D4E5F6').playback.playhead, 15.5);
+});
+
+test('conserva el catálogo completo de audio y subtítulos compartidos', () => {
+  const store = new RoomStore();
+  store.join('E5F6G7', 'provider');
+  store.applyCatalogUpdate('E5F6G7', {
+    episodeId: 'EPISODE01',
+    mediaSnapshot: {
+      manifestUrlOrDescriptor: '{"version":1}',
+      audioVersions: [{ id: 'EPISODE02', audioLocale: 'ja-JP' }],
+      subtitleCatalog: [{ locale: 'es-419', format: 'ass' }],
+      subtitleTracks: [{ trackIndex: 3, vtt: 'WEBVTT' }],
+    },
+  });
+  const snapshot = store.getRoomSnapshot('E5F6G7');
+  assert.deepEqual(snapshot.mediaSnapshot.audioVersions, [{ id: 'EPISODE02', audioLocale: 'ja-JP' }]);
+  assert.deepEqual(snapshot.mediaSnapshot.subtitleCatalog, [{ locale: 'es-419', format: 'ass' }]);
+  assert.deepEqual(snapshot.mediaSnapshot.subtitleTracks, [{ trackIndex: 3, vtt: 'WEBVTT' }]);
+});
