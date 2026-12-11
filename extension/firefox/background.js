@@ -19,7 +19,6 @@ const AUTH_REFRESH_FAILURE_COOLDOWN_MS = 2 * 60 * 1000;
 const DIRECT_REFRESH_FAILURE_COOLDOWN_MS = 15 * 60 * 1000;
 const MAX_PLAYBACK_SESSION_MS = 60 * 60 * 1000;
 const PLAYBACK_PREFIX = "volatilePlayback:";
-const ROOM_SESSION_PREFIX = "volatileRoomSession:";
 const CATALOG_SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
 const CATALOG_SEASONS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const CATALOG_EPISODES_TTL_MS = 12 * 60 * 60 * 1000;
@@ -267,158 +266,8 @@ function base64ToBytes(value) {
   return bytes;
 }
 
-function sanitizeRoomCode(value) {
-  const roomCode = String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
-  return /^[A-Z0-9]{6}$/.test(roomCode) ? roomCode : "";
-}
-
-function validSessionKey(value) {
-  return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
-}
-
-function roomSessionStorageKey(roomCode) {
-  return `${ROOM_SESSION_PREFIX}${roomCode}`;
-}
-
-function subtitleTimestampToVtt(value) {
-  const match = String(value || "").trim().match(/^(\d+):(\d{2}):(\d{2})(?:[.,](\d{1,3}))?$/);
-  if (!match) return "";
-  const hour = String(Number(match[1])).padStart(2, "0");
-  const minute = String(Number(match[2])).padStart(2, "0");
-  const second = String(Number(match[3])).padStart(2, "0");
-  const milli = ((match[4] || "0") + "00").slice(0, 3);
-  return `${hour}:${minute}:${second}.${milli}`;
-}
-
-function splitAssDialogueColumns(line, count) {
-  const parts = [];
-  let start = 0;
-  for (let i = 0; i < count - 1; i++) {
-    const comma = line.indexOf(",", start);
-    if (comma < 0) {
-      parts.push(line.slice(start));
-      start = line.length;
-      break;
-    }
-    parts.push(line.slice(start, comma));
-    start = comma + 1;
-  }
-  parts.push(line.slice(start));
-  while (parts.length < count) parts.push("");
-  return parts;
-}
-
-function normalizeWebVtt(text) {
-  const normalized = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
-  if (!normalized) return "WEBVTT\n";
-  if (/^WEBVTT\b/i.test(normalized)) return `${normalized}\n`;
-  return `WEBVTT\n\n${normalized}\n`;
-}
-
-function subtitleSrtToVtt(text) {
-  const normalized = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
-  if (!normalized) return "WEBVTT\n";
-
-  const cues = [];
-  for (const chunk of normalized.split(/\n{2,}/)) {
-    const rows = chunk.split("\n").map((row) => row.trimEnd()).filter(Boolean);
-    if (rows.length < 2) continue;
-    const timeLineIndex = rows[0].includes("-->") ? 0 : 1;
-    const timeline = rows[timeLineIndex];
-    if (!timeline || !timeline.includes("-->")) continue;
-    const [startRaw, endRaw] = timeline.split("-->").map((part) => part.trim());
-    const start = subtitleTimestampToVtt(startRaw);
-    const end = subtitleTimestampToVtt(endRaw);
-    if (!start || !end) continue;
-    const cueText = rows.slice(timeLineIndex + 1).join("\n").trim();
-    cues.push(`${start} --> ${end}\n${cueText}`);
-  }
-
-  return cues.length ? `WEBVTT\n\n${cues.join("\n\n")}\n` : "WEBVTT\n";
-}
-
-function subtitleAssToVtt(text) {
-  const normalized = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const lines = normalized.split("\n");
-  let inEvents = false;
-  let formatColumns = [];
-  let startIdx = 1;
-  let endIdx = 2;
-  let textIdx = 9;
-  const cues = [];
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    if (/^\[events\]/i.test(line)) {
-      inEvents = true;
-      continue;
-    }
-    if (!inEvents) continue;
-    if (/^\[.+\]/.test(line) && !/^\[events\]/i.test(line)) break;
-    if (/^format\s*:/i.test(line)) {
-      formatColumns = line.split(":").slice(1).join(":")
-        .split(",").map((item) => item.trim().toLowerCase());
-      startIdx = Math.max(0, formatColumns.indexOf("start"));
-      endIdx = Math.max(0, formatColumns.indexOf("end"));
-      textIdx = Math.max(0, formatColumns.indexOf("text"));
-      continue;
-    }
-    if (!/^dialogue\s*:/i.test(line)) continue;
-    const payload = line.split(":").slice(1).join(":").trim();
-    const count = formatColumns.length > 0 ? formatColumns.length : 10;
-    const columns = splitAssDialogueColumns(payload, count);
-    const start = subtitleTimestampToVtt(columns[startIdx] || "");
-    const end = subtitleTimestampToVtt(columns[endIdx] || "");
-    if (!start || !end) continue;
-    const cueText = String(columns[textIdx] || "")
-      .replace(/\{\\[^}]*\}/g, "")
-      .replace(/\\N/g, "\n")
-      .trim();
-    cues.push(`${start} --> ${end}\n${cueText}`);
-  }
-
-  return cues.length ? `WEBVTT\n\n${cues.join("\n\n")}\n` : "WEBVTT\n";
-}
-
-function subtitleBytesToVtt(bytes, format, contentType) {
-  const sourceFormat = String(format || "").toLowerCase();
-  const type = String(contentType || "").toLowerCase();
-  const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-
-  if (sourceFormat === "vtt" || type.includes("text/vtt") || /^\uFEFF?WEBVTT\b/i.test(text)) {
-    return { ok: true, sourceFormat: sourceFormat || "vtt", vtt: normalizeWebVtt(text) };
-  }
-  if (sourceFormat === "ass" || sourceFormat === "ssa") {
-    return { ok: true, sourceFormat: sourceFormat || "ass", vtt: subtitleAssToVtt(text) };
-  }
-  if (sourceFormat === "srt" || sourceFormat === "txt" || type.startsWith("text/")) {
-    return { ok: true, sourceFormat: sourceFormat || "srt", vtt: subtitleSrtToVtt(text) };
-  }
-  return { ok: false, reason: "subtitle_format_not_supported" };
-}
-
 function allowedEpisode(value) {
   return typeof value === "string" && /^[A-Z0-9-]{8,40}$/i.test(value);
-}
-
-function initialManifestHost(value, depth = 0) {
-  if (!value || typeof value !== "object" || depth > 8) return "";
-  for (const key of ["url", "manifest_url", "manifestUrl", "stream_url"]) {
-    if (typeof value[key] !== "string" || !/\.mpd(?:[?#]|$)|\.m3u8(?:[?#]|$)/i.test(value[key])) continue;
-    try {
-      const url = new URL(value[key]);
-      const host = url.hostname.toLowerCase();
-      if (url.protocol === "https:" && (host === "www.crunchyroll.com" || host.endsWith(".crunchyrollcdn.com"))) {
-        return host;
-      }
-    } catch {}
-  }
-  for (const child of Object.values(value)) {
-    const host = initialManifestHost(child, depth + 1);
-    if (host) return host;
-  }
-  return "";
 }
 
 function manifestAllowedHosts(bytes, fallbackUrl) {
@@ -555,35 +404,22 @@ function extractSubtitleTracks(data) {
 async function requestPlaybackData(episodeId, locale, authorization) {
   const url = "https://www.crunchyroll.com/playback/v3/" +
     encodeURIComponent(episodeId) + "/web/firefox/play?locale=" + encodeURIComponent(locale);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-  try {
-    const response = await fetch(url, {
-      method: "GET",
-      headers: { Authorization: authorization, Accept: "application/json" },
-      credentials: "omit",
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    let data = null;
-    try { data = await response.json(); }
-    catch (error) {
-      if (controller.signal.aborted) throw new Error("playback_request_timeout");
-    }
-    return {
-      ok: response.ok && data && typeof data === "object",
-      status: response.status,
-      data,
-      upstreamCode: response.headers.get("x-cr-error-code") || "",
-      upstreamMessage: typeof data?.reason === "string" ? data.reason.slice(0, 160) : "",
-      retryAfter: response.headers.get("retry-after") || "",
-    };
-  } catch (error) {
-    if (controller.signal.aborted) throw new Error("playback_request_timeout");
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Authorization: authorization, Accept: "application/json" },
+    credentials: "omit",
+    cache: "no-store",
+  });
+  let data = null;
+  try { data = await response.json(); } catch {}
+  return {
+    ok: response.ok && data && typeof data === "object",
+    status: response.status,
+    data,
+    upstreamCode: response.headers.get("x-cr-error-code") || "",
+    upstreamMessage: typeof data?.reason === "string" ? data.reason.slice(0, 160) : "",
+    retryAfter: response.headers.get("retry-after") || "",
+  };
 }
 
 async function catalogRequest(path, params, authorization) {
@@ -957,22 +793,17 @@ async function invalidatePlayback(episodeId, token, authorization, usesStreamLim
   if (await activeRequestCooldown()) return false;
   const url = "https://www.crunchyroll.com/playback/v1/token/" +
     encodeURIComponent(episodeId) + "/" + encodeURIComponent(token);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4_000);
   try {
     const response = await fetch(url, {
       method: "DELETE",
       headers: { Authorization: authorization, Accept: "*/*" },
       credentials: "omit",
       cache: "no-store",
-      signal: controller.signal,
     });
     await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", response.headers.get("retry-after") || "");
     return response.ok || response.status === 404;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -1036,7 +867,7 @@ async function fetchPlayback(message) {
       usesStreamLimits: data?.session?.usesStreamLimits === true,
       episodeId: message.episodeId,
       createdAt: Date.now(),
-      allowedHosts: [initialManifestHost(data)].filter(Boolean),
+      allowedHosts: [],
       versions,
       subtitleTracks,
     },
@@ -1147,10 +978,8 @@ async function fetchPlaybackResource(message) {
   const expectedPrefix = `/playback/v2/manifest/${playback.episodeId}/`;
   const isPrimaryHostResource = target.hostname === "www.crunchyroll.com" &&
     target.pathname.startsWith(expectedPrefix);
-  const isInitialManifestCdn = message.resourceType === "MANIFEST" &&
-    target.hostname.endsWith(".crunchyrollcdn.com");
   const isManifestListedCdn = target.hostname.endsWith(".crunchyrollcdn.com") &&
-    (isInitialManifestCdn || (Array.isArray(playback.allowedHosts) && playback.allowedHosts.includes(target.hostname)));
+    Array.isArray(playback.allowedHosts) && playback.allowedHosts.includes(target.hostname);
   if (target.protocol !== "https:" || (!isPrimaryHostResource && !isManifestListedCdn)) {
     return { ok: false, reason: "resource_host_or_path_not_allowed" };
   }
@@ -1180,7 +1009,7 @@ async function fetchPlaybackResource(message) {
   const rateLimitSeconds = await recordRateLimit(response.status, response.headers.get("x-cr-error-code") || "", retryAfter);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_RESOURCE_BYTES) return { ok: false, status: response.status, reason: "resource_too_large" };
-  if (message.resourceType === "MANIFEST" && response.ok) {
+  if (target.pathname.endsWith("/manifest.mpd") && response.ok) {
     const allowedHosts = manifestAllowedHosts(bytes, response.url || target.href);
     const current = (await browser.storage.session.get(storageKey))[storageKey];
     if (current) {
@@ -1256,129 +1085,6 @@ async function fetchSubtitleData(message) {
   };
 }
 
-async function roomLinkedPlayback(roomCode) {
-  const roomKey = roomSessionStorageKey(roomCode);
-  const roomValue = (await browser.storage.session.get(roomKey))[roomKey];
-  if (!roomValue || !validSessionKey(roomValue.sessionKey)) {
-    await browser.storage.session.remove(roomKey);
-    return { ok: false, reason: "room_session_not_found" };
-  }
-  const playbackKey = `${PLAYBACK_PREFIX}${roomValue.sessionKey}`;
-  const playback = (await browser.storage.session.get(playbackKey))[playbackKey];
-  if (!playback || !allowedEpisode(playback.episodeId) || Date.now() - playback.createdAt > MAX_PLAYBACK_SESSION_MS) {
-    await browser.storage.session.remove([roomKey, playbackKey]);
-    return { ok: false, reason: "playback_session_expired" };
-  }
-  return { ok: true, roomKey, playbackKey, roomValue, playback };
-}
-
-async function createRoomSession(message) {
-  const roomCode = sanitizeRoomCode(message?.roomCode);
-  if (!roomCode) return { ok: false, reason: "invalid_room_code" };
-
-  const roomKey = roomSessionStorageKey(roomCode);
-  const existing = (await browser.storage.session.get(roomKey))[roomKey];
-  const inheritedSessionKey = validSessionKey(existing?.sessionKey) ? existing.sessionKey : "";
-  const payload = {
-    ...message,
-    replaceSessionKey: validSessionKey(message?.replaceSessionKey)
-      ? message.replaceSessionKey
-      : inheritedSessionKey || message?.replaceSessionKey,
-  };
-  const playback = await fetchPlayback(payload);
-  if (!playback?.ok || !validSessionKey(playback.sessionKey)) return playback;
-
-  await browser.storage.session.set({
-    [roomKey]: {
-      roomCode,
-      sessionKey: playback.sessionKey,
-      episodeId: typeof playback.episodeId === "string" ? playback.episodeId : "",
-      linkedAt: Date.now(),
-    },
-  });
-  return {
-    ...playback,
-    roomCode,
-    relayReady: true,
-  };
-}
-
-async function fetchRoomLicenseChallenge(message) {
-  const roomCode = sanitizeRoomCode(message?.roomCode);
-  if (!roomCode || typeof message?.challengeBase64 !== "string") {
-    return { ok: false, reason: "invalid_room_license_request" };
-  }
-  const linked = await roomLinkedPlayback(roomCode);
-  if (!linked.ok) return linked;
-  const response = await fetchLicense({
-    sessionKey: linked.roomValue.sessionKey,
-    challengeBase64: message.challengeBase64,
-  });
-  return {
-    ...response,
-    roomCode,
-    requestId: typeof message.requestId === "string" ? message.requestId.slice(0, 120) : "",
-  };
-}
-
-async function fetchRoomResource(message) {
-  const roomCode = sanitizeRoomCode(message?.roomCode);
-  if (!roomCode || typeof message?.targetUrl !== "string") {
-    return { ok: false, reason: "invalid_room_resource_request" };
-  }
-  const linked = await roomLinkedPlayback(roomCode);
-  if (!linked.ok) return linked;
-  const response = await fetchPlaybackResource({
-    sessionKey: linked.roomValue.sessionKey,
-    targetUrl: message.targetUrl,
-    resourceType: typeof message.resourceType === "string" ? message.resourceType : "",
-    method: typeof message.method === "string" ? message.method : "GET",
-    headers: message.headers && typeof message.headers === "object" ? message.headers : {},
-  });
-  return {
-    ...response,
-    roomCode,
-    requestId: typeof message.requestId === "string" ? message.requestId.slice(0, 120) : "",
-  };
-}
-
-async function fetchRoomSubtitleVtt(message) {
-  const roomCode = sanitizeRoomCode(message?.roomCode);
-  if (!roomCode || !Number.isInteger(message?.trackIndex) || message.trackIndex < 0 || message.trackIndex >= 80) {
-    return { ok: false, reason: "invalid_room_subtitle_request" };
-  }
-  const linked = await roomLinkedPlayback(roomCode);
-  if (!linked.ok) return linked;
-
-  const subtitle = await fetchSubtitleData({
-    sessionKey: linked.roomValue.sessionKey,
-    trackIndex: message.trackIndex,
-  });
-  if (!subtitle.ok) return subtitle;
-
-  let converted;
-  try {
-    converted = subtitleBytesToVtt(base64ToBytes(subtitle.bodyBase64), subtitle.format, subtitle.contentType);
-  } catch {
-    return { ok: false, reason: "subtitle_decode_failed" };
-  }
-  if (!converted.ok) return { ok: false, reason: converted.reason || "subtitle_conversion_failed" };
-
-  const track = linked.playback.subtitleTracks?.[message.trackIndex] || {};
-  return {
-    ok: true,
-    roomCode,
-    trackIndex: message.trackIndex,
-    locale: typeof track.locale === "string" ? track.locale : "",
-    sourceFormat: converted.sourceFormat,
-    format: "vtt",
-    vtt: converted.vtt,
-    status: subtitle.status,
-    upstreamCode: subtitle.upstreamCode || "",
-    retryAfter: subtitle.retryAfter || "",
-  };
-}
-
 async function currentStatus() {
   await extensionStateReady;
   const auth = await getCurrentAuth(false);
@@ -1436,7 +1142,6 @@ async function forgetStoredState() {
   }
   await browser.storage.session.remove(Object.keys(values).filter((key) =>
     key === STORAGE_KEY || key === AUTH_CLIENT_KEY || key.startsWith(PLAYBACK_PREFIX) ||
-    key.startsWith(ROOM_SESSION_PREFIX) ||
     key.startsWith(CATALOG_CACHE_PREFIX) || key.startsWith(LEGACY_CATALOG_CACHE_PREFIX) ||
     key === PROGRESS_PENDING_KEY || key === PROGRESS_COMPLETIONS_KEY ||
     key === PROGRESS_ACCOUNT_KEY || key === PROGRESS_ACCOUNT_RETRY_KEY));
@@ -1486,32 +1191,6 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       ok: false,
       reason: `${error?.name || "Error"}: ${error?.message || "network failure"}`,
     })).finally(() => { playbackRequestInFlight = false; });
-  }
-  if (message.type === "CR_LOCAL_BRIDGE_ROOM_SESSION") {
-    if (playbackRequestInFlight) return { ok: false, reason: "playback_request_in_progress" };
-    playbackRequestInFlight = true;
-    return createRoomSession(message).catch((error) => ({
-      ok: false,
-      reason: `${error?.name || "Error"}: ${error?.message || "room_session_failed"}`,
-    })).finally(() => { playbackRequestInFlight = false; });
-  }
-  if (message.type === "CR_LOCAL_BRIDGE_ROOM_LICENSE_CHALLENGE") {
-    return fetchRoomLicenseChallenge(message).catch((error) => ({
-      ok: false,
-      reason: `${error?.name || "Error"}: ${error?.message || "room_license_failed"}`,
-    }));
-  }
-  if (message.type === "CR_LOCAL_BRIDGE_ROOM_SUBTITLE_VTT") {
-    return fetchRoomSubtitleVtt(message).catch((error) => ({
-      ok: false,
-      reason: `${error?.name || "Error"}: ${error?.message || "room_subtitle_failed"}`,
-    }));
-  }
-  if (message.type === "CR_LOCAL_BRIDGE_ROOM_RESOURCE") {
-    return fetchRoomResource(message).catch((error) => ({
-      ok: false,
-      reason: `${error?.name || "Error"}: ${error?.message || "room_resource_failed"}`,
-    }));
   }
   if (message.type === "CR_LOCAL_BRIDGE_LICENSE") {
     return fetchLicense(message).catch((error) => ({
