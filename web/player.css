@@ -449,4 +449,3 @@ body.solo-view #player-shell .seek-range { height: 18px; }
 }
 .solo-view-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 body.solo-view .solo-view-button { position: fixed; top: 18px; right: 20px; }
-body.solo-view #player-shell .player-controls.is-idle ~ .solo-view-button { opacity: .8; }

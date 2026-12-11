@@ -2166,8 +2166,14 @@
     renderEpisodeNumbers();
     seasonPicker.replaceChildren(new Option('Elige una temporada', ''), ...items.map((season) => new Option(season.title, season.id)));
     seasonPicker.disabled = !extensionAvailable || items.length === 0;
+    const restoreEpisodeId = String(restore?.episodeId || '').toUpperCase();
+    const cachedSeasonMatch = restoreEpisodeId
+      ? items.find((season) => (cachedEpisodesBySeason[season.id] || restore?.episodesBySeason?.[season.id] || [])
+        .some((episode) => String(episode.id || '').toUpperCase() === restoreEpisodeId))
+      : null;
     const restoredSeason = restore?.seasonId && items.some((season) => season.id === restore.seasonId)
-      ? restore.seasonId : '';
+      ? restore.seasonId
+      : cachedSeasonMatch?.id || '';
     if (restoredSeason) {
       seasonPicker.value = restoredSeason;
       await loadSeasonEpisodes(restoredSeason, restore.episodeId, true, restore?.episodesBySeason?.[restoredSeason] || null);
@@ -2208,7 +2214,7 @@
       const number = episode.number || index + 1;
       return new Option(String(number), episode.id);
     }));
-    episodePicker.disabled = !extensionAvailable && !roomMediaAvailable || items.length === 0;
+    episodePicker.disabled = !extensionAvailable || items.length === 0;
     if (restoredEpisode) episodePicker.value = String(restoredEpisode.id);
     else if (normalizedRestoreEpisodeId) {
       appendLog({
