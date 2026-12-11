@@ -851,11 +851,7 @@
     const qualityLevels = [...qualityByResolution.values()]
       .sort((left, right) => left.height - right.height || left.width - right.width);
     const durationSeconds = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-    let payloadBytes = roomManifestDescriptor.bodyBase64.length;
-    if (payloadBytes > 8 * 1024 * 1024) {
-      appendLog({ level: 'ERROR', category: 'SALA', event: 'ROOM_MEDIA_PUBLICATION_TOO_LARGE', message: 'El manifiesto supera el límite de publicación de la sala.', details: { manifestBytesBase64: payloadBytes, limitBytes: 8 * 1024 * 1024 } });
-      return false;
-    }
+    let payloadBytes = 0;
     for (let index = 0; index < subtitleCatalog.length; index += 1) {
       try {
         const result = await bridge('ROOM_SUBTITLE_VTT', { roomCode, trackIndex: index }, 45000);
@@ -869,12 +865,6 @@
         });
       } catch { }
     }
-    const descriptor = JSON.stringify({
-      version: 1,
-      manifestUrl: roomManifestDescriptor.manifestUrl,
-      bodyBase64: roomManifestDescriptor.bodyBase64,
-      contentType: roomManifestDescriptor.contentType || '',
-    });
     const sent = roomSocketSend({
       type: 'CATALOG_UPDATE',
       state: {
@@ -884,7 +874,7 @@
         seasonsCache: cachedSeasons,
         episodesCache: cachedEpisodesBySeason,
         mediaSnapshot: {
-          manifestUrlOrDescriptor: descriptor,
+          manifestUrlOrDescriptor: '',
           audioVersions: audioVersions.map((version) => ({
             id: version.id,
             audioLocale: version.audioLocale || version.audio_locale || 'und',
@@ -903,7 +893,7 @@
         },
       },
     });
-    appendLog({ level: sent ? 'SUCCESS' : 'ERROR', category: 'SALA', event: sent ? 'ROOM_MEDIA_PUBLICATION_SENT' : 'ROOM_MEDIA_PUBLICATION_SEND_FAILED', message: sent ? 'El estado multimedia se envió al servidor de sala.' : 'No se pudo enviar el estado multimedia al servidor de sala.', details: { manifestBytesBase64: roomManifestDescriptor.bodyBase64.length, subtitleTracks: subtitleTracksForRoom.length, payloadBytes, socketConnected: roomSocketConnected } });
+    appendLog({ level: sent ? 'SUCCESS' : 'ERROR', category: 'SALA', event: sent ? 'ROOM_MEDIA_PUBLICATION_SENT' : 'ROOM_MEDIA_PUBLICATION_SEND_FAILED', message: sent ? 'El estado multimedia se envió al servidor de sala.' : 'No se pudo enviar el estado multimedia al servidor de sala.', details: { durationSeconds, qualityLevels: qualityLevels.length, subtitleTracks: subtitleTracksForRoom.length, payloadBytes, socketConnected: roomSocketConnected } });
     return sent;
   }
 
@@ -2425,26 +2415,15 @@
 
   async function loadRemoteRoomMediaInternal(state, serverTime = Date.now()) {
     if (extensionAvailable || !hasRoom) return;
-    const serializedDescriptor = state?.mediaSnapshot?.manifestUrlOrDescriptor;
-    if (typeof serializedDescriptor !== 'string' || !serializedDescriptor) {
-      appendLog({ level: 'WARNING', category: 'SALA', event: 'ROOM_MEDIA_SNAPSHOT_MISSING', message: 'El estado recibido de la sala no contiene un descriptor multimedia.', details: { episodeId: typeof state?.episodeId === 'string' ? state.episodeId : '', hasMediaSnapshot: Boolean(state?.mediaSnapshot) } });
-      return;
-    }
-    let descriptor;
-    try { descriptor = JSON.parse(serializedDescriptor); } catch {
-      appendLog({ level: 'ERROR', category: 'SALA', event: 'ROOM_MEDIA_DESCRIPTOR_INVALID', message: 'El descriptor multimedia recibido de la sala no contiene JSON válido.', details: { descriptorLength: serializedDescriptor.length } });
-      return;
-    }
-    if (descriptor?.version !== 1 || typeof descriptor.manifestUrl !== 'string' ||
-      typeof descriptor.bodyBase64 !== 'string' || !descriptor.bodyBase64) {
-      appendLog({ level: 'ERROR', category: 'SALA', event: 'ROOM_MEDIA_DESCRIPTOR_INCOMPLETE', message: 'El descriptor multimedia recibido de la sala está incompleto o usa una versión no compatible.', details: { version: descriptor?.version ?? null, hasManifestUrl: typeof descriptor?.manifestUrl === 'string', manifestBytesBase64: typeof descriptor?.bodyBase64 === 'string' ? descriptor.bodyBase64.length : 0 } });
+    const mediaSnapshot = state?.mediaSnapshot;
+    if (!mediaSnapshot || typeof mediaSnapshot !== 'object' ||
+      !Array.isArray(mediaSnapshot.audioVersions) || !Array.isArray(mediaSnapshot.subtitleCatalog)) {
+      appendLog({ level: 'WARNING', category: 'SALA', event: 'ROOM_MEDIA_METADATA_MISSING', message: 'El estado recibido de la sala no contiene un catálogo multimedia válido.', details: { episodeId: typeof state?.episodeId === 'string' ? state.episodeId : '' } });
       return;
     }
 
-    const mediaSnapshot = state.mediaSnapshot || {};
     const episodeId = String(state.episodeId || '');
     const isNewEpisode = currentEpisodeId !== episodeId;
-    roomManifestDescriptor = descriptor;
     currentEpisodeId = episodeId;
     selectedEpisodeId = episodeId;
     sessionKey = '';
@@ -2510,10 +2489,10 @@
       level: 'SUCCESS',
       category: 'SALA',
       event: 'ROOM_PLAYER_INTERFACE_READY',
-      message: 'Catálogo y controles del reproductor cargados desde el estado compartido.',
+      message: 'Catálogo y controles del reproductor cargados desde metadatos de reproducción.',
       details: { durationSeconds, audioVersions: audioVersions.length, subtitleTracks: subtitleCatalog.length, qualityLevels: qualityLevels.length },
     });
-    status('Catálogo recibido. Los controles de reproducción y preferencias se sincronizan con el anfitrión.', {
+    status('Catálogo recibido. Los controles remotos se sincronizan con el reproductor del anfitrión; este participante no descarga el flujo protegido.', {
       level: 'SUCCESS', category: 'SALA', event: 'ROOM_MEDIA_METADATA_READY',
     });
     if (state.playback) applyRoomPlayback(state.playback, serverTime);
