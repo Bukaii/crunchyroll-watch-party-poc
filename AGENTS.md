@@ -54,6 +54,7 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 $ErrorActionPreference='Stop'; $js=@(Get-ChildItem web -File -Filter *.js)+@(Get-ChildItem extension/firefox,extension/chrome -File -Filter *.js)+@(Get-ChildItem diagnostics/watchparty-room-backend -File -Filter *.cjs); foreach($f in $js){node --check $f.FullName; if($LASTEXITCODE -ne 0){throw "Fallo de sintaxis: $($f.FullName)"}}; node -e "for(const f of ['extension/firefox/manifest.json','extension/chrome/manifest.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"; if($LASTEXITCODE -ne 0){throw 'JSON de manifiesto inválido'}; $tests=Get-ChildItem diagnostics/firefox-extension-tests,diagnostics/watchparty-room-tests -File -Filter *.cjs | Sort-Object FullName; foreach($t in $tests){node $t.FullName; if($LASTEXITCODE -ne 0){throw "Falló la prueba: $($t.FullName)"}}
 ```
 - La carpeta de pruebas incluye actualmente `auth-refresh.cjs`, `local-origin.cjs`, `toggle.cjs`, `room-store.test.cjs`, `ws-server.test.cjs` y cualquier otro `.cjs` que se incorpore; no limites la ejecución a una lista fija.
+- Añade pruebas de ida y vuelta para `RESOURCE_CHALLENGE`/`RESOURCE_RESPONSE` en `diagnostics/watchparty-room-tests/ws-server.test.cjs` cuando se modifique el relay de recursos.
 
 ## Registros técnicos
 - En `web/player.js` registra eventos mediante `appendLog({ level, category, event, message, details })`; no concatenes texto en `#status` ni infieras estados leyendo mensajes.
