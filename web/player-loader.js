@@ -28,7 +28,7 @@
         'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
         'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
       );
-      await loadScript('player.js?v=room-relay-20261211c');
+      await loadScript('player.js?v=solo-view-20261211b');
 
       const query = params.get('q')?.slice(0, 80) || '';
       if (query) {
