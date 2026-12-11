@@ -6,11 +6,13 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - Mantén la POC de reproducción en `web/`, un directorio por navegador dentro de `extension/`, las pruebas de desarrollo aisladas de los paquetes instalables y la evidencia histórica en `docs/`.
 - El alcance actual incluye `Salas Sincronizadas / Watch Party` por fases: backend en tiempo real, puente de extensión y UI sincronizada.
 
-## Etapa actual: Salas Sincronizadas
-- Implementa backend de sala en `diagnostics/watchparty-room-backend/` con WebSocket y estado en memoria por `roomCode` con TTL de 10 minutos sin usuarios.
-- Mantén pruebas locales de salas en `diagnostics/watchparty-room-tests/`; cualquier `.cjs` nuevo ahí debe ejecutar con `node` sin dependencias externas.
+## Etapa actual: Integración de extensiones y auditoría de seguridad
+- La fase activa incluye cambios coordinados en `extension/firefox/`, `extension/chrome/`, `web/` y `diagnostics/watchparty-room-backend/`; no existe una prohibición general de modificar extensiones.
+- Mantén paridad funcional entre Firefox y Chrome, documentando diferencias inevitables de APIs y manifiestos.
+- Conserva el backend WebSocket de salas en `diagnostics/watchparty-room-backend/`, con estado en memoria por `roomCode` y TTL de 10 minutos sin usuarios.
+- Mantén pruebas locales en `diagnostics/firefox-extension-tests/` y `diagnostics/watchparty-room-tests/`; cada prueba `.cjs` debe ejecutarse con `node` sin dependencias externas.
 - Conserva en el estado de sala `series`, `seasonId`, `episodeId`, `seasonsCache`, `episodesCache`, `playback`, `mediaSnapshot` y `lastActivityAt`.
-- En Fase 1 no modifiques `extension/firefox/`, `extension/chrome/` ni `web/` salvo orden explícita del usuario para avanzar de fase.
+- Antes de rediseñar o retirar autenticación, licencias, relay o recursos multimedia, documenta dependencias y efectos funcionales; no elimines funciones existentes sin aprobación explícita del usuario.
 
 ## Contrato del puente
 - El puente acepta solo `/web/player.html` en `localhost` o `127.0.0.1`, puertos `8080` y `8081`, y `https://bukaii.github.io/crunchyroll-watch-party-poc/player.html` según `README.md` y ambos manifiestos.
@@ -28,7 +30,8 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 
 ## Red y permisos
 - Limita destinos de red y tipos de mensaje a playback, manifiesto, CDN, licencia y subtítulos; no amplíes permisos de ninguna extensión sin justificar su necesidad concreta.
-- No adjuntes bearer a segmentos CDN ni relajes las validaciones de origen, destino o tipo de mensaje.
+- No adjuntes Bearer a segmentos CDN ni relajes las validaciones de origen, destino o tipo de mensaje.
+- Documenta con precisión qué datos cruzan el WebSocket de sala, qué procesa el servidor y qué permanece local; no describas como local o no compartido ningún dato que el relay retransmita.
 
 ## Legal
 - Conserva el aviso de proyecto independiente y no afiliado ni respaldado por Crunchyroll en `README.md`, `web/player.html` y ambos `extension/*/popup.html`.
@@ -76,6 +79,6 @@ $ErrorActionPreference='Stop'; $js=@(Get-ChildItem web -File -Filter *.js)+@(Get
 - En `extension/<navegador>/local-bridge.js`, la respuesta `*_RESULT` debe conservar el `requestId` local de `window.postMessage`; si el background devuelve otro `requestId` de WebSocket, muévelo a `providerRequestId` y nunca sobrescribas el correlador local.
 
 ## Protocolo para expandir este AGENTS.md
-- Expande estas instrucciones solo si el usuario aprueba un cambio de etapa, cambia un contrato técnico del puente/playback o se añade un test permanente.
+- Expande estas instrucciones cuando cambie una fase, un contrato técnico del puente/playback o se añada un test permanente.
 - Escribe cada regla nueva como viñeta imperativa de máximo 2 líneas, con ruta exacta y condición verificable; mantén este archivo por debajo de 120 líneas.
 - No elimines, fusiones ni contradigas reglas de Seguridad y DRM, Contrato del puente, Rigor técnico o Criterio visual sin orden explícita del usuario.
