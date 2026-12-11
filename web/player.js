@@ -2385,6 +2385,11 @@
       roomPlaybackLoaded = true;
       roomMediaAvailable = true;
       setExtensionAvailability(true);
+      if (roomPendingPlayback) {
+        const pendingPlayback = roomPendingPlayback;
+        roomPendingPlayback = null;
+        applyRoomPlayback(pendingPlayback.playback, pendingPlayback.serverTime);
+      }
       await publishRoomCatalogUpdate();
       if (activeProgressEpisodeId !== episodeId) {
         activeProgressEpisodeId = episodeId;
