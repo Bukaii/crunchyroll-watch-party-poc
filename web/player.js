@@ -46,6 +46,8 @@
   let audioSwitching = false;
   let qualityMode = 'max';
   let qualityMonitorTimer = 0;
+  let roomCatalogPublishTimer = 0;
+  let lastPublishedRoomQualitySignature = '';
   let searchTimer = 0;
   let selectedEpisodeId = '';
   let selectedSeries = null;
@@ -808,6 +810,8 @@
   video.addEventListener('play', () => publishRoomPlayerAction('play'));
   video.addEventListener('pause', () => publishRoomPlayerAction('pause'));
   video.addEventListener('seeked', () => publishRoomPlayerAction('seek'));
+  video.addEventListener('loadedmetadata', scheduleRoomCatalogPublication);
+  video.addEventListener('durationchange', scheduleRoomCatalogPublication);
   window.setInterval(() => {
     if (extensionAvailable && roomPlaybackLoaded && roomSocketConnected && !video.paused && !video.ended) {
       publishRoomPlayerAction('sync');
@@ -825,6 +829,56 @@
     if (chatInput) chatInput.value = '';
   });
 
+  function collectRoomQualityMetadata() {
+    let variants = [];
+    try {
+      variants = player && typeof player.getVariantTracks === 'function' ? player.getVariantTracks() : [];
+    } catch { }
+    const qualityByResolution = new Map();
+    let dimensionedVariantCount = 0;
+    for (const track of variants) {
+      const width = Number(track.width);
+      const height = Number(track.height);
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) continue;
+      dimensionedVariantCount += 1;
+      const normalizedWidth = Math.round(width);
+      const normalizedHeight = Math.round(height);
+      const bandwidth = Number.isFinite(Number(track.bandwidth)) ? Math.max(0, Number(track.bandwidth)) : 0;
+      const key = `${normalizedWidth}x${normalizedHeight}`;
+      const previous = qualityByResolution.get(key);
+      if (!previous || bandwidth > previous.bandwidth) {
+        qualityByResolution.set(key, {
+          width: normalizedWidth,
+          height: normalizedHeight,
+          bandwidth,
+        });
+      }
+    }
+    return {
+      variantTrackCount: variants.length,
+      dimensionedVariantCount,
+      durationSeconds: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0,
+      qualityLevels: [...qualityByResolution.values()]
+        .sort((left, right) => left.height - right.height || left.width - right.width),
+    };
+  }
+
+  function scheduleRoomCatalogPublication() {
+    if (!hasRoom || !extensionAvailable) return;
+    if (roomCatalogPublishTimer) window.clearTimeout(roomCatalogPublishTimer);
+    roomCatalogPublishTimer = window.setTimeout(() => {
+      roomCatalogPublishTimer = 0;
+      if (!roomSessionRegistered || !roomPlaybackLoaded || !roomSocketConnected || !roomManifestDescriptor) return;
+      const metadata = collectRoomQualityMetadata();
+      const signature = JSON.stringify({
+        durationSeconds: metadata.durationSeconds,
+        qualityLevels: metadata.qualityLevels,
+      });
+      if (signature === lastPublishedRoomQualitySignature) return;
+      void publishRoomCatalogUpdate();
+    }, 500);
+  }
+
   async function publishRoomCatalogUpdate() {
     const readiness = {
       hasRoom,
@@ -837,20 +891,7 @@
       return false;
     }
     const subtitleTracksForRoom = [];
-    const variants = player && typeof player.getVariantTracks === 'function' ? player.getVariantTracks() : [];
-    const qualityByResolution = new Map();
-    for (const track of variants) {
-      if (!Number.isInteger(track.width) || !Number.isInteger(track.height) ||
-        track.width <= 0 || track.height <= 0) continue;
-      const key = `${track.width}x${track.height}`;
-      const previous = qualityByResolution.get(key);
-      if (!previous || (track.bandwidth || 0) > (previous.bandwidth || 0)) {
-        qualityByResolution.set(key, { width: track.width, height: track.height, bandwidth: track.bandwidth || 0 });
-      }
-    }
-    const qualityLevels = [...qualityByResolution.values()]
-      .sort((left, right) => left.height - right.height || left.width - right.width);
-    const durationSeconds = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const { variantTrackCount, dimensionedVariantCount, durationSeconds, qualityLevels } = collectRoomQualityMetadata();
     const payloadBytes = 0;
     const sent = roomSocketSend({
       type: 'CATALOG_UPDATE',
@@ -880,7 +921,25 @@
         },
       },
     });
-    appendLog({ level: sent ? 'SUCCESS' : 'ERROR', category: 'SALA', event: sent ? 'ROOM_MEDIA_PUBLICATION_SENT' : 'ROOM_MEDIA_PUBLICATION_SEND_FAILED', message: sent ? 'El estado multimedia se envió al servidor de sala.' : 'No se pudo enviar el estado multimedia al servidor de sala.', details: { durationSeconds, qualityLevels: qualityLevels.length, subtitleTracks: subtitleTracksForRoom.length, payloadBytes, socketConnected: roomSocketConnected } });
+    if (sent) {
+      lastPublishedRoomQualitySignature = JSON.stringify({ durationSeconds, qualityLevels });
+    }
+    appendLog({
+      level: sent ? 'SUCCESS' : 'ERROR',
+      category: 'SALA',
+      event: sent ? 'ROOM_MEDIA_PUBLICATION_SENT' : 'ROOM_MEDIA_PUBLICATION_SEND_FAILED',
+      message: sent ? 'El estado multimedia se envió al servidor de sala.' : 'No se pudo enviar el estado multimedia al servidor de sala.',
+      details: { durationSeconds, variantTrackCount, dimensionedVariantCount, qualityLevels: qualityLevels.length, subtitleTracks: subtitleTracksForRoom.length, payloadBytes, socketConnected: roomSocketConnected },
+    });
+    if (sent && qualityLevels.length === 0) {
+      appendLog({
+        level: 'WARNING',
+        category: 'SALA',
+        event: 'ROOM_QUALITY_CATALOG_EMPTY',
+        message: 'El manifiesto todavía no expone variantes con dimensiones para compartir.',
+        details: { variantTrackCount, dimensionedVariantCount },
+      });
+    }
     return sent;
   }
 
@@ -1263,6 +1322,7 @@
     const estimate = stats.estimatedBandwidth ? ` · estimación ABR ${(stats.estimatedBandwidth / 1_000_000).toFixed(2)} Mb/s` : '';
     const available = choices.length ? choices.map((track) => `${track.height}p`).join(', ') : 'ninguna variante con dimensiones';
     qualityStatus.textContent = `Resolución real: ${actual} · variante activa: ${selected} · disponibles: ${available}${estimate}${qualityMode === 'auto' ? ' · modo automático' : qualityMode === 'max' ? ' · máxima disponible' : ' · calidad fija'}`;
+    scheduleRoomCatalogPublication();
   }
   qualitySelect.addEventListener('change', () => {
     if (!player) {
