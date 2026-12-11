@@ -66,7 +66,7 @@ El backend de salas mantiene el estado en memoria y elimina las salas diez minut
 ## Arquitectura
 
 - `web/`: página de salas, reproductor Shaka, controles, catálogo, chat, sincronización y registros técnicos.
-- `extension/firefox/`: extensión Firefox (Manifest V2) y puente con el reproductor.
+- `extension/firefox/`: extensión Firefox (Manifest V3) y puente con el reproductor.
 - `extension/chrome/`: extensión Chrome (Manifest V3) y puente equivalente.
 - `extension/shared/`: textos, metadatos y configuración compartida entre navegadores.
 - `diagnostics/watchparty-room-backend/`: servidor WebSocket y almacenamiento en memoria de las salas.
