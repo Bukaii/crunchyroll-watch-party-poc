@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Watch Party · Reproductor local</title>
-  <link rel="stylesheet" href="player.css?v=room-relay-20261211b">
+  <link rel="stylesheet" href="player.css?v=solo-view-20261211">
 </head>
 <body>
   <header class="site-header">
@@ -81,6 +81,9 @@
                 <button id="fullscreen-toggle" class="player-icon-button" type="button" aria-label="Pantalla completa">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg>
                 </button>
+                <button id="solo-view-toggle" class="player-icon-button" type="button" aria-label="Activar modo solo vídeo" aria-pressed="false" title="Solo vídeo">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+                </button>
               </div>
             </div>
           </div>
@@ -142,6 +145,6 @@
     </div>
   </footer>
   <script src="player-loader.js?v=room-relay-20261211c"></script>
-  <script src="player-controls.js"></script>
+  <script src="player-controls.js?v=solo-view-20261211"></script>
 </body>
 </html>

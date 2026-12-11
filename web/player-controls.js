@@ -25,6 +25,7 @@
     [document.querySelector('#quality-track'), document.querySelector('#quality-options')],
   ];
   const fullscreenToggle = document.querySelector('#fullscreen-toggle');
+  const soloViewToggle = document.querySelector('#solo-view-toggle');
   let idleTimer = 0;
   let lastVolume = 1;
   let scrubbing = false;
@@ -283,6 +284,13 @@
   tracksTab.addEventListener('click', () => showSettingsSection('tracks'));
   qualityTab.addEventListener('click', () => showSettingsSection('quality'));
   fullscreenToggle.addEventListener('click', toggleFullscreen);
+  soloViewToggle.addEventListener('click', () => {
+    const enabled = document.body.classList.toggle('solo-view');
+    soloViewToggle.setAttribute('aria-pressed', String(enabled));
+    soloViewToggle.setAttribute('aria-label', enabled ? 'Salir del modo solo vídeo' : 'Activar modo solo vídeo');
+    soloViewToggle.title = enabled ? 'Mostrar toda la página' : 'Solo vídeo';
+    revealControls();
+  });
   document.addEventListener('fullscreenchange', () => {
     fullscreenToggle.setAttribute('aria-label', document.fullscreenElement === shell ? 'Salir de pantalla completa' : 'Pantalla completa');
     const focusedControl = controls.querySelector('button:focus:not(:focus-visible)');
