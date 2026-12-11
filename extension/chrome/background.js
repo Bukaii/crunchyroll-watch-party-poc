@@ -1390,7 +1390,7 @@ async function fetchPlaybackResource(message) {
   for (const [name, value] of Object.entries(message.headers || {})) {
     const normalizedName = name.toLowerCase();
     if (["range", "if-range", "accept"].includes(normalizedName) &&
-        typeof value === "string" && value.length < 512 && !/[\\r\\n\\x00-\\x1F]/.test(value)) {
+        typeof value === "string" && value.length < 512 && !/[\r\n\x00-\x1F]/.test(value)) {
       headers[normalizedName] = value;
     }
   }
