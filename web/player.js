@@ -565,7 +565,7 @@
         trackPreferences.subtitlesEnabled = Boolean(playback.subtitleLocale);
         void applySavedSubtitlePreference();
       }
-      if (Number.isInteger(playback.qualityHeight) && player) {
+      if (Number.isInteger(playback.qualityHeight) && playback.qualityHeight >= 0 && player) {
         if (playback.qualityHeight > 0) {
           const matchingVariants = player.getVariantTracks()
             .filter((track) => track.height === playback.qualityHeight)
