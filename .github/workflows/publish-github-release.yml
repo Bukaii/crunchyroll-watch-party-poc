@@ -1,167 +1,208 @@
-name: Publish GitHub Release
+name: Release | Publicar versiones aprobadas en GitHub
 
 on:
   push:
     branches: [main]
     paths:
-      - extension/**/manifest.json
+      - extension/firefox/manifest.json
       - extension/shared/copy.es.json
+      - .github/workflows/publish-github-release.yml
   schedule:
-    - cron: '17 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: extension-github-release
+  group: release-github-versions
   cancel-in-progress: false
 
 jobs:
   publish:
+    name: Recuperar y publicar versiones de AMO
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository history
+      - name: Obtener historial y etiquetas
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Check version parity and 24-hour delay
-        id: release
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Obtener todas las versiones públicas de Mozilla AMO
+        id: versions
+        env:
+          AMO_API: https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/versions/?page_size=100
         run: |
+          pages="$RUNNER_TEMP/amo-pages"
+          mkdir -p "$pages"
+          : > "$RUNNER_TEMP/amo-versions.ndjson"
+          next_url="$AMO_API"
+          page=1
+
+          while [[ -n "$next_url" ]]; do
+            page_file="$pages/page-$page.json"
+            curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 \
+              "$next_url" --output "$page_file"
+            jq -c '.results[] | select(.channel == "listed" and .file.status == "public" and (.file.url | strings | length > 0)) | {version, download_url: .file.url}' \
+              "$page_file" >> "$RUNNER_TEMP/amo-versions.ndjson"
+            next_url="$(jq -r '.next // empty' "$page_file")"
+            page=$((page + 1))
+            if (( page > 20 )); then
+              echo "::error::La paginación de AMO superó 20 páginas; se detiene para evitar una cola incompleta."
+              exit 1
+            fi
+          done
+
           node <<'NODE'
           const fs = require('node:fs');
           const { execFileSync } = require('node:child_process');
+          const compare = (left, right) => {
+            const a = left.split('.').map(Number);
+            const b = right.split('.').map(Number);
+            for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+              const difference = (a[i] || 0) - (b[i] || 0);
+              if (difference) return difference;
+            }
+            return 0;
+          };
 
-          const shared = JSON.parse(fs.readFileSync('extension/shared/copy.es.json', 'utf8'));
-          const version = shared.manifest.version;
-          const extensionDirectories = fs.readdirSync('extension', { withFileTypes: true })
-            .filter((entry) => entry.isDirectory())
-            .map((entry) => 'extension/' + entry.name)
-            .filter((directory) => fs.existsSync(directory + '/manifest.json'));
+          const rows = fs.readFileSync(process.env.RUNNER_TEMP + '/amo-versions.ndjson', 'utf8')
+            .split(/\\r?\\n/).filter(Boolean).map((line) => JSON.parse(line));
+          const unique = new Map(rows.map((row) => [row.version, row]));
+          const commits = execFileSync('git', ['log', '--reverse', '--format=%H', '--', 'extension/shared/copy.es.json'], { encoding: 'utf8' })
+            .trim().split(/\\r?\\n/).filter(Boolean);
+          const versionCommits = new Map();
+          let previous = null;
 
-          if (extensionDirectories.length === 0) {
-            throw new Error('No browser extension manifests were found.');
-          }
-
-          for (const directory of extensionDirectories) {
-            const manifest = JSON.parse(fs.readFileSync(directory + '/manifest.json', 'utf8'));
-            if (manifest.version !== version) {
-              throw new Error(directory + ' has version ' + manifest.version + '; expected ' + version + '.');
+          for (const sha of commits) {
+            try {
+              const source = execFileSync('git', ['show', `${sha}:extension/shared/copy.es.json`], { encoding: 'utf8' });
+              const version = JSON.parse(source).manifest.version;
+              if (version !== previous && !versionCommits.has(version)) versionCommits.set(version, sha);
+              previous = version;
+            } catch {
+              // Commits without the shared manifest are not release points.
             }
           }
 
-          const versionCommitTimestamp = execFileSync('git', [
-            'log', '-1', '--format=%ct', '-G', '"version"[[:space:]]*:',
-            '--', 'extension/shared/copy.es.json'
-          ], { encoding: 'utf8' }).trim();
+          const queue = [...unique.values()]
+            .filter((row) => compare(row.version, '0.1.23') > 0)
+            .sort((a, b) => compare(a.version, b.version))
+            .map((row) => {
+              const commit = versionCommits.get(row.version);
+              if (!commit) throw new Error(`AMO publicó ${row.version}, pero no se encontró su commit de versión en Git.`);
+              return { ...row, commit };
+            });
 
-          if (!versionCommitTimestamp) {
-            throw new Error('Could not identify the commit that introduced the current version.');
-          }
-
-          const elapsedSeconds = Math.floor(Date.now() / 1000) - Number(versionCommitTimestamp);
-          const remainingSeconds = 86400 - elapsedSeconds;
-
-          if (remainingSeconds > 0) {
-            console.log('Version ' + version + ' is not 24 hours old yet. It will be checked again by the hourly schedule.');
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ready=false\n');
-            process.exit(0);
-          }
-
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\nversion=' + version + '\n');
-          console.log('Version ' + version + ' passed the 24-hour waiting period.');
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/release-queue.json', JSON.stringify(queue, null, 2));
+          console.log(`AMO informa ${queue.length} versiones públicas posteriores a 0.1.23. Se procesarán en orden ascendente.`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `count=${queue.length}\\n`);
           NODE
 
-      - name: Download and verify the approved Mozilla package
-        if: steps.release.outputs.ready == 'true'
-        env:
-          VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          amo_json="$RUNNER_TEMP/amo-addon.json"
-          curl --fail --silent --show-error --retry 3 \
-            "https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/" \
-            --output "$amo_json"
-
-          if ! jq -e --arg expected "$VERSION" \
-            '.current_version.version == $expected and
-             .current_version.file.status == "public" and
-             (.current_version.file.url | strings | length > 0)' \
-            "$amo_json" >/dev/null; then
-            actual_version="$(jq -r '.current_version.version // "unavailable"' "$amo_json")"
-            actual_status="$(jq -r '.current_version.file.status // "unavailable"' "$amo_json")"
-            echo "::error::Mozilla Add-ons does not have version $VERSION approved and public (reported version: $actual_version; status: $actual_status)."
-            exit 1
-          fi
-
-          download_url="$(jq -r '.current_version.file.url' "$amo_json")"
-          asset_name="crunchyroll-watch-party-bridge-firefox-v$VERSION.xpi"
-          xpi_path="$RUNNER_TEMP/$asset_name"
-
-          curl --fail --location --silent --show-error --retry 3 \
-            "$download_url" --output "$xpi_path"
-
-          manifest="$(unzip -p "$xpi_path" manifest.json)"
-          printf '%s' "$manifest" | jq -e \
-            --arg version "$VERSION" \
-            --arg addon_id '{a786002f-4fd4-4fbf-915d-9131a840d2bb}' \
-            '.version == $version and .browser_specific_settings.gecko.id == $addon_id' \
-            >/dev/null
-
-          if ! unzip -Z1 "$xpi_path" | grep -Fxq 'META-INF/mozilla.rsa'; then
-            echo "::error::The downloaded XPI does not contain the expected Mozilla signature."
-            exit 1
-          fi
-
-          echo "ASSET_NAME=$asset_name" >> "$GITHUB_ENV"
-          echo "XPI_PATH=$xpi_path" >> "$GITHUB_ENV"
-          echo "AMO_PAGE_URL=$(jq -r '.url // empty' "$amo_json")" >> "$GITHUB_ENV"
-          echo "SHA256=$(sha256sum "$xpi_path" | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
-
-      - name: Create the GitHub Release
-        if: steps.release.outputs.ready == 'true'
+      - name: Publicar o completar las versiones que faltan
+        if: steps.versions.outputs.count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.release.outputs.version }}
+          AMO_PAGE_URL: https://addons.mozilla.org/en-US/firefox/addon/crunchyroll-sesion-bridge/
         run: |
-          tag="v$VERSION"
-          title="Crunchyroll Watch Party Bridge v$VERSION"
-          generated_notes="$RUNNER_TEMP/generated-release-notes.json"
-          notes_file="$RUNNER_TEMP/release-notes.md"
+          while IFS= read -r item; do
+            VERSION="$(jq -r '.version' <<< "$item")"
+            DOWNLOAD_URL="$(jq -r '.download_url' <<< "$item")"
+            VERSION_COMMIT="$(jq -r '.commit' <<< "$item")"
+            TAG="v$VERSION"
+            ASSET_NAME="crunchyroll-watch-party-bridge-firefox-v$VERSION.xpi"
+            XPI_PATH="$RUNNER_TEMP/$ASSET_NAME"
 
-          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-            -f tag_name="$tag" \
-            -f target_commitish=main \
-            > "$generated_notes"
+            echo "::group::Versión $VERSION"
+            if git show-ref --verify --quiet "refs/tags/$TAG"; then
+              existing_target="$(git rev-parse "$TAG^{commit}")"
+              if [[ "$existing_target" != "$VERSION_COMMIT" ]]; then
+                echo "::error::La etiqueta $TAG apunta a $existing_target, pero la versión se introdujo en $VERSION_COMMIT."
+                exit 1
+              fi
+            fi
 
-          cat > "$notes_file" <<EOF
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              existing_assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+              if printf '%s\\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
+                echo "La publicación $TAG ya contiene $ASSET_NAME."
+                echo "::endgroup::"
+                continue
+              fi
+            fi
+
+            curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
+              "$DOWNLOAD_URL" --output "$XPI_PATH"
+
+            manifest="$(unzip -p "$XPI_PATH" manifest.json)"
+            printf '%s' "$manifest" | jq -e \
+              --arg version "$VERSION" \
+              --arg addon_id '{a786002f-4fd4-4fbf-915d-9131a840d2bb}' \
+              '.version == $version and .browser_specific_settings.gecko.id == $addon_id' \
+              >/dev/null
+
+            if ! unzip -Z1 "$XPI_PATH" | grep -Fxq 'META-INF/mozilla.rsa'; then
+              echo "::error::El paquete público de $VERSION no contiene la firma esperada de Mozilla."
+              exit 1
+            fi
+
+            SHA256="$(sha256sum "$XPI_PATH" | cut -d ' ' -f 1)"
+            NOTES_JSON="$RUNNER_TEMP/notes-$VERSION.json"
+            NOTES_FILE="$RUNNER_TEMP/release-$VERSION.md"
+
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$TAG" \
+              -f target_commitish="$VERSION_COMMIT" \
+              > "$NOTES_JSON"
+
+            cat > "$NOTES_FILE" <<EOF
           ## Descargas
 
-          - **Firefox:** descarga el archivo \`$ASSET_NAME\` desde los recursos adjuntos a esta publicación.
+          - **Firefox:** [Descargar $ASSET_NAME](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET_NAME)
 
           ## Información
 
-          - **Versión:** \`$VERSION\`
-          - **Paquete:** extensión firmada y publicada en Mozilla Add-ons.
-          - **Instalación:** descarga el archivo \`.xpi\` y ábrelo con Firefox.
-          - **SHA-256:** \`$SHA256\`
+          - **Versión:** `$VERSION`
+          - **Paquete:** extensión firmada y aprobada por Mozilla Add-ons.
+          - **Instalación:** descarga el archivo `.xpi` y ábrelo con Firefox.
+          - **SHA-256:** `$SHA256`
 
-          [Ver en Mozilla Add-ons]($AMO_PAGE_URL)
+          [Ver versión en Mozilla Add-ons]($AMO_PAGE_URL)
 
           ## Cambios
 
-          $(jq -r '.body // "Consulta los cambios incluidos en esta versión."' "$generated_notes")
+          $(jq -r '.body // "Consulta los cambios incluidos en esta versión."' "$NOTES_JSON")
           EOF
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            existing_assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
-            if printf '%s\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
-              echo "Release $tag already contains $ASSET_NAME; nothing to upload."
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$XPI_PATH#Firefox (.xpi)"
+              echo "Se completó el recurso faltante de $TAG."
             else
-              gh release upload "$tag" "$XPI_PATH#Firefox (.xpi)"
+              gh release create "$TAG" "$XPI_PATH#Firefox (.xpi)" \
+                --title "Crunchyroll Watch Party Bridge $TAG" \
+                --notes-file "$NOTES_FILE" \
+                --target "$VERSION_COMMIT"
+              echo "Se creó $TAG desde el commit exacto de la versión."
             fi
+            echo "::endgroup::"
+          done < <(jq -c '.[]' "$RUNNER_TEMP/release-queue.json")
+
+      - name: Resumir el estado de las publicaciones
+        if: always()
+        env:
+          COUNT: ${{ steps.versions.outputs.count }}
+        run: |
+          if [[ "$COUNT" == "0" ]]; then
+            echo "No hay versiones públicas de AMO pendientes de publicar en GitHub."
+            echo "### GitHub Releases" >> "$GITHUB_STEP_SUMMARY"
+            echo "No hay versiones públicas posteriores a 0.1.23 pendientes de publicar." >> "$GITHUB_STEP_SUMMARY"
           else
-            gh release create "$tag" "$XPI_PATH#Firefox (.xpi)" \
-              --title "$title" \
-              --notes-file "$notes_file"
+            echo "Se procesó la cola de $COUNT versiones públicas de AMO."
+            echo "### GitHub Releases" >> "$GITHUB_STEP_SUMMARY"
+            echo "Se procesó la cola de **$COUNT versiones** públicas de AMO. Las publicaciones existentes y completas se conservaron sin duplicar recursos." >> "$GITHUB_STEP_SUMMARY"
           fi
