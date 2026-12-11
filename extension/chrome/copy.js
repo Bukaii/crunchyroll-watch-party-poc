@@ -10,12 +10,10 @@ globalThis.WATCHPARTY_COPY = Object.freeze({
   "statusOff": "INACTIVO",
   "stateLoading": "Estado de sesión",
   "detailLoading": "Consultando el estado…",
-  "credentialMode": "Sesión propia · no compartida",
-  "dataUseHeading": "Información sobre la sesión",
-  "dataUseNotice": "Este complemento usa únicamente la sesión de Crunchyroll iniciada en este navegador. Las credenciales y los tokens no se comparten con otros participantes ni se envían al desarrollador. Los tokens se mantienen en el almacenamiento de sesión del navegador. El complemento puede enviar a Crunchyroll la posición y finalización de episodios; la caché del catálogo y los tiempos de reintento se guardan localmente.",
+  "dataUseNotice": "Al activarlo, el complemento observa solicitudes concretas de Crunchyroll y procesa temporalmente encabezados Bearer y Basic para solicitar catálogo, reproducción, recursos y licencias. También puede renovar la sesión mediante Crunchyroll. Envía a tu cuenta la posición y finalización de episodios. En una sala, el servidor WebSocket configurado retransmite entre participantes desafíos y respuestas binarias de licencia, además de solicitudes y bytes de recursos multimedia; estos datos no son credenciales Bearer, pero el servidor los procesa temporalmente. Base64 no es cifrado. Los manifiestos y segmentos cifrados solicitados fuera del relay pueden conservarse en la caché local de la extensión hasta 5 minutos y con un máximo de 256 MB. No se almacenan claves DRM ni contenido descifrado. El navegador puede adjuntar cookies a solicitudes a Crunchyroll; el complemento no lee ni guarda sus valores. Consulta la política de privacidad antes de activar.",
   "forget": "Borrar datos temporales",
   "forgetTitleOff": "Activa el complemento para gestionar sus datos temporales",
-  "forgetTitleOn": "Borrar credenciales, progreso pendiente y caché del catálogo",
+  "forgetTitleOn": "Borrar credenciales, progreso pendiente y cachés temporales",
   "stateDisabled": "Complemento apagado",
   "stateCooldown": "Pausa por límite activo",
   "stateConnected": "Sesión activa",
@@ -31,5 +29,6 @@ globalThis.WATCHPARTY_COPY = Object.freeze({
   "forgetFailed": "No se pudieron borrar los datos temporales.",
   "nonAffiliation": "Proyecto independiente, sin afiliación ni respaldo de Crunchyroll. Las marcas y el contenido pertenecen a sus titulares.",
   "githubLink": "Código fuente en GitHub",
-  "versionLabel": "Versión {version}"
+  "versionLabel": "Versión {version}",
+  "credentialMode": "Cuenta propia · credenciales locales"
 });
