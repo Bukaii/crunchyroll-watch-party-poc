@@ -1372,8 +1372,7 @@
         const target = parsed.searchParams.get('target');
         if (!target) return '';
         const original = new URL(target);
-        if (original.protocol !== 'https:' ||
-            !(original.hostname === 'www.crunchyroll.com' || original.hostname.endsWith('.crunchyrollcdn.com'))) return '';
+        if (original.protocol !== 'https:' || !original.hostname || original.username || original.password) return '';
         return original.href;
       }
       return uri;
