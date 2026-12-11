@@ -226,7 +226,20 @@ class RoomStore {
 		}
 
 		if (typeof payload.seasonId === 'string') state.seasonId = payload.seasonId;
-		if (typeof payload.episodeId === 'string') state.episodeId = payload.episodeId;
+		if (typeof payload.episodeId === 'string' && payload.episodeId !== state.episodeId) {
+			if (state.episodeId) {
+				state.mediaSnapshot = {
+					manifestUrlOrDescriptor: '',
+					audioVersions: [],
+					subtitleCatalog: [],
+					subtitleTracks: [],
+					durationSeconds: 0,
+					qualityLevels: [],
+				};
+				state.playback = createPlayback(this.now());
+			}
+			state.episodeId = payload.episodeId;
+		}
 
 		if (Array.isArray(payload.seasonsCache)) {
 			state.seasonsCache = payload.seasonsCache;

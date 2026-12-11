@@ -45,6 +45,8 @@ test('conserva cache y cancela purga si alguien vuelve antes del TTL', async () 
     mediaSnapshot: {
       manifestUrlOrDescriptor: 'https://example.test/manifest.mpd',
       subtitleTracks: [{ locale: 'es-419', vtt: 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHola' }],
+      durationSeconds: 1200,
+      qualityLevels: [{ width: 1280, height: 720, bandwidth: 2800000 }],
     },
   });
 
@@ -58,6 +60,10 @@ test('conserva cache y cancela purga si alguien vuelve antes del TTL', async () 
   assert.equal(state.series.id, 'SERIE1');
   assert.equal(state.episodeId, 'E1');
   assert.equal(state.mediaSnapshot.subtitleTracks.length, 1);
+  assert.equal(state.mediaSnapshot.durationSeconds, 1200);
+  assert.deepEqual(state.mediaSnapshot.qualityLevels, [
+    { width: 1280, height: 720, bandwidth: 2800000 },
+  ]);
 });
 
 test('acepta sincronizaciones periódicas sin cambiar el estado playing', () => {
@@ -71,6 +77,28 @@ test('acepta sincronizaciones periódicas sin cambiar el estado playing', () => 
   assert.equal(snapshot.playback.playhead, 14);
   nowMs = 13_500;
   assert.equal(store.getRoomSnapshot('D4E5F6').playback.playhead, 15.5);
+});
+
+test('limpia calidades y metadatos del episodio anterior al cambiar de episodio', () => {
+  const store = new RoomStore();
+  store.join('J9K2L3', 'provider');
+  store.applyCatalogUpdate('J9K2L3', {
+    episodeId: 'EPISODE01',
+    mediaSnapshot: {
+      durationSeconds: 1440,
+      qualityLevels: [{ width: 1920, height: 1080, bandwidth: 5000000 }],
+      audioVersions: [{ id: 'EPISODE01' }],
+    },
+  });
+  store.applyCatalogUpdate('J9K2L3', {
+    episodeId: 'EPISODE02',
+    mediaSnapshot: { durationSeconds: 0, qualityLevels: [], audioVersions: [] },
+  });
+  const snapshot = store.getRoomState('J9K2L3');
+  assert.equal(snapshot.episodeId, 'EPISODE02');
+  assert.equal(snapshot.mediaSnapshot.durationSeconds, 0);
+  assert.deepEqual(snapshot.mediaSnapshot.qualityLevels, []);
+  assert.deepEqual(snapshot.mediaSnapshot.audioVersions, []);
 });
 
 test('conserva el catálogo completo de audio y subtítulos compartidos', () => {

@@ -636,11 +636,9 @@
     if (saved.episodeId) {
       try { localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(saved)); } catch { }
     }
-    void connectionReady.then(async (ready) => {
-      if (!ready) {
-        await restoreSelectionFromRoom(saved);
-        await loadRemoteRoomMedia(state, message.serverTime);
-      }
+    void connectionReady.then(async () => {
+      await restoreSelectionFromRoom(saved);
+      await loadRemoteRoomMedia(state, message.serverTime);
     }).catch((error) => status('No se pudo restaurar el estado de la sala: ' + (error?.message || error), { level: 'ERROR', category: 'SALA', event: 'ROOM_RESTORE_FAILED' }));
     if (state.playback) applyRoomPlayback(state.playback, message.serverTime);
   }
@@ -1326,7 +1324,7 @@
   }
   qualitySelect.addEventListener('change', () => {
     if (!player) {
-      if (hasRoom && !extensionAvailable && roomMediaAvailable && qualitySelect.value.startsWith('room:')) {
+      if (hasRoom && roomMediaAvailable && qualitySelect.value.startsWith('room:')) {
         const value = qualitySelect.value.slice('room:'.length);
         const qualityHeight = value === 'auto' ? 0 : Number(value);
         if (Number.isInteger(qualityHeight) && qualityHeight >= 0) {
@@ -1499,7 +1497,7 @@
     if (!item) throw new Error('La pista externa ya no está en el catálogo de playback.');
     let vtt = '';
     const roomTrack = roomSubtitleVtts[index];
-    if (!extensionAvailable && hasRoom && typeof roomTrack?.vtt === 'string') {
+    if (!player && hasRoom && roomMediaAvailable && typeof roomTrack?.vtt === 'string') {
       vtt = roomTrack.vtt;
     } else {
       const result = await bridge('SUBTITLE_DATA', { sessionKey, trackIndex: index }, 30000);
@@ -1568,7 +1566,7 @@
     rememberAudioPreference();
     if (audioSelect.value.startsWith('version:')) {
       const nextId = audioSelect.value.slice('version:'.length);
-      if ((!player && !(hasRoom && !extensionAvailable)) || audioSwitching || !nextId || nextId === currentEpisodeId) return;
+      if ((!player && !(hasRoom && roomMediaAvailable)) || audioSwitching || !nextId || nextId === currentEpisodeId) return;
       audioSwitching = true;
       const time = video.currentTime;
       const shouldResume = !video.paused;
@@ -1577,7 +1575,7 @@
       audioSelect.disabled = true;
       trackStatus.textContent = 'Cambiando a otra versión de audio…';
       try {
-        if (!extensionAvailable && hasRoom) {
+        if (!player && hasRoom && roomMediaAvailable) {
           const requestId = crypto.randomUUID();
           const sent = roomSocketSend({ type: 'AUDIO_VERSION_REQUEST', requestId, versionId: nextId });
           if (!sent) throw new Error('No hay conexión con el proveedor de la sala.');
@@ -2449,7 +2447,7 @@
   }
 
   async function loadRemoteRoomMediaInternal(state, serverTime = Date.now()) {
-    if (extensionAvailable || !hasRoom) return;
+    if (!hasRoom || (roomPlaybackLoaded && roomSessionRegistered && Boolean(roomManifestDescriptor?.bodyBase64))) return;
     const mediaSnapshot = state?.mediaSnapshot;
     if (!mediaSnapshot || typeof mediaSnapshot !== 'object' ||
       !Array.isArray(mediaSnapshot.audioVersions) || !Array.isArray(mediaSnapshot.subtitleCatalog)) {
@@ -2515,7 +2513,7 @@
 
     roomPlaybackLoaded = false;
     roomMediaAvailable = true;
-    setExtensionAvailability(false);
+    setExtensionAvailability(extensionAvailable);
     trackStatus.textContent = `${audioVersions.length} versiones de audio · ${subtitleCatalog.length} pistas de subtítulos disponibles`;
     window.dispatchEvent(new CustomEvent('watchparty:interface-ready', {
       detail: { duration: durationSeconds, episodeId, qualityLevels },
