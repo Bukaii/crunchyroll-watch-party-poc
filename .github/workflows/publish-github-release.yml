@@ -174,8 +174,8 @@ jobs:
             const base = process.env.PREVIOUS_COMMIT;
             const head = process.env.VERSION_COMMIT;
             const diff = fs.readFileSync(process.env.DIFF_FILE, 'utf8').trim();
-            const entries = diff ? diff.split(/\\r?\\n/).map((line) => {
-              const [status, ...names] = line.split('\\t');
+            const entries = diff ? diff.split(/\r?\n/).map((line) => {
+              const [status, ...names] = line.split('\t');
               return { status: status[0], path: names.at(-1) };
             }) : [];
             const isVersionOnly = (path) => {
@@ -199,7 +199,7 @@ jobs:
             const commits = execFileSync('git', [
               'log', '--no-merges', '--format=%s', `${base}..${head}`,
               '--', 'extension/firefox', 'extension/chrome', 'extension/shared'
-            ], { encoding: 'utf8' }).split(/\\r?\\n/)
+            ], { encoding: 'utf8' }).split(/\r?\n/)
               .map((subject) => subject.trim())
               .filter(Boolean)
               .filter((subject) => !/^(?:chore|release|build)(?:\\([^)]*\\))?:?\\s*(?:bump|version|release version)|^(?:bump|update) version\\b/i.test(subject));
@@ -210,8 +210,8 @@ jobs:
             }));
             NODE
 
-            CHANGE_FILES="$(jq -r '.files[] | "- \\(.status) \\(.path)"' "$CHANGES_JSON")"
-            CHANGE_COMMITS="$(jq -r '.commits[] | "- \\(.)"' "$CHANGES_JSON")"
+            CHANGE_FILES="$(jq -r '.files[] | "- \(.status) \(.path)"' "$CHANGES_JSON")"
+            CHANGE_COMMITS="$(jq -r '.commits[] | "- \(.)"' "$CHANGES_JSON")"
             if [[ -z "$CHANGE_FILES" ]]; then
               CHANGE_FILES="- Sin cambios funcionales en los archivos de las extensiones."
             fi
