@@ -1756,7 +1756,7 @@
           lastLicenseFormat = result.licenseFormat || result.contentType || 'binaria';
         }
         if (messageType === 'RESOURCE' && hasRoom && extensionAvailable &&
-          /\/manifest\.(?:mpd|m3u8)(?:[?#]|$)/i.test(payload.targetUrl) &&
+          payload.resourceType === 'MANIFEST' &&
           typeof result.bodyBase64 === 'string') {
           roomManifestDescriptor = {
             manifestUrl: result.finalUrl || payload.targetUrl,
@@ -1793,7 +1793,11 @@
       seasonPicker.disabled = true;
       episodePicker.disabled = true;
       if (reason) status(hasRoom
-        ? 'Modo espectador en sala. No se detectó una extensión local; la reproducción DRM necesita que otro participante de esta sala tenga la extensión activa.'
+        ? (roomExtensionVerifiedUsers > 0
+          ? (roomMediaAvailable
+            ? 'Modo espectador. Medios compartidos disponibles; el relay DRM lo proporciona otro participante.'
+            : 'Extensión remota verificada. Esperando que el proveedor publique el manifiesto de reproducción…')
+          : 'Esperando a que un participante de esta sala active la extensión para compartir los medios.')
         : reason);
       return;
     }
