@@ -8,6 +8,10 @@ const crypto = require("node:crypto");
 
 function makeHarness(browserName) {
   const values = {
+    volatileCrunchyrollPlaybackAuth: {
+      authorization: "Bearer test-token-for-resource-host-test",
+      observedAt: Date.now(),
+    },
     "volatilePlayback:11111111-1111-4111-8111-111111111111": {
       episodeId: "EPISODE01",
       createdAt: Date.now(),
