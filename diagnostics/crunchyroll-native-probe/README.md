@@ -7,7 +7,7 @@ Herramienta temporal de diagnóstico para la Fase 1. No forma parte de extension
 - Se inyecta en la página principal de Crunchyroll y en los frames que coincidan con www.crunchyroll.com o static.crunchyroll.com.
 - Busca elementos HTML video en el documento y en shadow roots abiertos.
 - Muestra estado, duración, posición, dimensiones, velocidad, disponibilidad de búsqueda y eventos de reproducción.
-- Permite probar reproducción, pausa y saltos de 10 segundos únicamente al pulsar los botones del panel.
+- Permite probar reproducción, pausa y saltos de 10 segundos únicamente al pulsar los botones del panel.\n- Lee el identificador de episodio de la ruta /watch/{episodeId} en la página principal y lo comunica al iframe para asociar el vídeo al episodio correcto; solo transmite ese identificador no sensible mediante postMessage.
 
 ## Qué no hace
 
