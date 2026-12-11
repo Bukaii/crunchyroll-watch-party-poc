@@ -4,7 +4,7 @@
   const PANEL_ID = "cr-native-probe-panel";
   if (document.getElementById(PANEL_ID)) return;
   const events = ["loadedmetadata","play","playing","pause","seeking","seeked","ended","waiting","stalled","error","emptied","ratechange"];
-  let selected = null, observer = null, timer = null, scanQueued = false, videoCount = 0;
+  let selected = null, observer = null, timer = null, scanQueued = false, videoCount = 0;\n  let episodeId = "no recibido", lastPath = location.pathname, lastBroadcastAt = 0;
   const host = document.createElement("div");
   host.id = PANEL_ID;
   const root = host.attachShadow({ mode: "open" });
@@ -75,7 +75,7 @@
     }
     status.textContent = lines.join("\n");
   }
-  function scan() {
+  function episodeFromPath(path) {\n    const match = path.match(/(?:^|\\/)watch\\/([A-Za-z0-9_-]+)/i);\n    return match ? match[1] : "no detectado en URL";\n  }\n  function publishEpisodeContext() {\n    if (window !== window.top) return;\n    const id = episodeFromPath(location.pathname);\n    if (id === "no detectado en URL") return;\n    const now = Date.now();\n    if (location.pathname === lastPath && now - lastBroadcastAt < 2000) return;\n    lastPath = location.pathname;\n    lastBroadcastAt = now;\n    const message = { source: "cr-native-probe", type: "EPISODE_CONTEXT", episodeId: id };\n    for (let index = 0; index < window.frames.length; index++) {\n      try { window.frames[index].postMessage(message, "*"); } catch {}\n    }\n  }\n  if (window !== window.top) {\n    window.addEventListener("message", event => {\n      if (event.source !== window.parent || event.origin !== "https://www.crunchyroll.com") return;\n      const data = event.data;\n      if (!data || data.source !== "cr-native-probe" || data.type !== "EPISODE_CONTEXT") return;\n      if (typeof data.episodeId !== "string" || !/^[A-Za-z0-9_-]{3,80}$/.test(data.episodeId)) return;\n      episodeId = data.episodeId;\n      render();\n    });\n  }\n  function scan() {
     const candidates = videosIn(document);
     videoCount = candidates.length;
     const next = candidates.sort((a,b) => score(b) - score(a))[0] || null;
@@ -134,7 +134,7 @@
   document.documentElement.appendChild(host);
   observer = new MutationObserver(records => {\n    if (records.some(record => !host.contains(record.target))) scheduleScan();\n  });
   observer.observe(document.documentElement, { childList: true, subtree: true });
-  timer = setInterval(() => { if (!selected || !selected.isConnected) scan(); else render(); }, 750);
+  timer = setInterval(() => {\n    if (window === window.top) publishEpisodeContext();\n    if (!selected || !selected.isConnected) scan(); else render();\n  }, 750);\n  publishEpisodeContext();
   scan();
   console.info("[CR Native Probe] Diagnóstico local activo; frame:", window === window.top ? "top" : location.origin);
 })();
