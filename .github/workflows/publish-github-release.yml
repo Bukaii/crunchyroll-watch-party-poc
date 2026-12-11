@@ -202,7 +202,7 @@ jobs:
             ], { encoding: 'utf8' }).split(/\r?\n/)
               .map((subject) => subject.trim())
               .filter(Boolean)
-              .filter((subject) => !/^(?:chore|release|build)(?:\\([^)]*\\))?:?\\s*(?:bump|version|release version)|^(?:bump|update) version\\b/i.test(subject));
+              .filter((subject) => !/^(?:chore|release|build)(?:\([^)]*\))?:?\s*(?:bump|version|release version)|^(?:bump|update) version\b/i.test(subject));
             const uniqueCommits = [...new Set(commits)];
             fs.writeFileSync(process.env.CHANGES_JSON, JSON.stringify({
               files: visible,
