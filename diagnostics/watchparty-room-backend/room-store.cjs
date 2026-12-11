@@ -16,6 +16,7 @@ function createPlayback(nowMs) {
 		playbackRate: 1,
 		audioLocale: '',
 		subtitleLocale: '',
+		qualityHeight: 0,
 	};
 }
 
@@ -33,6 +34,8 @@ function createRoomState(roomCode, nowMs) {
 			audioVersions: [],
 			subtitleCatalog: [],
 			subtitleTracks: [],
+			durationSeconds: 0,
+			qualityLevels: [],
 		},
 		lastActivityAt: nowMs,
 	};
@@ -195,6 +198,18 @@ class RoomStore {
 		return this.getRoomSnapshot(rawRoomCode);
 	}
 
+	applyPlayerPreferences(rawRoomCode, payload = {}) {
+		const state = this.getRoomState(rawRoomCode);
+		if (!state) return null;
+		if (typeof payload.subtitleLocale === 'string') state.playback.subtitleLocale = payload.subtitleLocale.slice(0, 32);
+		if (Number.isInteger(payload.qualityHeight) && payload.qualityHeight >= 0 && payload.qualityHeight <= 4320) {
+			state.playback.qualityHeight = payload.qualityHeight;
+		}
+		state.playback.updatedAt = this.now();
+		state.lastActivityAt = this.now();
+		return this.getRoomSnapshot(rawRoomCode);
+	}
+
 	applyCatalogUpdate(rawRoomCode, payload = {}) {
 		const state = this.getRoomState(rawRoomCode);
 		if (!state) return null;
@@ -230,6 +245,21 @@ class RoomStore {
 				subtitleTracks: Array.isArray(payload.mediaSnapshot.subtitleTracks)
 					? payload.mediaSnapshot.subtitleTracks.slice(0, 80)
 					: state.mediaSnapshot.subtitleTracks,
+				durationSeconds: Number.isFinite(payload.mediaSnapshot.durationSeconds) &&
+					payload.mediaSnapshot.durationSeconds > 0 && payload.mediaSnapshot.durationSeconds <= 86400
+					? payload.mediaSnapshot.durationSeconds
+					: state.mediaSnapshot.durationSeconds,
+				qualityLevels: Array.isArray(payload.mediaSnapshot.qualityLevels) && payload.mediaSnapshot.qualityLevels.length
+					? payload.mediaSnapshot.qualityLevels.slice(0, 40).filter((item) =>
+						Number.isInteger(item?.width) && item.width > 0 && item.width <= 16384 &&
+						Number.isInteger(item?.height) && item.height > 0 && item.height <= 4320 &&
+						(!Number.isFinite(item.bandwidth) || item.bandwidth >= 0)
+					).map((item) => ({
+						width: item.width,
+						height: item.height,
+						bandwidth: Number.isFinite(item.bandwidth) ? Math.min(item.bandwidth, 1_000_000_000) : 0,
+					}))
+					: state.mediaSnapshot.qualityLevels,
 			};
 			state.mediaSnapshot = mediaSnapshot;
 		}
