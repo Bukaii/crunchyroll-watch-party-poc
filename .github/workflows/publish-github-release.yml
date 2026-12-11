@@ -91,17 +91,17 @@ jobs:
             }
           }
 
-          const queue = [...unique.values()]
+          const publicVersions = [...unique.values()]
             .filter((row) => compare(row.version, '0.1.23') > 0)
-            .sort((a, b) => compare(a.version, b.version))
-            .map((row) => {
-              const index = versionHistory.findIndex((entry) => entry.version === row.version);
-              if (index < 0) throw new Error(`AMO publicó ${row.version}, pero no se encontró su commit de versión en Git.`);
-              const current = versionHistory[index];
-              const prior = versionHistory[index - 1];
-              if (!prior) throw new Error(`No se encontró una versión anterior para generar los cambios de ${row.version}.`);
-              return { ...row, commit: current.commit, previous_commit: prior.commit, previous_version: prior.version };
-            });
+            .sort((a, b) => compare(a.version, b.version));
+          const queue = publicVersions.map((row, index) => {
+            const current = versionHistory.find((entry) => entry.version === row.version);
+            const previousVersion = index > 0 ? publicVersions[index - 1].version : '0.1.23';
+            const prior = versionHistory.find((entry) => entry.version === previousVersion);
+            if (!current) throw new Error(`AMO publicó ${row.version}, pero no se encontró su commit de versión en Git.`);
+            if (!prior) throw new Error(`No se encontró el commit de la versión pública anterior ${previousVersion} para ${row.version}.`);
+            return { ...row, commit: current.commit, previous_commit: prior.commit, previous_version: prior.version };
+          });
 
           fs.writeFileSync(process.env.RUNNER_TEMP + '/release-queue.json', JSON.stringify(queue, null, 2));
           console.log(`AMO informa ${queue.length} versiones públicas posteriores a 0.1.23. Se procesarán en orden ascendente.`);
