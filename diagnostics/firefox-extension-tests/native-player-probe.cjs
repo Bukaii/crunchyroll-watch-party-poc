@@ -1,43 +1,12 @@
 "use strict";
-
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const { spawnSync } = require("node:child_process");
-
-const root = path.join(__dirname, "..", "crunchyroll-native-probe");
-const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
-const scriptPath = path.join(root, "content.js");
-const script = fs.readFileSync(scriptPath, "utf8");
-
-assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.content_scripts.length, 1);
-const content = manifest.content_scripts[0];
-assert.deepEqual(content.matches, [
-  "https://www.crunchyroll.com/*",
-  "https://static.crunchyroll.com/*",
-]);
-assert.equal(content.all_frames, true);
-assert.equal(content.run_at, "document_idle");
-assert.deepEqual(content.js, ["content.js"]);
-assert.deepEqual(manifest.host_permissions, [
-  "https://www.crunchyroll.com/*",
-  "https://static.crunchyroll.com/*",
-]);
-assert.equal(manifest.permissions, undefined, "el diagnóstico no debe pedir permisos API");
-assert.equal(manifest.background, undefined, "el diagnóstico no necesita background");
-assert.ok(script.includes("HTMLMediaElement.HAVE_METADATA"));
-assert.ok(script.includes("selected.play()"));
-assert.ok(script.includes("selected.pause()"));
-assert.ok(script.includes("selected.currentTime = target"));
-assert.ok(script.includes("window === window.top"));
-assert.ok(script.includes("host.contains(record.target)"), "el observer debe ignorar mutaciones de su propio panel");
-assert.ok(script.includes("EPISODE_CONTEXT"));
-assert.ok(script.includes("episodeFromPath(location.pathname)"));
-for (const forbidden of ["fetch(", "XMLHttpRequest", "webRequest", "Authorization", "Bearer ", "challengeBase64"]) {
-  assert.equal(script.includes(forbidden), false, "el diagnóstico no debe contener " + forbidden);
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),cp=require("node:child_process");
+const root=path.join(__dirname,"..","..");
+for(const browser of ["firefox","chrome"]){
+ const dir=path.join(root,"extension",browser),m=JSON.parse(fs.readFileSync(path.join(dir,"manifest.json"),"utf8"));
+ assert.ok(m.host_permissions.includes("https://static.crunchyroll.com/*"));
+ const c=m.content_scripts.find(x=>x.js.includes("episode-context.js")),p=m.content_scripts.find(x=>x.js.includes("native-player.js"));
+ assert.ok(c&&c.matches.includes("https://www.crunchyroll.com/*"));assert.ok(p&&p.matches.includes("https://static.crunchyroll.com/*"));assert.equal(p.all_frames,true);
+ for(const name of ["episode-context.js","native-player.js"]){const file=path.join(dir,name),src=fs.readFileSync(file,"utf8");const check=cp.spawnSync(process.execPath,["--check",file],{encoding:"utf8"});assert.equal(check.status,0,check.stderr||check.stdout);assert.equal(src.includes("fetch("),false);assert.equal(src.includes("Authorization"),false);assert.equal(src.includes("challengeBase64"),false);}
+ const src=fs.readFileSync(path.join(dir,"native-player.js"),"utf8");for(const token of ["video.play()","video.pause()","video.currentTime=target","EPISODE_CONTEXT","crunchyrollBridgeEnabled"])assert.ok(src.includes(token),browser+" missing "+token);
 }
-
-const syntax = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
-assert.equal(syntax.status, 0, syntax.stderr || syntax.stdout);
-console.log("native player probe: manifest, scope, controls and syntax passed");
+console.log("native player integration: Firefox/Chrome manifests, frame bridge, local controls and syntax passed");

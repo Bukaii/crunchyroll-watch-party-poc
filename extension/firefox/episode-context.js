@@ -11,7 +11,7 @@
     lastPath = location.pathname;
     const message = { source: SOURCE, type: "EPISODE_CONTEXT", episodeId: lastId };
     for (let i = 0; i < window.frames.length; i++) {
-      try { window.frames[i].postMessage(message, "*"); } catch {}
+      try { window.frames[i].postMessage(message, "https://static.crunchyroll.com"); } catch {}
     }
   }
   window.addEventListener("popstate", () => publish(true));

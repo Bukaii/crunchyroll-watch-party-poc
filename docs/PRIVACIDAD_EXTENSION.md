@@ -8,11 +8,11 @@ Esta política describe el comportamiento observado en el código de esta versi�
 
 ## Datos que procesa la extensión
 
-Al activarse, la extensión observa solicitudes concretas de Crunchyroll en pestañas del navegador y procesa temporalmente encabezados de autenticación Bearer y Basic. Los utiliza para solicitar catálogo, datos de reproducción, recursos multimedia y licencias. La captura está limitada por el código a rutas específicas de Crunchyroll y solo se realiza cuando el complemento está activado.
+Al activarse, la extensión observa solicitudes concretas de Crunchyroll en pestañas del navegador y procesa temporalmente encabezados de autenticación Bearer y Basic. También ejecuta scripts de contenido en `www.crunchyroll.com` y `static.crunchyroll.com` para identificar el episodio y controlar localmente el elemento HTML5 video. Los utiliza para solicitar catálogo, datos de reproducción, recursos multimedia y licencias. La captura está limitada por el código a rutas específicas de Crunchyroll y solo se realiza cuando el complemento está activado.
 
 La implementación actual conserva temporalmente credenciales Bearer y Basic en el almacenamiento de sesión del navegador. También puede abrir una pestaña de Crunchyroll en segundo plano para observar una nueva solicitud de autenticación. Además, existe un mecanismo de renovación directa que reutiliza el encabezado Basic observado y las cookies que el navegador adjunta a una solicitud a Crunchyroll. La extensión no lee ni extrae los valores de las cookies.
 
-La extensión procesa identificadores de episodios, metadatos de catálogo, manifiestos, URLs de recursos, rangos HTTP, subtítulos, desafíos de licencia Widevine y respuestas binarias de licencia. El CDM Widevine del navegador procesa la licencia. El proyecto no implementa extracción de claves DRM ni descifrado del video.
+El control nativo inspecciona el estado del elemento de vídeo y ejecuta las acciones locales que solicita el usuario. No realiza solicitudes de red, no lee URLs multimedia ni accede a credenciales o licencias. La extensión también procesa identificadores de episodios, metadatos de catálogo, manifiestos, URLs de recursos, rangos HTTP, subtítulos, desafíos de licencia Widevine y respuestas binarias de licencia. El CDM Widevine del navegador procesa la licencia. El proyecto no implementa extracción de claves DRM ni descifrado del video.
 
 La actividad de reproducción necesaria para sincronizar el progreso se envía a la cuenta de Crunchyroll del propio usuario. Esto puede actualizar la posición y el estado de finalización del episodio en esa cuenta.
 
