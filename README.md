@@ -123,6 +123,7 @@ La implementación procesa temporalmente credenciales de sesión de Crunchyroll 
 - [Modelo de seguridad](docs/SECURITY_MODEL.md): límites de confianza, datos sensibles, almacenamiento y permisos.
 - [Flujo de datos](docs/DATA_FLOW.md): recorrido de datos entre Crunchyroll, la extensión, el reproductor y los participantes.
 - [Auditoría estática](docs/SECURITY_AUDIT.md): hallazgos comprobables del código, impacto, controles existentes y cuestiones pendientes.
+- [Revisión de dependencias](docs/DEPENDENCY_REVIEW.md): función de cada mecanismo sensible, qué depende de él y qué mejoras no requieren eliminarlo.
 - [Política de privacidad](docs/PRIVACIDAD_EXTENSION.md): datos procesados, destinatarios y controles disponibles.
 
 La auditoría es una revisión estática del código del repositorio; no constituye una prueba de penetración, una certificación ni una validación de seguridad de Crunchyroll. Las funciones de autenticación, licencias y relay se mantienen documentadas mientras se evalúan sus dependencias y alternativas. No se han retirado como parte de esta revisión.
