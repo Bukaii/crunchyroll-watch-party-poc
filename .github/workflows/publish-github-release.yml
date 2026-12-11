@@ -168,10 +168,10 @@ jobs:
 
           ## Información
 
-          - **Versión:** `$VERSION`
+          - **Versión:** \`$VERSION\`
           - **Paquete:** extensión firmada y aprobada por Mozilla Add-ons.
-          - **Instalación:** descarga el archivo `.xpi` y ábrelo con Firefox.
-          - **SHA-256:** `$SHA256`
+          - **Instalación:** descarga el archivo \`.xpi\` y ábrelo con Firefox.
+          - **SHA-256:** \`$SHA256\`
 
           [Ver versión en Mozilla Add-ons]($AMO_PAGE_URL)
 
