@@ -34,8 +34,6 @@ const MEDIA_RESOURCE_CACHE_INDEX_KEY = "volatileMediaResourceCacheIndex";
 const MEDIA_RESOURCE_CACHE_TTL_MS = 5 * 60 * 1000;
 const MEDIA_RESOURCE_CACHE_MAX_BYTES = 256 * 1024 * 1024;
 const MEDIA_RESOURCE_CACHE_MAX_ENTRIES = 256;
-const MEDIA_RESOURCE_CACHE_CLEANUP_ALARM = "watchparty-media-cache-cleanup";
-const MEDIA_RESOURCE_CACHE_CLEANUP_INTERVAL_MINUTES = 1;
 const LICENSE_URL = "https://cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine";
 const TOKEN_URL = "https://www.crunchyroll.com/auth/v1/token";
 const LOCAL_ORIGINS = new Set([
@@ -1188,7 +1186,7 @@ async function getCachedPlaybackResource(playback, message, target, headers) {
     const storedAt = Number(cached.headers.get("x-watchparty-stored-at"));
     return {
       ok: true,
-      status: Number(cached.headers.get("x-watchparty-original-status")) || cached.status,
+      status: cached.status,
       finalUrl: cached.headers.get("x-watchparty-final-url") || target.href,
       headers: responseHeaders,
       edgeDiagnostics: {},
@@ -1232,15 +1230,12 @@ async function cachePlaybackResource(playback, message, target, headers, respons
     }
     storedHeaders.set("x-watchparty-stored-at", String(now));
     storedHeaders.set("x-watchparty-expires-at", String(expiresAt));
-    storedHeaders.set("x-watchparty-size", String(bytes.byteLength));
-    storedHeaders.set("x-watchparty-original-status", String(response.status));
     storedHeaders.set("x-watchparty-episode-id", playback.episodeId);
     storedHeaders.set("x-watchparty-session-key", message.sessionKey);
     storedHeaders.set("x-watchparty-final-url", response.url || target.href);
-    // CacheStorage rejects HTTP 206 responses. Store bytes as 200 and keep original status in metadata.
     await cache.put(key, new Response(bytes, {
-      status: 200,
-      statusText: "OK",
+      status: response.status,
+      statusText: response.statusText || "",
       headers: storedHeaders,
     }));
 
@@ -1279,90 +1274,6 @@ async function clearMediaResourceCache() {
   } catch { }
   try { await browser.storage.session.remove(MEDIA_RESOURCE_CACHE_INDEX_KEY); } catch { }
 }
-
-async function pruneExpiredMediaResourceCache() {
-  if (typeof caches === "undefined") return { removed: 0, kept: 0 };
-  try {
-    const cache = await caches.open(MEDIA_RESOURCE_CACHE_NAME);
-    const sessionValues = await browser.storage.session.get(null);
-    const now = Date.now();
-    const entries = [];
-    let removed = 0;
-
-    for (const key of await cache.keys()) {
-      const cached = await cache.match(key);
-      if (!cached) continue;
-      const sessionKey = cached.headers.get("x-watchparty-session-key") || "";
-      const episodeId = cached.headers.get("x-watchparty-episode-id") || "";
-      const playback = sessionValues[`${PLAYBACK_PREFIX}${sessionKey}`];
-      const storedAt = Number(cached.headers.get("x-watchparty-stored-at"));
-      const expiresAt = Number(cached.headers.get("x-watchparty-expires-at"));
-      const size = Number(cached.headers.get("x-watchparty-size"));
-      const valid = Boolean(
-        playback &&
-        playback.episodeId === episodeId &&
-        Number.isFinite(playback.createdAt) &&
-        now >= playback.createdAt &&
-        now - playback.createdAt <= MAX_PLAYBACK_SESSION_MS &&
-        Number.isFinite(storedAt) &&
-        now >= storedAt &&
-        now - storedAt < MEDIA_RESOURCE_CACHE_TTL_MS &&
-        Number.isFinite(expiresAt) &&
-        now < expiresAt &&
-        Number.isFinite(size) &&
-        size > 0 &&
-        size <= MAX_RESOURCE_BYTES
-      );
-
-      if (!valid) {
-        await cache.delete(key);
-        removed += 1;
-        continue;
-      }
-      entries.push({ key: key.url, size, storedAt });
-    }
-
-    entries.sort((left, right) => left.storedAt - right.storedAt);
-    let totalBytes = entries.reduce((total, item) => total + item.size, 0);
-    while (entries.length > MEDIA_RESOURCE_CACHE_MAX_ENTRIES ||
-        totalBytes > MEDIA_RESOURCE_CACHE_MAX_BYTES) {
-      const oldest = entries.shift();
-      if (oldest?.key) await cache.delete(new Request(oldest.key));
-      totalBytes -= oldest?.size || 0;
-      removed += 1;
-    }
-
-    await browser.storage.session.set({ [MEDIA_RESOURCE_CACHE_INDEX_KEY]: entries });
-    return { removed, kept: entries.length };
-  } catch {
-    return { removed: 0, kept: 0, failed: true };
-  }
-}
-
-function installMediaResourceCacheCleanup() {
-  const alarms = browser.alarms;
-  if (!alarms?.onAlarm?.addListener || typeof alarms.create !== "function") return;
-
-  alarms.onAlarm.addListener((alarm) => {
-    if (alarm?.name === MEDIA_RESOURCE_CACHE_CLEANUP_ALARM) {
-      void pruneExpiredMediaResourceCache();
-    }
-  });
-
-  try {
-    const scheduled = alarms.create(MEDIA_RESOURCE_CACHE_CLEANUP_ALARM, {
-      periodInMinutes: MEDIA_RESOURCE_CACHE_CLEANUP_INTERVAL_MINUTES,
-    });
-    if (scheduled && typeof scheduled.catch === "function") scheduled.catch(() => {});
-  } catch { }
-
-  if (browser.runtime.onStartup?.addListener) {
-    browser.runtime.onStartup.addListener(() => { void pruneExpiredMediaResourceCache(); });
-  }
-  void pruneExpiredMediaResourceCache();
-}
-
-installMediaResourceCacheCleanup();
 
 async function fetchPlaybackResource(message) {
   if (typeof message.sessionKey !== "string" || !/^[0-9a-f-]{36}$/i.test(message.sessionKey)) {
@@ -1831,7 +1742,4 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
   return undefined;
 });
 
-browser.runtime.onInstalled.addListener(() => {
-  void browser.storage.session.remove([STORAGE_KEY, AUTH_CLIENT_KEY]);
-  void pruneExpiredMediaResourceCache();
-});
+browser.runtime.onInstalled.addListener(() => browser.storage.session.remove([STORAGE_KEY, AUTH_CLIENT_KEY]));

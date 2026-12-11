@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "watchparty. Puente local de Crunchyroll",
-  "version": "0.1.32",
+  "version": "0.1.31",
   "description": "Conecta tu sesión de Crunchyroll con watchparty y sincroniza el progreso. Proyecto independiente, sin afiliación ni respaldo.",
   "icons": {
     "16": "icons/watchparty-16.png",
@@ -12,8 +12,7 @@
   "minimum_chrome_version": "102",
   "permissions": [
     "webRequest",
-    "storage",
-    "alarms"
+    "storage"
   ],
   "host_permissions": [
     "https://www.crunchyroll.com/*",
