@@ -56,12 +56,42 @@
   const PROGRESS_FIRST_SAVE_SECONDS = 120;
   const PROGRESS_SAVE_INTERVAL_SECONDS = 600;
   const PROGRESS_EVENT_MIN_DELTA_SECONDS = 15;
+  const RELOAD_PLAYHEAD_KEY = 'watchparty.reload-playhead.v1';
+  let reloadPlayhead = readReloadPlayhead();
+  let reloadPlayheadRestoreStarted = false;
   let activeProgressEpisodeId = '';
   let progressSubmittedPosition = 0;
   let progressPending = false;
   let progressRequestInFlight = false;
   let progressCompletedEpisodeId = '';
   let progressTrackingEnabled = true;
+  function readReloadPlayhead() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(RELOAD_PLAYHEAD_KEY) || 'null');
+      if (!saved || !/^[A-Z0-9]{8,16}$/.test(saved.episodeId || '') ||
+        !Number.isFinite(saved.position) || saved.position < 1 ||
+        !Number.isFinite(saved.savedAt) || Date.now() - saved.savedAt > 30 * 60 * 1000) {
+        sessionStorage.removeItem(RELOAD_PLAYHEAD_KEY);
+        return null;
+      }
+      return { episodeId: saved.episodeId, position: saved.position };
+    } catch {
+      return null;
+    }
+  }
+
+  function saveReloadPlayhead() {
+    if (!currentEpisodeId || !/^[A-Z0-9]{8,16}$/.test(currentEpisodeId) ||
+      !Number.isFinite(video.currentTime) || video.currentTime < 1) return;
+    try {
+      sessionStorage.setItem(RELOAD_PLAYHEAD_KEY, JSON.stringify({
+        episodeId: currentEpisodeId,
+        position: video.currentTime,
+        savedAt: Date.now(),
+      }));
+    } catch { }
+  }
+
   const TRACK_PREFERENCES_KEY = 'watchparty.track-preferences.v1';
   let applyingTrackPreferences = false;
   let trackPreferences = readTrackPreferences();
@@ -2241,6 +2271,7 @@
     licenseResponses = 0;
     lastLicenseFormat = 'todavía no recibida';
     const episodeId = requestedEpisodeId;
+    const reloadPosition = reloadPlayhead?.episodeId === episodeId ? reloadPlayhead.position : 0;
     try {
       status(restoreOnly
         ? 'Buscando la sesión local guardada para restaurar la reproducción.'
@@ -2396,7 +2427,18 @@
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
       status('Carga de los primeros fragmentos de video y audio iniciada.', { category: 'REPRODUCCIÓN', event: 'SEGMENTS_LOADING' });
       progressTrackingEnabled = false;
-      await player.load(manifest);
+      await player.load(manifest, reloadPosition > 0 ? reloadPosition : undefined);
+      if (reloadPosition > 0) {
+        try { sessionStorage.removeItem(RELOAD_PLAYHEAD_KEY); } catch { }
+        reloadPlayhead = null;
+        appendLog({
+          level: 'SUCCESS',
+          category: 'REPRODUCCIÓN',
+          event: 'PLAYHEAD_RESTORED_AFTER_RELOAD',
+          message: 'Se restauró la posición de reproducción guardada antes de recargar la página.',
+          details: { episodeId, positionSeconds: Math.floor(reloadPosition) },
+        });
+      }
       roomPlaybackLoaded = true;
       roomMediaAvailable = true;
       setExtensionAvailability(true);
@@ -2454,6 +2496,10 @@
         seasons: Array.isArray(saved.seasons) ? saved.seasons : [],
         episodesBySeason: cachedEpisodesBySeason,
       });
+      if (reloadPlayhead && reloadPlayhead.episodeId === String(saved.episodeId || '').toUpperCase() && !reloadPlayheadRestoreStarted) {
+        reloadPlayheadRestoreStarted = true;
+        void startPlayback();
+      }
       return;
     }
     if (/^[A-Z0-9]{8,16}$/i.test(saved.episodeId || '')) {
@@ -2465,6 +2511,10 @@
       episodePicker.replaceChildren(new Option('Pegar un ID omite la lista', ''));
       episodePicker.disabled = true;
       renderEpisodeNumbers();
+      if (reloadPlayhead && reloadPlayhead.episodeId === selectedEpisodeId && !reloadPlayheadRestoreStarted) {
+        reloadPlayheadRestoreStarted = true;
+        void startPlayback();
+      }
     }
   }
   function primeSelectionFromRoom() {
@@ -2593,6 +2643,7 @@
     if (roomSocketConnected) roomSocketSend({ type: 'ROOM_PING' });
   }, 60000);
   window.addEventListener('pagehide', () => {
+    saveReloadPlayhead();
     sessionKey = '';
     roomSessionToken = '';
     if (roomSocketReconnectTimer) clearTimeout(roomSocketReconnectTimer);
