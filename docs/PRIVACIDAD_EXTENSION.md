@@ -21,7 +21,7 @@ La actividad de reproducción necesaria para sincronizar el progreso se envía a
 Cuando se utiliza una sala, el reproductor mantiene una conexión WebSocket con el endpoint configurado. El servidor recibe y retransmite mensajes de sala. Según el flujo implementado, estos mensajes pueden incluir:
 
 - Código de sala, identificadores temporales de cliente, presencia y estado de reproducción.
-- Un identificador de sesión de sala enviado por el cliente para registrar la disponibilidad de la extensión. El servidor calcula y conserva su hash en memoria; no es el Bearer de Crunchyroll.
+- El identificador UUID de la sesión de playback que devuelve la extensión al reproductor y que este envía como sessionToken para registrar la disponibilidad del proveedor. El servidor calcula y conserva su hash en memoria; no es el Bearer de Crunchyroll.
 - Desafíos binarios de licencia Widevine codificados en Base64 y respuestas binarias de licencia también codificadas en Base64.
 - Solicitudes de recursos multimedia con URL de destino, tipo de recurso y encabezados permitidos; y respuestas con metadatos y bytes del recurso codificados en Base64.
 - Metadatos de catálogo, pistas de audio y subtítulos necesarios para sincronizar el reproductor.
