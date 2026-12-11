@@ -20,6 +20,7 @@ const DIRECT_REFRESH_FAILURE_COOLDOWN_MS = 15 * 60 * 1000;
 const MAX_PLAYBACK_SESSION_MS = 60 * 60 * 1000;
 const PLAYBACK_PREFIX = "volatilePlayback:";
 const ROOM_SESSION_PREFIX = "volatileRoomSession:";
+const ROOM_SESSION_REUSE_TTL_MS = 5 * 60 * 1000;
 const CATALOG_SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
 const CATALOG_SEASONS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const CATALOG_EPISODES_TTL_MS = 12 * 60 * 60 * 1000;
@@ -1039,6 +1040,10 @@ async function fetchPlayback(message) {
       allowedHosts: [initialManifestHost(data)].filter(Boolean),
       versions,
       subtitleTracks,
+      playbackData: sanitizeRoomCode(message.roomCode) ? withoutTokens(data) : null,
+      playbackLocale: locale,
+      playbackStatus,
+      playbackReuseUntil: sanitizeRoomCode(message.roomCode) ? Date.now() + ROOM_SESSION_REUSE_TTL_MS : 0,
     },
   });
   return {
@@ -1057,6 +1062,7 @@ async function fetchPlayback(message) {
     })),
     ageSeconds: auth.ageSeconds,
     refreshMethod: lastRefreshMethod,
+    episodeId: message.episodeId,
   };
 }
 
@@ -1272,9 +1278,60 @@ async function roomLinkedPlayback(roomCode) {
   return { ok: true, roomKey, playbackKey, roomValue, playback };
 }
 
+async function restoreRoomSessionFromCache(message) {
+  const roomCode = sanitizeRoomCode(message?.roomCode);
+  const episodeId = typeof message?.episodeId === "string" ? message.episodeId : "";
+  if (!roomCode || !allowedEpisode(episodeId)) return { ok: false, reason: "room_session_cache_miss" };
+  const locale = ["es-ES", "es-419", "en-US", "ja-JP"].includes(message.locale) ? message.locale : "es-ES";
+  const roomKey = roomSessionStorageKey(roomCode);
+  const roomValue = (await browser.storage.session.get(roomKey))[roomKey];
+  if (!roomValue || roomValue.roomCode !== roomCode || roomValue.episodeId !== episodeId ||
+      roomValue.locale !== locale || !validSessionKey(roomValue.sessionKey)) {
+    return { ok: false, reason: "room_session_cache_miss" };
+  }
+
+  const playbackKey = `PLAYBACK_PREFIX${roomValue.sessionKey}`;
+  const playback = (await browser.storage.session.get(playbackKey))[playbackKey];
+  const now = Date.now();
+  if (!playback || playback.episodeId !== episodeId || playback.playbackLocale !== locale ||
+      !allowedEpisode(playback.episodeId) || typeof playback.playbackData !== "object" || !playback.playbackData ||
+      !Number.isFinite(playback.createdAt) || now < playback.createdAt ||
+      now - playback.createdAt > MAX_PLAYBACK_SESSION_MS ||
+      !Number.isFinite(playback.playbackReuseUntil) || now >= playback.playbackReuseUntil) {
+    return { ok: false, reason: "room_session_cache_miss" };
+  }
+
+  const cacheAgeSeconds = Math.floor((now - playback.createdAt) / 1000);
+  return {
+    ok: true,
+    cached: true,
+    cacheAgeSeconds,
+    status: Number.isInteger(playback.playbackStatus) ? playback.playbackStatus : 200,
+    data: playback.playbackData,
+    sessionKey: roomValue.sessionKey,
+    versions: Array.isArray(playback.versions) ? playback.versions : [],
+    subtitles: (Array.isArray(playback.subtitleTracks) ? playback.subtitleTracks : []).map((item, index) => ({
+      index,
+      language: item.language,
+      locale: item.locale,
+      format: item.format,
+      caption: item.caption,
+      forced: item.forced,
+    })),
+    episodeId,
+    ageSeconds: cacheAgeSeconds,
+    refreshMethod: "session_cache",
+    roomCode,
+    relayReady: true,
+  };
+}
+
 async function createRoomSession(message) {
   const roomCode = sanitizeRoomCode(message?.roomCode);
   if (!roomCode) return { ok: false, reason: "invalid_room_code" };
+
+  const cached = await restoreRoomSessionFromCache(message);
+  if (cached.ok || message.restoreOnly === true) return cached;
 
   const roomKey = roomSessionStorageKey(roomCode);
   const existing = (await browser.storage.session.get(roomKey))[roomKey];
@@ -1292,7 +1349,8 @@ async function createRoomSession(message) {
     [roomKey]: {
       roomCode,
       sessionKey: playback.sessionKey,
-      episodeId: typeof playback.episodeId === "string" ? playback.episodeId : "",
+      episodeId: message.episodeId,
+      locale: ["es-ES", "es-419", "en-US", "ja-JP"].includes(message.locale) ? message.locale : "es-ES",
       linkedAt: Date.now(),
     },
   });

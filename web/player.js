@@ -215,6 +215,7 @@
   let roomManifestDescriptor = null;
   let roomSubtitleVtts = [];
   let roomSocketReconnectTimer = 0;
+  let roomRestoreAttemptedEpisodeId = '';
 
   function purgeExpiredRooms() {
     const now = Date.now();
@@ -625,20 +626,27 @@
     roomUsers = Number.isFinite(state.connectedUsers) ? state.connectedUsers : roomUsers;
     setChatState(`Conectado · ${roomUsers} participante(s)`);
     updateRoomProviderPresence(state.extensionVerifiedUsers);
+    const localSaved = loadRoomState();
     const saved = {
-      series: state.series || null,
-      seasonId: state.seasonId || '',
-      episodeId: state.episodeId || '',
-      seasons: Array.isArray(state.seasonsCache) ? state.seasonsCache : [],
-      episodesBySeason: state.episodesCache && typeof state.episodesCache === 'object' ? state.episodesCache : {},
+      series: state.series || localSaved?.series || null,
+      seasonId: state.seasonId || localSaved?.seasonId || '',
+      episodeId: state.episodeId || localSaved?.episodeId || '',
+      seasons: Array.isArray(state.seasonsCache) && state.seasonsCache.length
+        ? state.seasonsCache : (localSaved?.seasons || []),
+      episodesBySeason: state.episodesCache && typeof state.episodesCache === 'object' && Object.keys(state.episodesCache).length
+        ? state.episodesCache : (localSaved?.episodesBySeason || {}),
       lastSeenAt: Date.now(),
     };
     if (saved.episodeId) {
       try { localStorage.setItem(ROOM_STATE_KEY, JSON.stringify(saved)); } catch { }
     }
-    void connectionReady.then(async () => {
+    void connectionReady.then(async (ready) => {
       await restoreSelectionFromRoom(saved);
-      await loadRemoteRoomMedia(state, message.serverTime);
+      await loadRemoteRoomMedia({ ...state, episodeId: state.episodeId || saved.episodeId }, message.serverTime);
+      if (ready && saved.episodeId && !player && roomRestoreAttemptedEpisodeId !== saved.episodeId) {
+        roomRestoreAttemptedEpisodeId = saved.episodeId;
+        await startPlayback({ restoreOnly: true, episodeId: saved.episodeId });
+      }
     }).catch((error) => status('No se pudo restaurar el estado de la sala: ' + (error?.message || error), { level: 'ERROR', category: 'SALA', event: 'ROOM_RESTORE_FAILED' }));
     if (state.playback) applyRoomPlayback(state.playback, message.serverTime);
   }
@@ -2195,8 +2203,8 @@
     if (!document.querySelector('#episode-search').contains(event.target)) closeSearchResults();
   });
 
-  startButton.addEventListener('click', async () => {
-    const requestedEpisodeId = pendingEpisodeId || selectedEpisodeId || episodeInput.value.trim().toUpperCase();
+  async function startPlayback({ restoreOnly = false, episodeId: restoredEpisodeId = '' } = {}) {
+    const requestedEpisodeId = restoredEpisodeId || pendingEpisodeId || selectedEpisodeId || episodeInput.value.trim().toUpperCase();
     pendingEpisodeId = '';
     if (!extensionAvailable && roomMediaAvailable) {
       try { await video.play(); } catch { }
@@ -2219,14 +2227,23 @@
     lastLicenseFormat = 'todavía no recibida';
     const episodeId = requestedEpisodeId;
     try {
-      status('Solicitud de acceso al episodio enviada a la extensión.', { category: 'SESIÓN', event: 'PLAYBACK_ACCESS_REQUESTED' });
+      status(restoreOnly
+        ? 'Buscando la sesión local guardada para restaurar la reproducción.'
+        : 'Solicitud de acceso al episodio enviada a la extensión.', {
+        category: 'SESIÓN', event: restoreOnly ? 'ROOM_PLAYBACK_RESTORE_REQUESTED' : 'PLAYBACK_ACCESS_REQUESTED',
+      });
       const playback = await bridge('ROOM_SESSION', {
         roomCode,
         episodeId,
         locale: 'es-419',
         replaceSessionKey: sessionKey || undefined,
+        restoreOnly,
       }, 45000);
       if (!playback.ok) {
+        if (restoreOnly && playback.reason === 'room_session_cache_miss') {
+          appendLog({ level: 'INFO', category: 'SESIÓN', event: 'ROOM_PLAYBACK_CACHE_MISS', message: 'No existe una sesión local reciente para restaurar; no se solicitó un nuevo playback.', details: { episodeId } });
+          return;
+        }
         if (playback.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
         if (currentEpisodeId && episodePicker.value !== currentEpisodeId) {
           episodePicker.value = currentEpisodeId;
@@ -2293,7 +2310,12 @@
       audioVersions = playback.versions || [];
       subtitleCatalog = playback.subtitles || [];
       cleanupExternalTracks();
-      status(`Manifiesto recibido correctamente (HTTP ${playback.status}).`, { level: 'SUCCESS', category: 'MANIFIESTO', event: 'MANIFEST_RECEIVED', details: { audioVersions: audioVersions.length, externalSubtitleTracks: subtitleCatalog.length, sessionRefreshMethod: playback.refreshMethod || 'none' } });
+      status(playback.cached
+        ? 'Sesión local restaurada desde la caché temporal de la extensión.'
+        : `Manifiesto recibido correctamente (HTTP ${playback.status}).`, {
+        level: 'SUCCESS', category: 'MANIFIESTO', event: playback.cached ? 'ROOM_PLAYBACK_CACHE_RESTORED' : 'MANIFEST_RECEIVED',
+        details: { audioVersions: audioVersions.length, externalSubtitleTracks: subtitleCatalog.length, sessionRefreshMethod: playback.refreshMethod || 'none', cacheAgeSeconds: playback.cacheAgeSeconds || 0 },
+      });
 
       if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
       qualityMode = 'max';
@@ -2394,7 +2416,9 @@
     } finally {
       startButton.disabled = !extensionAvailable && !roomMediaAvailable;
     }
-  });
+  }
+  startButton.addEventListener('click', () => { void startPlayback(); });
+
   async function restoreSelectionFromRoom(savedState = null) {
     const saved = savedState || loadRoomState();
     if (!saved) return;
@@ -2447,7 +2471,7 @@
   }
 
   async function loadRemoteRoomMediaInternal(state, serverTime = Date.now()) {
-    if (!hasRoom || (player && roomPlaybackLoaded && Boolean(roomManifestDescriptor?.bodyBase64))) return;
+    if (!hasRoom || (player && roomPlaybackLoaded)) return;
     const mediaSnapshot = state?.mediaSnapshot;
     if (!mediaSnapshot || typeof mediaSnapshot !== 'object' ||
       !Array.isArray(mediaSnapshot.audioVersions) || !Array.isArray(mediaSnapshot.subtitleCatalog)) {
