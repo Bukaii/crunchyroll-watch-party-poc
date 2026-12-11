@@ -538,12 +538,20 @@
   function applyRoomPlayback(playback, serverTime = Date.now()) {
     if (!playback) return;
     roomLatestPlayback = playback;
+    const target = computeRoomPlayhead(playback, serverTime);
+    window.dispatchEvent(new CustomEvent('watchparty:playback-update', {
+      detail: {
+        playhead: target,
+        state: playback.state === 'playing' ? 'playing' : 'paused',
+        updatedAt: Number.isFinite(playback.updatedAt) ? playback.updatedAt : serverTime,
+        playbackRate: Number.isFinite(playback.playbackRate) && playback.playbackRate > 0 ? playback.playbackRate : 1,
+      },
+    }));
     if (!roomPlaybackLoaded || !video.currentSrc) {
       roomPendingPlayback = { playback, serverTime };
       return;
     }
     roomPendingPlayback = null;
-    const target = computeRoomPlayhead(playback, serverTime);
     roomSyncMuted = true;
     if (roomSyncMuteTimer) window.clearTimeout(roomSyncMuteTimer);
     try {
@@ -556,6 +564,23 @@
         if (playback.subtitleLocale) trackPreferences.subtitleLocale = playback.subtitleLocale;
         trackPreferences.subtitlesEnabled = Boolean(playback.subtitleLocale);
         void applySavedSubtitlePreference();
+      }
+      if (Number.isInteger(playback.qualityHeight) && player) {
+        if (playback.qualityHeight > 0) {
+          const matchingVariants = player.getVariantTracks()
+            .filter((track) => track.height === playback.qualityHeight)
+            .sort((left, right) => (right.bandwidth || 0) - (left.bandwidth || 0));
+          if (matchingVariants.length && !matchingVariants.some((track) => track.active)) {
+            qualityMode = String(matchingVariants[0].id);
+            player.configure({ abr: { enabled: false } });
+            player.selectVariantTrack(matchingVariants[0], true);
+            refreshQualityControls();
+          }
+        } else {
+          qualityMode = 'auto';
+          player.configure({ abr: { enabled: true } });
+          refreshQualityControls();
+        }
       }
       if (playback.state === 'playing' && video.paused &&
         (extensionAvailable || roomExtensionVerifiedUsers > 0)) {
@@ -763,6 +788,23 @@
     });
   }
 
+  window.addEventListener('watchparty:remote-control', (event) => {
+    if (!hasRoom || extensionAvailable || !roomMediaAvailable || !roomSocketConnected) return;
+    const action = event.detail?.action;
+    if (!['play', 'pause', 'seek'].includes(action)) return;
+    const playhead = Number.isFinite(event.detail?.playhead) ? Math.max(0, event.detail.playhead) : 0;
+    roomSocketSend({ type: 'PLAYER_ACTION', action, playhead, playbackRate: 1 });
+  });
+
+  window.addEventListener('watchparty:remote-preferences', (event) => {
+    if (!hasRoom || extensionAvailable || !roomMediaAvailable || !roomSocketConnected) return;
+    const preferences = event.detail || {};
+    const payload = { type: 'PLAYER_PREFERENCES' };
+    if (typeof preferences.subtitleLocale === 'string') payload.subtitleLocale = preferences.subtitleLocale;
+    if (Number.isInteger(preferences.qualityHeight) && preferences.qualityHeight >= 0) payload.qualityHeight = preferences.qualityHeight;
+    roomSocketSend(payload);
+  });
+
   video.addEventListener('play', () => publishRoomPlayerAction('play'));
   video.addEventListener('pause', () => publishRoomPlayerAction('pause'));
   video.addEventListener('seeked', () => publishRoomPlayerAction('seek'));
@@ -795,6 +837,20 @@
       return false;
     }
     const subtitleTracksForRoom = [];
+    const variants = player && typeof player.getVariantTracks === 'function' ? player.getVariantTracks() : [];
+    const qualityByResolution = new Map();
+    for (const track of variants) {
+      if (!Number.isInteger(track.width) || !Number.isInteger(track.height) ||
+        track.width <= 0 || track.height <= 0) continue;
+      const key = `${track.width}x${track.height}`;
+      const previous = qualityByResolution.get(key);
+      if (!previous || (track.bandwidth || 0) > (previous.bandwidth || 0)) {
+        qualityByResolution.set(key, { width: track.width, height: track.height, bandwidth: track.bandwidth || 0 });
+      }
+    }
+    const qualityLevels = [...qualityByResolution.values()]
+      .sort((left, right) => left.height - right.height || left.width - right.width);
+    const durationSeconds = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
     let payloadBytes = roomManifestDescriptor.bodyBase64.length;
     if (payloadBytes > 8 * 1024 * 1024) {
       appendLog({ level: 'ERROR', category: 'SALA', event: 'ROOM_MEDIA_PUBLICATION_TOO_LARGE', message: 'El manifiesto supera el límite de publicación de la sala.', details: { manifestBytesBase64: payloadBytes, limitBytes: 8 * 1024 * 1024 } });
@@ -842,6 +898,8 @@
             format: track.format || 'unknown',
           })),
           subtitleTracks: subtitleTracksForRoom,
+          durationSeconds,
+          qualityLevels,
         },
       },
     });
@@ -1230,7 +1288,19 @@
     qualityStatus.textContent = `Resolución real: ${actual} · variante activa: ${selected} · disponibles: ${available}${estimate}${qualityMode === 'auto' ? ' · modo automático' : qualityMode === 'max' ? ' · máxima disponible' : ' · calidad fija'}`;
   }
   qualitySelect.addEventListener('change', () => {
-    if (!player) return;
+    if (!player) {
+      if (hasRoom && !extensionAvailable && roomMediaAvailable && qualitySelect.value.startsWith('room:')) {
+        const value = qualitySelect.value.slice('room:'.length);
+        const qualityHeight = value === 'auto' ? 0 : Number(value);
+        if (Number.isInteger(qualityHeight) && qualityHeight >= 0) {
+          window.dispatchEvent(new CustomEvent('watchparty:remote-preferences', { detail: { qualityHeight } }));
+          qualityStatus.textContent = qualityHeight
+            ? `Solicitando ${qualityHeight}p al anfitrión.`
+            : 'Solicitando calidad automática al anfitrión.';
+        }
+      }
+      return;
+    }
     if (qualitySelect.value === 'auto') {
       qualityMode = 'auto';
       player.configure({ abr: { enabled: true } });
@@ -1461,12 +1531,12 @@
     rememberAudioPreference();
     if (audioSelect.value.startsWith('version:')) {
       const nextId = audioSelect.value.slice('version:'.length);
-      if (!player || audioSwitching || !nextId || nextId === currentEpisodeId) return;
+      if ((!player && !(hasRoom && !extensionAvailable)) || audioSwitching || !nextId || nextId === currentEpisodeId) return;
       audioSwitching = true;
       const time = video.currentTime;
       const shouldResume = !video.paused;
       void saveProgressCheckpoint(true);
-      const preferredHeight = player.getVariantTracks().find((track) => String(track.id) === qualityMode)?.height || 0;
+      const preferredHeight = player?.getVariantTracks().find((track) => String(track.id) === qualityMode)?.height || 0;
       audioSelect.disabled = true;
       trackStatus.textContent = 'Cambiando a otra versión de audio…';
       try {
@@ -1544,7 +1614,17 @@
   audioSelect.addEventListener('change', () => { void handleAudioSelectionChange(); });
   async function handleTextSelectionChange() {
     rememberSubtitlePreference();
-    if (!player) return;
+    if (!player) {
+      if (hasRoom && !extensionAvailable && roomMediaAvailable) {
+        window.dispatchEvent(new CustomEvent('watchparty:remote-preferences', {
+          detail: { subtitleLocale: textLocaleForSelection(textSelect.value) },
+        }));
+        trackStatus.textContent = textSelect.value
+          ? 'Preferencia de subtítulos enviada al anfitrión.'
+          : 'Solicitud para desactivar subtítulos enviada al anfitrión.';
+      }
+      return;
+    }
     const [source, rawIndex] = textSelect.value.split(':');
     try {
       if (!textSelect.value) {
@@ -2360,30 +2440,38 @@
       appendLog({ level: 'ERROR', category: 'SALA', event: 'ROOM_MEDIA_DESCRIPTOR_INCOMPLETE', message: 'El descriptor multimedia recibido de la sala está incompleto o usa una versión no compatible.', details: { version: descriptor?.version ?? null, hasManifestUrl: typeof descriptor?.manifestUrl === 'string', manifestBytesBase64: typeof descriptor?.bodyBase64 === 'string' ? descriptor.bodyBase64.length : 0 } });
       return;
     }
-    appendLog({ level: 'INFO', category: 'SALA', event: 'ROOM_MEDIA_DESCRIPTOR_RECEIVED', message: 'Se recibió un descriptor multimedia válido desde la sala.', details: { episodeId: typeof state?.episodeId === 'string' ? state.episodeId : '', manifestBytesBase64: descriptor.bodyBase64.length, audioVersions: Array.isArray(state.mediaSnapshot.audioVersions) ? state.mediaSnapshot.audioVersions.length : 0, subtitleTracks: Array.isArray(state.mediaSnapshot.subtitleTracks) ? state.mediaSnapshot.subtitleTracks.length : 0 } });
-    if (roomPlaybackLoaded && currentEpisodeId === state.episodeId &&
-      roomManifestDescriptor?.manifestUrl === descriptor.manifestUrl) return;
-    if (!window.shaka && window.watchpartyShakaReady) await window.watchpartyShakaReady;
-    if (!window.shaka || !shaka.Player.isBrowserSupported()) {
-      status(window.watchpartyShakaError
-        ? `No se pudo cargar Shaka: ${window.watchpartyShakaError.message}`
-        : 'El navegador no ofrece compatibilidad con Shaka/EME para reproducir los medios compartidos.', { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'ROOM_PLAYER_UNSUPPORTED' });
-      return;
-    }
-    roomManifestDescriptor = descriptor;
+
     const mediaSnapshot = state.mediaSnapshot || {};
+    const episodeId = String(state.episodeId || '');
+    const isNewEpisode = currentEpisodeId !== episodeId;
+    roomManifestDescriptor = descriptor;
+    currentEpisodeId = episodeId;
+    selectedEpisodeId = episodeId;
+    sessionKey = '';
+    if (isNewEpisode) {
+      cleanupExternalTracks();
+      roomSubtitleVtts = [];
+    }
     audioVersions = Array.isArray(mediaSnapshot.audioVersions) ? mediaSnapshot.audioVersions : [];
     subtitleCatalog = Array.isArray(mediaSnapshot.subtitleCatalog) ? mediaSnapshot.subtitleCatalog : [];
-    const interfaceDuration = roomManifestDurationSeconds(descriptor.bodyBase64);
+    const qualityLevels = Array.isArray(mediaSnapshot.qualityLevels)
+      ? mediaSnapshot.qualityLevels.filter((item) =>
+        Number.isInteger(item?.width) && item.width > 0 &&
+        Number.isInteger(item?.height) && item.height > 0)
+      : [];
+    const durationSeconds = Number.isFinite(mediaSnapshot.durationSeconds) && mediaSnapshot.durationSeconds > 0
+      ? mediaSnapshot.durationSeconds : 0;
+
     audioSelect.replaceChildren();
     if (audioVersions.length) {
       audioVersions.forEach((version) => audioSelect.add(new Option(versionLabel(version), `version:${version.id}`)));
-      audioSelect.value = `version:${String(state.episodeId || '')}`;
+      audioSelect.value = `version:${episodeId}`;
       audioSelect.disabled = audioVersions.length < 2;
     } else {
-      audioSelect.add(new Option('Audio del manifiesto', ''));
+      audioSelect.add(new Option('Audio del episodio', ''));
       audioSelect.disabled = true;
     }
+
     textSelect.replaceChildren(new Option('Desactivados', ''));
     subtitleCatalog.forEach((track, index) => {
       const language = track.locale || track.language || 'und';
@@ -2391,88 +2479,44 @@
       textSelect.add(new Option(`${languageName(language)}${suffix}`, `external:${index}`));
     });
     textSelect.disabled = subtitleCatalog.length === 0;
-    trackStatus.textContent = `${audioVersions.length} versiones de audio · ${subtitleCatalog.length} pistas de subtítulos disponibles en la sala`;
-    window.dispatchEvent(new CustomEvent('watchparty:interface-ready', {
-      detail: { duration: interfaceDuration, episodeId: String(state.episodeId || '') },
-    }));
-    roomSubtitleVtts = [];
+
+    qualitySelect.replaceChildren(new Option('Automática · según conexión', 'room:auto'));
+    qualityLevels.forEach((track) => {
+      const rate = track.bandwidth ? ` · ${(track.bandwidth / 1_000_000).toFixed(2)} Mb/s` : '';
+      qualitySelect.add(new Option(`${track.height}p (${track.width}×${track.height})${rate}`, `room:${track.height}`));
+    });
+    const selectedQuality = Number.isInteger(state.playback?.qualityHeight) ? state.playback.qualityHeight : 0;
+    qualitySelect.value = selectedQuality > 0 && qualityLevels.some((track) => track.height === selectedQuality)
+      ? `room:${selectedQuality}` : 'room:auto';
+    qualitySelect.disabled = qualityLevels.length === 0;
+    qualityStatus.textContent = qualityLevels.length
+      ? `${qualityLevels.length} calidades publicadas por el anfitrión; la selección se aplica allí.`
+      : 'El anfitrión todavía no publicó las calidades del manifiesto.';
+
     for (const track of (Array.isArray(mediaSnapshot.subtitleTracks) ? mediaSnapshot.subtitleTracks : [])) {
       if (Number.isInteger(track?.trackIndex) && track.trackIndex >= 0 && track.trackIndex < 80) {
         roomSubtitleVtts[track.trackIndex] = track;
       }
     }
-    sessionKey = '';
-    currentEpisodeId = String(state.episodeId || '');
-    selectedEpisodeId = currentEpisodeId;
-    roomPlaybackManifest = 'roommanifest://' + roomCode + '/manifest';
+
     roomPlaybackLoaded = false;
-    roomMediaAvailable = false;
-    cleanupExternalTracks();
-    if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
-    if (player) await player.destroy();
-    player = new shaka.Player();
-    if (playerShell) player.setVideoContainer(playerShell);
-    await player.attach(video);
-    player.addEventListener('trackschanged', refreshTrackControls);
-    player.addEventListener('audiotrackschanged', refreshTrackControls);
-    player.addEventListener('audiotrackchanged', refreshTrackControls);
-    player.addEventListener('textchanged', refreshTrackControls);
-    player.configure({ abr: { enabled: false }, drm: { servers: { 'com.widevine.alpha': 'roomlicense://license' } } });
-    player.getNetworkingEngine().registerRequestFilter((type, request) => {
-      if (type === shaka.net.NetworkingEngine.RequestType.LICENSE) {
-        request.uris = ['roomlicense://license'];
-        request.headers['Content-Type'] = 'application/octet-stream';
-        return;
-      }
-      if (type !== shaka.net.NetworkingEngine.RequestType.MANIFEST &&
-        type !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return;
-      const kind = requestKind(type);
-      request.uris = (request.uris || []).map((uri) => {
-        if (uri.startsWith('roommanifest://') || uri.startsWith('roomresource://')) return uri;
-        const url = new URL(uri);
-        if (url.protocol !== 'https:') {
-          throw new Error('La sala rechazó un recurso multimedia con protocolo no permitido.');
-        }
-        if (url.hostname.endsWith('.crunchyrollcdn.com') || url.hostname === 'www.crunchyroll.com') {
-          const proxied = `roomresource://resource?target=${encodeURIComponent(uri)}`;
-          const mapped = { kind, target: safeRequestTarget(uri) };
-          requestKinds.set(proxied, mapped);
-          requestKinds.set(uri, mapped);
-          return proxied;
-        }
-        throw new Error('La sala rechazó un recurso multimedia fuera de los hosts permitidos.');
-      });
-    });
-    player.addEventListener('error', (event) => {
-      const error = event.detail || {};
-      status('Error de Shaka ' + (error.code ?? 'desconocido') + ' (categoría ' + (error.category ?? 'desconocida') + '). ' + shakaFailureDetails(error), { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'SHAKA_ERROR', details: { code: error.code ?? null, category: error.category ?? null } });
-    });
     roomMediaAvailable = true;
     setExtensionAvailability(false);
-    status('Interfaz del reproductor cargada desde los metadatos de la sala. La reproducción espera la disponibilidad de los recursos.', { level: 'SUCCESS', category: 'SALA', event: 'ROOM_PLAYER_INTERFACE_READY', details: { durationSeconds: interfaceDuration, audioVersions: audioVersions.length, subtitleTracks: subtitleCatalog.length } });
-    const roomLoadPromise = player.load(roomPlaybackManifest);
-    roomLoadPromise.then(async () => {
-      roomPlaybackLoaded = true;
-      const pendingPlayback = roomPendingPlayback;
-      roomPendingPlayback = null;
-      if (pendingPlayback) applyRoomPlayback(pendingPlayback.playback, pendingPlayback.serverTime);
-      else if (state.playback) applyRoomPlayback(state.playback, serverTime);
-      for (let index = 0; index < subtitleCatalog.length; index += 1) {
-        try { await loadExternalSubtitle(index); } catch { }
-      }
-      refreshTrackControls();
-      if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
-      if (qualityMonitorTimer) clearInterval(qualityMonitorTimer);
-      qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
-      status('Manifiesto procesado; el reproductor está preparado para solicitar los medios.', { level: 'SUCCESS', category: 'SALA', event: 'ROOM_MEDIA_RECEIVED' });
-    }).catch((error) => {
-      status(`La interfaz está disponible, pero Shaka no pudo completar la carga de medios: ${error.message || 'sin detalle'}.`, { level: 'WARNING', category: 'SALA', event: 'ROOM_MEDIA_LOAD_PENDING', details: { errorName: error.name || 'Error' } });
+    trackStatus.textContent = `${audioVersions.length} versiones de audio · ${subtitleCatalog.length} pistas de subtítulos disponibles`;
+    window.dispatchEvent(new CustomEvent('watchparty:interface-ready', {
+      detail: { duration: durationSeconds, episodeId, qualityLevels },
+    }));
+    appendLog({
+      level: 'SUCCESS',
+      category: 'SALA',
+      event: 'ROOM_PLAYER_INTERFACE_READY',
+      message: 'Catálogo y controles del reproductor cargados desde el estado compartido.',
+      details: { durationSeconds, audioVersions: audioVersions.length, subtitleTracks: subtitleCatalog.length, qualityLevels: qualityLevels.length },
     });
-    if (roomExtensionVerifiedUsers > 0) {
-      status('Participante con extensión verificada disponible para el relay DRM.', { level: 'INFO', category: 'SALA', event: 'DRM_PROVIDER_AVAILABLE' });
-    } else {
-      status('Interfaz disponible. Esperando la disponibilidad del proveedor de recursos y DRM.', { category: 'SALA', event: 'WAITING_FOR_PROVIDER' });
-    }
+    status('Catálogo recibido. Los controles de reproducción y preferencias se sincronizan con el anfitrión.', {
+      level: 'SUCCESS', category: 'SALA', event: 'ROOM_MEDIA_METADATA_READY',
+    });
+    if (state.playback) applyRoomPlayback(state.playback, serverTime);
   }
 
   primeSelectionFromRoom();
