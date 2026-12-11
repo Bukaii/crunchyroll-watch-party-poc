@@ -2,11 +2,11 @@
   const params = new URLSearchParams(window.location.search);
   const testMode = params.get('mode') === 'test';
 
-  function loadScript(source, integrity = '') {
+  function loadScript(source, integrity = '', async = false) {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = source;
-      script.async = false;
+      script.async = async;
       if (integrity) {
         script.integrity = integrity;
         script.crossOrigin = 'anonymous';
@@ -27,7 +27,8 @@
       // Carga Shaka en paralelo, pero inicia primero la sala y el chat.
       window.watchpartyShakaReady = loadScript(
         'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
-        'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
+        'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6',
+        true
       ).then(() => true).catch((error) => {
         window.watchpartyShakaError = error;
         return false;
