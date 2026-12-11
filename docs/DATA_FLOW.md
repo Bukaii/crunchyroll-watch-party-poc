@@ -29,7 +29,7 @@ Cada participante utiliza su propia sesión de Crunchyroll. El servidor de sala 
 ## Sala y registro de extensión
 
 1. El reproductor conecta con el endpoint WebSocket configurado y se une a una sala mediante un código.
-2. El reproductor envía REGISTER_SESSION con un identificador de sesión de sala proporcionado por el flujo local.
+2. El reproductor envía REGISTER_SESSION con el UUID sessionKey de la sesión de playback que recibió de la extensión.
 3. El backend calcula un hash SHA-256 del valor y marca esa conexión como extensionVerified.
 4. El backend utiliza esa marca para elegir participantes proveedores de ciertas operaciones.
 
