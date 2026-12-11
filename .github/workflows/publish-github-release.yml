@@ -218,7 +218,7 @@ jobs:
           NODE
 
             CHANGE_FILES="$(jq -r '.files[] | "- \(.status) \(.path)"' "$CHANGES_JSON")"
-            CHANGE_COMMITS="$(jq -r '.commits[] | "- \(.)"' "$CHANGES_JSON")"
+            CHANGE_COMMITS="$(jq -r --arg repo "$GITHUB_REPOSITORY" '.commits[] | "- [\(.subject)](https://github.com/\($repo)/commit/\(.sha))"' "$CHANGES_JSON")"
             if [[ -z "$CHANGE_FILES" ]]; then
               CHANGE_FILES="- Sin cambios funcionales en los archivos de las extensiones."
             fi
