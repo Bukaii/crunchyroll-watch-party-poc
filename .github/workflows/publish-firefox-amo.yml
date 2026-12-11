@@ -48,7 +48,7 @@ jobs:
           }
 
           const beforeSha = process.env.BEFORE_SHA;
-          const recoverPendingRelease = false;
+          const recoverPendingRelease = true;
 
           const parse = (value) => {
             if (!/^\d+(\.\d+)*$/.test(value)) throw new Error(`Unsupported extension version: ${value}`);
@@ -81,9 +81,15 @@ jobs:
             console.log('Previous shared manifest unavailable; using the AMO migration baseline 0.1.21.');
           }
 
-          if (firefox.version === previousVersion) {
+          if (firefox.version === previousVersion && !recoverPendingRelease) {
             console.log(`Firefox remains at ${firefox.version}; no AMO submission is needed.`);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=false\n');
+            process.exit(0);
+          }
+
+          if (firefox.version === previousVersion && recoverPendingRelease) {
+            console.log(`Recovering the skipped AMO submission for ${firefox.version}.`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=true\n');
             process.exit(0);
           }
 
