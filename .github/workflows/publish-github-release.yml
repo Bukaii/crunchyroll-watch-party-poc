@@ -122,14 +122,24 @@ jobs:
             echo "::group::Versión $VERSION"
             if git show-ref --verify --quiet "refs/tags/$TAG"; then
               existing_target="$(git rev-parse "$TAG^{commit}")"
-              if [[ "$existing_target" != "$VERSION_COMMIT" ]]; then
-                echo "::error::La etiqueta $TAG apunta a $existing_target, pero la versión se introdujo en $VERSION_COMMIT."
+              if ! git diff --quiet "$existing_target" "$VERSION_COMMIT" -- extension/firefox extension/chrome extension/shared; then
+                echo "::error::La etiqueta $TAG no contiene el código de extensión correspondiente a $VERSION."
                 exit 1
               fi
             else
-              git tag "$TAG" "$VERSION_COMMIT"
+              snapshot_dir="$RUNNER_TEMP/release-snapshot-$VERSION"
+              git worktree add --detach "$snapshot_dir" "$GITHUB_SHA"
+              git -C "$snapshot_dir" checkout "$VERSION_COMMIT" -- extension/firefox extension/chrome extension/shared
+              git -C "$snapshot_dir" config user.name "github-actions[bot]"
+              git -C "$snapshot_dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git -C "$snapshot_dir" add extension/firefox extension/chrome extension/shared
+              if ! git -C "$snapshot_dir" diff --cached --quiet; then
+                git -C "$snapshot_dir" commit -m "release: snapshot extension v$VERSION"
+              fi
+              snapshot_commit="$(git -C "$snapshot_dir" rev-parse HEAD)"
+              git tag "$TAG" "$snapshot_commit"
               git push origin "refs/tags/$TAG"
-              echo "Se creó la etiqueta $TAG sobre el commit de la versión."
+              echo "Se creó $TAG con el código de extensión del commit $VERSION_COMMIT y los workflows actuales."
             fi
 
             curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
@@ -161,6 +171,7 @@ jobs:
           ## Información
 
           - Versión: $VERSION
+          - Commit de origen de la extensión: https://github.com/$GITHUB_REPOSITORY/commit/$VERSION_COMMIT
           - Paquete: extensión firmada y aprobada por Mozilla Add-ons.
           - Instalación: descarga el archivo .xpi y ábrelo con Firefox.
           - SHA-256: $SHA256
