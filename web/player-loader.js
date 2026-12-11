@@ -24,24 +24,11 @@
         return;
       }
 
-      // Carga Shaka en paralelo, pero inicia primero la sala y el chat.
-      window.watchpartyShakaReady = loadScript(
+      await loadScript(
         'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
-        'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6',
-        true
-      ).then(() => true).catch((error) => {
-        window.watchpartyShakaError = error;
-        return false;
-      });
-
-      await loadScript('player.js?v=0044e52');
-      const shakaReady = await window.watchpartyShakaReady;
-      if (!shakaReady) {
-        const status = document.querySelector('#status');
-        const playbackState = document.querySelector('#playback-state');
-        if (status) status.textContent = `${status.textContent}\n${window.watchpartyShakaError.message} La sala y el chat siguen disponibles; la reproducción requiere Shaka.`.trim();
-        if (playbackState) playbackState.textContent = 'Sala disponible; reproductor no inicializado.';
-      }
+        'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
+      );
+      await loadScript('player.js?v=47f0637');
 
       const query = params.get('q')?.slice(0, 80) || '';
       if (query) {
