@@ -75,7 +75,7 @@
     }
     status.textContent = lines.join("\n");
   }
-  function episodeFromPath(path) {\n    const match = path.match(/(?:^|\\/)watch\\/([A-Za-z0-9_-]+)/i);\n    return match ? match[1] : "no detectado en URL";\n  }\n  function publishEpisodeContext() {\n    if (window !== window.top) return;\n    const id = episodeFromPath(location.pathname);\n    if (id === "no detectado en URL") return;\n    const now = Date.now();\n    if (location.pathname === lastPath && now - lastBroadcastAt < 2000) return;\n    lastPath = location.pathname;\n    lastBroadcastAt = now;\n    const message = { source: "cr-native-probe", type: "EPISODE_CONTEXT", episodeId: id };\n    for (let index = 0; index < window.frames.length; index++) {\n      try { window.frames[index].postMessage(message, "*"); } catch {}\n    }\n  }\n  if (window !== window.top) {\n    window.addEventListener("message", event => {\n      if (event.source !== window.parent || event.origin !== "https://www.crunchyroll.com") return;\n      const data = event.data;\n      if (!data || data.source !== "cr-native-probe" || data.type !== "EPISODE_CONTEXT") return;\n      if (typeof data.episodeId !== "string" || !/^[A-Za-z0-9_-]{3,80}$/.test(data.episodeId)) return;\n      episodeId = data.episodeId;\n      render();\n    });\n  }\n  function scan() {
+    const match = path.match(/(?:^|\/)watch\/([A-Za-z0-9_-]+)/i);
     const candidates = videosIn(document);
     videoCount = candidates.length;
     const next = candidates.sort((a,b) => score(b) - score(a))[0] || null;
