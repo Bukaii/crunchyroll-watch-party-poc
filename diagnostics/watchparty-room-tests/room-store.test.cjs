@@ -90,3 +90,42 @@ test('conserva el catálogo completo de audio y subtítulos compartidos', () => 
   assert.deepEqual(snapshot.mediaSnapshot.subtitleCatalog, [{ locale: 'es-419', format: 'ass' }]);
   assert.deepEqual(snapshot.mediaSnapshot.subtitleTracks, [{ trackIndex: 3, vtt: 'WEBVTT' }]);
 });
+
+
+test('conserva duración y calidades publicadas por el proveedor', () => {
+  const store = new RoomStore();
+  store.join('F6G7H8', 'provider');
+  store.applyCatalogUpdate('F6G7H8', {
+    episodeId: 'EPISODE01',
+    mediaSnapshot: {
+      durationSeconds: 1440.5,
+      qualityLevels: [
+        { width: 854, height: 480, bandwidth: 900000 },
+        { width: 1920, height: 1080, bandwidth: 5000000 },
+        { width: -1, height: 9000, bandwidth: -5 },
+      ],
+    },
+  });
+  const snapshot = store.getRoomState('F6G7H8');
+  assert.equal(snapshot.mediaSnapshot.durationSeconds, 1440.5);
+  assert.deepEqual(snapshot.mediaSnapshot.qualityLevels, [
+    { width: 854, height: 480, bandwidth: 900000 },
+    { width: 1920, height: 1080, bandwidth: 5000000 },
+  ]);
+});
+
+test('aplica preferencias remotas sin modificar playhead ni estado de reproducción', () => {
+  let nowMs = 10_000;
+  const store = new RoomStore({ now: () => nowMs });
+  store.join('G7H8J9', 'provider');
+  store.applyPlayerAction('G7H8J9', { action: 'play', playhead: 25 });
+  nowMs = 12_000;
+  const snapshot = store.applyPlayerPreferences('G7H8J9', {
+    subtitleLocale: 'es-419',
+    qualityHeight: 1080,
+  });
+  assert.equal(snapshot.playback.state, 'playing');
+  assert.equal(snapshot.playback.playhead, 27);
+  assert.equal(snapshot.playback.subtitleLocale, 'es-419');
+  assert.equal(snapshot.playback.qualityHeight, 1080);
+});
