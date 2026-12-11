@@ -46,6 +46,10 @@ jobs:
           const { execFileSync } = require('node:child_process');
 
           const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+          const writeOutputs = (...lines) => fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            lines.join(String.fromCharCode(10)) + String.fromCharCode(10)
+          );
           const firefox = readJson('extension/firefox/manifest.json');
           const chrome = readJson('extension/chrome/manifest.json');
           const shared = readJson('extension/shared/copy.es.json');
@@ -117,28 +121,28 @@ jobs:
 
           if (!next) {
             console.log(`AMO está al día con ${publicVersion}; no hay versiones nuevas en el historial hasta ${targetVersion}.`);
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'state=up_to_date\\n');
+            writeOutputs('state=up_to_date');
             process.exit(0);
           }
 
-          const existing = versions.find((item) => item.channel === 'listed' && item.version === next.version);
+          const existing = versions.find((item) => item.version === next.version);
           if (existing) {
             const status = existing.file?.status || 'desconocido';
             if (status === 'public') {
               console.log(`AMO ya publicó ${next.version}; no se vuelve a enviar.`);
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=up_to_date\\nversion=${next.version}\\n`);
+              writeOutputs('state=up_to_date', `version=${next.version}`);
               process.exit(0);
             }
             if (['unreviewed', 'pending'].includes(status)) {
               console.log(`AMO ya recibió ${next.version}; estado: ${status}. Se esperará la revisión y no se enviará de nuevo.`);
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=pending\\nversion=${next.version}\\n`);
+              writeOutputs('state=pending', `version=${next.version}`);
               process.exit(0);
             }
             throw new Error(`La versión ${next.version} ya existe en AMO con estado "${status}". No se repetirá el envío; requiere revisión manual.`);
           }
 
           console.log(`Siguiente envío: ${next.version} (commit ${next.sha}). Versión pública actual: ${publicVersion}.`);
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=submit\\nversion=${next.version}\\ncommit=${next.sha}\\n`);
+          writeOutputs('state=submit', `version=${next.version}`, `commit=${next.sha}`);
           NODE
 
       - name: Preparar el código exacto de la versión
@@ -149,6 +153,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/amo-source" "$VERSION_COMMIT"
 
       - name: Enviar versión a Mozilla AMO
+        id: submission
         if: steps.version.outputs.state == 'submit'
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -181,57 +186,53 @@ jobs:
           }
           JSON
 
+          set +e
           npx --yes web-ext@10.8.0 sign \
             --source-dir "$RUNNER_TEMP/amo-source/extension/firefox" \
             --artifacts-dir "$RUNNER_TEMP/amo-artifacts" \
             --channel listed \
             --amo-metadata "$RUNNER_TEMP/amo-metadata.json" \
-            --approval-timeout 0
+            --approval-timeout 0 > "$RUNNER_TEMP/amo-sign.log" 2>&1
+          sign_status=$?
+          set -e
+          cat "$RUNNER_TEMP/amo-sign.log"
 
-      - name: Verificar que AMO registró el envío
-        if: steps.version.outputs.state == 'submit'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          AMO_API: https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/versions/?page_size=100
-        run: |
-          next_url="$AMO_API"
-          found=false
-          page=1
-          while [[ -n "$next_url" ]]; do
-            page_file="$RUNNER_TEMP/amo-after-submit-$page.json"
-            curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 \
-              "$next_url" --output "$page_file"
-            match="$(jq -c --arg version "$VERSION" '.results[] | select(.version == $version)' "$page_file" | head -n 1)"
-            if [[ -n "$match" ]]; then
-              status="$(jq -r '.file.status // empty' <<< "$match")"
-              if [[ ! "$status" =~ ^(unreviewed|pending|public)$ ]]; then
-                echo "::error::AMO devolvió un estado inesperado para $VERSION: ${status:-desconocido}"
-                exit 1
-              fi
-              echo "AMO registró $VERSION con estado $status. La publicación pública depende de la revisión de Mozilla."
-              found=true
-              break
+          if [[ "$sign_status" -ne 0 ]]; then
+            if grep -Fq "Version $VERSION already exists." "$RUNNER_TEMP/amo-sign.log"; then
+              echo "result=already_exists" >> "$GITHUB_OUTPUT"
+              echo "::notice::AMO ya tiene registrada la versión $VERSION; no se duplicó el envío."
+              exit 0
             fi
-            next_url="$(jq -r '.next // empty' "$page_file")"
-            page=$((page + 1))
-            if (( page > 20 )); then
-              echo "::error::La paginación de AMO superó 20 páginas sin encontrar $VERSION."
-              exit 1
-            fi
-          done
-
-          if [[ "$found" != "true" ]]; then
-            echo "::error::AMO todavía no muestra la versión $VERSION en su historial."
-            exit 1
+            exit "$sign_status"
           fi
 
+          echo "result=submitted" >> "$GITHUB_OUTPUT"
+
+      - name: Verificar que AMO registró el envío
+        if: steps.version.outputs.state == 'submit' && steps.submission.outputs.result == 'submitted'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          version_url="$(grep -Eo 'https://addons\\.mozilla\\.org/en-US/developers/addon/[^[:space:]]+/versions/[0-9]+' "$RUNNER_TEMP/amo-sign.log" | tail -n 1)"
+          if [[ -z "$version_url" ]]; then
+            echo "::error::web-ext no devolvió el enlace de la versión registrada en AMO."
+            exit 1
+          fi
+          echo "AMO registró $VERSION y devolvió $version_url. La publicación pública depende de la revisión de Mozilla."
       - name: Informar el estado de la cola AMO
         if: always()
         env:
           STATE: ${{ steps.version.outputs.state }}
           VERSION: ${{ steps.version.outputs.version }}
+          SUBMISSION_RESULT: ${{ steps.submission.outputs.result }}
         run: |
-          if [[ "$STATE" == "pending" ]]; then
+          if [[ "$SUBMISSION_RESULT" == "already_exists" ]]; then
+            echo "AMO ya tiene registrada la versión $VERSION. No se duplicó el envío y queda pendiente la revisión."
+            {
+              echo "### Mozilla AMO"
+              echo "La versión **$VERSION** ya estaba registrada en AMO. No se duplicó el envío; sigue pendiente la revisión de Mozilla."
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$STATE" == "pending" ]]; then
             echo "La versión $VERSION ya está enviada y espera revisión de Mozilla. La próxima ejecución programada volverá a comprobar el estado."
             {
               echo "### Mozilla AMO"
