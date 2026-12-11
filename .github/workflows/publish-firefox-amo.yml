@@ -171,12 +171,38 @@ jobs:
         if: steps.version.outputs.state == 'submit'
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          AMO_API: https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/versions/?page_size=100
         run: |
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 \
-            "https://addons.mozilla.org/api/v5/addons/addon/%7Ba786002f-4fd4-4fbf-915d-9131a840d2bb%7D/" \
-            --output "$RUNNER_TEMP/amo-after-submit.json"
+          next_url="$AMO_API"
+          found=false
+          page=1
+          while [[ -n "$next_url" ]]; do
+            page_file="$RUNNER_TEMP/amo-after-submit-$page.json"
+            curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 \
+              "$next_url" --output "$page_file"
+            match="$(jq -c --arg version "$VERSION" '.results[] | select(.version == $version)' "$page_file" | head -n 1)"
+            if [[ -n "$match" ]]; then
+              status="$(jq -r '.file.status // empty' <<< "$match")"
+              if [[ ! "$status" =~ ^(unreviewed|pending|public)$ ]]; then
+                echo "::error::AMO devolvió un estado inesperado para $VERSION: ${status:-desconocido}"
+                exit 1
+              fi
+              echo "AMO registró $VERSION con estado $status. La publicación pública depende de la revisión de Mozilla."
+              found=true
+              break
+            fi
+            next_url="$(jq -r '.next // empty' "$page_file")"
+            page=$((page + 1))
+            if (( page > 20 )); then
+              echo "::error::La paginación de AMO superó 20 páginas sin encontrar $VERSION."
+              exit 1
+            fi
+          done
 
-          node -e "const a=require(process.env.RUNNER_TEMP+'/amo-after-submit.json'); const v=process.env.VERSION; const latest=a.latest_listed_version; if(latest?.version!==v || !['unreviewed','pending','public'].includes(latest?.file?.status)) throw new Error('AMO no confirmó el registro de '+v+'; latest_listed_version='+JSON.stringify(latest)); console.log('AMO registró '+v+' con estado '+latest.file.status+'. La publicación pública depende de la revisión de Mozilla.')"
+          if [[ "$found" != "true" ]]; then
+            echo "::error::AMO todavía no muestra la versión $VERSION en su historial."
+            exit 1
+          fi
 
       - name: Informar el estado de la cola AMO
         if: always()
