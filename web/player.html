@@ -18,6 +18,22 @@
       </form>
     </div>
   </header>
+  <section id="room-active-panel" class="room-active-panel" hidden aria-label="Sala activa">
+    <div class="room-active-code">
+      <label for="active-room-code">Código de sala</label>
+      <div class="room-copy-row">
+        <input id="active-room-code" type="text" readonly aria-label="Código de sala">
+        <button id="copy-room-code" type="button">Copiar código</button>
+      </div>
+    </div>
+    <div class="room-active-link">
+      <label for="active-room-link">Enlace para compartir</label>
+      <div class="room-copy-row">
+        <input id="active-room-link" type="url" readonly aria-label="Enlace para compartir">
+        <button id="copy-room-link" type="button">Copiar enlace</button>
+      </div>
+    </div>
+  </section>
   <div class="app-shell">
     <main class="watch-layout">
       <aside class="title-sidebar" aria-labelledby="current-title-heading">
