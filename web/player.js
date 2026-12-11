@@ -2088,8 +2088,11 @@
         typeof descriptor.bodyBase64 !== 'string' || !descriptor.bodyBase64) return;
     if (roomPlaybackLoaded && currentEpisodeId === state.episodeId &&
         roomManifestDescriptor?.manifestUrl === descriptor.manifestUrl) return;
+    if (!window.shaka && window.watchpartyShakaReady) await window.watchpartyShakaReady;
     if (!window.shaka || !shaka.Player.isBrowserSupported()) {
-      status('El navegador no ofrece soporte Shaka/EME para reproducir los medios compartidos.');
+      status(window.watchpartyShakaError
+        ? `No se pudo cargar Shaka: ${window.watchpartyShakaError.message}`
+        : 'El navegador no ofrece soporte Shaka/EME para reproducir los medios compartidos.');
       return;
     }
     roomManifestDescriptor = descriptor;
