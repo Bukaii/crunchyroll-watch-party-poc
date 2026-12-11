@@ -195,6 +195,8 @@
   let roomSocketConnected = false;
   let roomSyncMuted = false;
   let roomLatestPlayback = null;
+  let roomPendingPlayback = null;
+  let roomMediaLoadQueue = Promise.resolve();
   let roomPlaybackLoaded = false;
   let roomPlaybackManifest = '';
   let roomUsers = 0;
@@ -431,8 +433,13 @@
   }
 
   function applyRoomPlayback(playback, serverTime = Date.now()) {
-    if (!playback || !roomPlaybackLoaded || !video.currentSrc) return;
+    if (!playback) return;
     roomLatestPlayback = playback;
+    if (!roomPlaybackLoaded || !video.currentSrc) {
+      roomPendingPlayback = { playback, serverTime };
+      return;
+    }
+    roomPendingPlayback = null;
     const target = computeRoomPlayhead(playback, serverTime);
     roomSyncMuted = true;
     if (roomSyncMuteTimer) window.clearTimeout(roomSyncMuteTimer);
@@ -448,7 +455,11 @@
         void applySavedSubtitlePreference();
       }
       if (playback.state === 'playing' && video.paused &&
-          (extensionAvailable || roomExtensionVerifiedUsers > 0)) void video.play().catch(() => {});
+          (extensionAvailable || roomExtensionVerifiedUsers > 0)) {
+        void video.play().catch((error) => {
+          status(`La sala pidió reproducir, pero el navegador lo rechazó: ${error?.name || 'Error'}. Pulsa reproducir una vez en B si bloqueó la reproducción automática.`);
+        });
+      }
       else if (playback.state !== 'playing' && !video.paused) video.pause();
     } catch {}
     roomSyncMuteTimer = window.setTimeout(() => {
@@ -2041,7 +2052,13 @@
     }
   }
 
-  async function loadRemoteRoomMedia(state, serverTime = Date.now()) {
+  function loadRemoteRoomMedia(state, serverTime = Date.now()) {
+    const load = roomMediaLoadQueue.then(() => loadRemoteRoomMediaInternal(state, serverTime));
+    roomMediaLoadQueue = load.catch(() => {});
+    return load;
+  }
+
+  async function loadRemoteRoomMediaInternal(state, serverTime = Date.now()) {
     if (extensionAvailable || !hasRoom || !state?.mediaSnapshot?.manifestUrlOrDescriptor) return;
     let descriptor;
     try { descriptor = JSON.parse(state.mediaSnapshot.manifestUrlOrDescriptor); } catch { return; }
@@ -2069,6 +2086,8 @@
     currentEpisodeId = String(state.episodeId || '');
     selectedEpisodeId = currentEpisodeId;
     roomPlaybackManifest = 'roommanifest://' + roomCode + '/manifest';
+    roomPlaybackLoaded = false;
+    roomMediaAvailable = false;
     cleanupExternalTracks();
     if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
     if (player) await player.destroy();
@@ -2106,13 +2125,16 @@
     roomPlaybackLoaded = true;
     roomMediaAvailable = true;
     setExtensionAvailability(false);
+    const pendingPlayback = roomPendingPlayback;
+    roomPendingPlayback = null;
+    if (pendingPlayback) applyRoomPlayback(pendingPlayback.playback, pendingPlayback.serverTime);
+    else if (state.playback) applyRoomPlayback(state.playback, serverTime);
     for (let index = 0; index < subtitleCatalog.length; index += 1) {
       try { await loadExternalSubtitle(index); } catch {}
     }
     refreshTrackControls();
     if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
     qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
-    if (state.playback) applyRoomPlayback(state.playback, serverTime);
     if (roomExtensionVerifiedUsers > 0) {
       status('Medios recibidos. Participante con extensión verificada disponible para el relay DRM.');
     } else {
