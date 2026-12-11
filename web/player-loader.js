@@ -34,7 +34,7 @@
         return false;
       });
 
-      await loadScript('player.js');
+      await loadScript('player.js?v=0044e52');
       const shakaReady = await window.watchpartyShakaReady;
       if (!shakaReady) {
         const status = document.querySelector('#status');
