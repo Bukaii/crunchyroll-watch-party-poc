@@ -373,7 +373,7 @@
       const reason = !extensionAvailable ? 'extension_not_available_for_room_license'
         : !roomSessionRegistered ? 'room_session_not_registered'
           : 'invalid_room_license_challenge';
-      status(statusBox.textContent + `\nNo se pudo responder un challenge de licencia de la sala: ${reason}.`);
+      status('No se pudo responder a la solicitud de licencia de la sala: ' + reason + '.', { level: 'ERROR', category: 'DRM', event: 'ROOM_LICENSE_CHALLENGE_FAILED' });
       roomSocketSend({
         type: 'LICENSE_RESPONSE',
         roomCode,
@@ -415,7 +415,7 @@
       const reason = !extensionAvailable ? 'extension_not_available_for_room_resource'
         : !roomSessionRegistered ? 'room_session_not_registered'
           : 'invalid_room_resource_challenge';
-      status(statusBox.textContent + `\nNo se pudo responder un pedido de recurso de la sala: ${reason}.`);
+      status('No se pudo responder a la solicitud de recurso de la sala: ' + reason + '.', { level: 'ERROR', category: 'SALA', event: 'ROOM_RESOURCE_REQUEST_FAILED' });
       roomSocketSend({
         type: 'RESOURCE_RESPONSE',
         roomCode,
@@ -556,7 +556,7 @@
       if (playback.state === 'playing' && video.paused &&
         (extensionAvailable || roomExtensionVerifiedUsers > 0)) {
         void video.play().catch((error) => {
-          status(`La sala pidió reproducir, pero el navegador lo rechazó: ${error?.name || 'Error'}. Pulsa reproducir una vez en B si bloqueó la reproducción automática.`);
+          status(`La reproducción solicitada por la sala fue rechazada por el navegador: ${error?.name || 'Error'}.`, { level: 'WARNING', category: 'REPRODUCCIÓN', event: 'ROOM_AUTOPLAY_REJECTED' });
         });
       }
       else if (playback.state !== 'playing' && !video.paused) video.pause();
@@ -572,18 +572,18 @@
     if (roomExtensionVerifiedUsers > 0) {
       setChatState(`Conectado · ${roomUsers} participante(s)`);
       if (!extensionAvailable && roomMediaAvailable && roomLatestPlayback?.state === 'playing' && video.paused) {
-        status('Participante con extensión verificada conectado. La sesión DRM está disponible; reanudando reproducción…');
+        status('Participante con extensión verificada; sesión DRM disponible. Reanudando reproducción.', { level: 'SUCCESS', category: 'SALA', event: 'DRM_PROVIDER_READY' });
         void video.play().catch(() => { });
       } else if (!extensionAvailable && roomMediaAvailable) {
-        status('Participante con extensión verificada conectado. La sesión DRM está disponible.');
+        status('Participante con extensión verificada; sesión DRM disponible.', { level: 'SUCCESS', category: 'SALA', event: 'DRM_PROVIDER_READY' });
       } else if (!extensionAvailable && !roomMediaAvailable) {
-        status('Hay un participante con extensión verificada. Esperando los medios de reproducción…');
+        status('Participante con extensión verificada; esperando los medios de reproducción.', { category: 'SALA', event: 'WAITING_FOR_MEDIA' });
       }
       return;
     }
     if (!extensionAvailable) {
       setChatState(`Conectado · ${roomUsers} participante(s)`);
-      status('Esperando a que un participante con extensión active la sesión DRM. La reproducción comenzará cuando esté disponible.');
+      status('Esperando a que un participante active la sesión DRM.', { category: 'SALA', event: 'WAITING_FOR_PROVIDER' });
     }
   }
 
@@ -610,7 +610,7 @@
         await restoreSelectionFromRoom(saved);
         await loadRemoteRoomMedia(state, message.serverTime);
       }
-    }).catch((error) => status('No se pudo restaurar la sala: ' + (error?.message || error)));
+    }).catch((error) => status('No se pudo restaurar el estado de la sala: ' + (error?.message || error), { level: 'ERROR', category: 'SALA', event: 'ROOM_RESTORE_FAILED' }));
     if (state.playback) applyRoomPlayback(state.playback, message.serverTime);
   }
 
@@ -688,7 +688,7 @@
         roomRegistrationWaiter.reject(new Error(message.detail || message.code || 'Error registrando sesión.'));
         roomRegistrationWaiter = null;
       }
-      status('Sala: ' + (message.detail || message.code || 'error de WebSocket') + '.');
+      status('El servidor de sala informó un error: ' + (message.detail || message.code || 'error de WebSocket') + '.', { level: 'ERROR', category: 'SALA', event: 'ROOM_SERVER_ERROR' });
     }
   }
 
@@ -701,10 +701,10 @@
     let socket;
     try {
       const endpoint = roomSocketUrl();
-      status(`Conectando al servidor de sala: ${endpoint}`);
+      status('Conexión con el servidor de sala iniciada.', { category: 'CONEXIÓN', event: 'WEBSOCKET_CONNECTING' });
       socket = new WebSocket(endpoint);
     } catch (error) {
-      status(`No se pudo crear el WebSocket de la sala: ${error?.message || error}`);
+      status('No se pudo crear la conexión WebSocket de la sala: ' + (error?.message || error), { level: 'ERROR', category: 'CONEXIÓN', event: 'WEBSOCKET_CREATE_FAILED' });
       setChatState('Error de configuración · revisa el Registro técnico.');
       roomSocketReconnectTimer = window.setTimeout(connectRoomSocket, 5000);
       return;
@@ -730,7 +730,7 @@
       roomSocketConnected = false;
       roomSessionRegistered = false;
       setChatState('Desconectado · intentando reconectar…');
-      status('La conexión WebSocket de la sala se cerró. Se intentará reconectar en 2,5 segundos.');
+      status('Conexión WebSocket cerrada; se intentará reconectar en 2,5 segundos.', { level: 'WARNING', category: 'CONEXIÓN', event: 'WEBSOCKET_CLOSED' });
       if (roomRegistrationWaiter) {
         window.clearTimeout(roomRegistrationWaiter.timer);
         roomRegistrationWaiter.reject(new Error('Se perdió la conexión durante el registro de sesión.'));
@@ -742,7 +742,7 @@
       if (roomSocket === socket) {
         roomSocketConnected = false;
         setChatState('Error de conexión · intentando reconectar…');
-        status('Error de transporte WebSocket. Comprueba que el backend esté activo y que ?ws= apunte a un endpoint WSS válido.');
+        status('Error de transporte WebSocket. Verificar el backend y el endpoint WSS configurado.', { level: 'ERROR', category: 'CONEXIÓN', event: 'WEBSOCKET_ERROR' });
       }
     });
   }
@@ -831,58 +831,108 @@
     });
   }
 
-  function status(message) {
-    statusBox.textContent = message;
-    const lines = String(message).split('\n').map((line) => line.trim()).filter(Boolean);
-    const event = [...lines].reverse().find((line) =>
-      /^(?:Reproducción iniciada|Audio cambiado|Manifiesto cargado|Cargando|Solicitando|Extensión conectada|No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó|Datos locales borrados|Extensión no detectada|Complemento apagado)/i.test(line)
-    ) || lines[0] || 'Preparado para reproducir';
-    const failed = /^(?:No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó|Extensión no detectada|Complemento apagado)/i.test(event);
+  const diagnosticLogs = [];
+  const MAX_DIAGNOSTIC_LOGS = 200;
+  const copyLogsButton = document.querySelector('#copy-logs');
+  function formatLogTime(timestamp) {
+    return new Date(timestamp).toLocaleTimeString('es-UY', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+  }
+  function sanitizeLogText(value) {
+    return String(value)
+      .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]')
+      .replace(/\b(authorization|cookie|set-cookie)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+      .replace(/([?&](?:token|access_token|refresh_token|policy|signature|key|auth|hdnea|expires)=)[^&\s]+/gi, '$1[REDACTED]')
+      .replace(/https?:\/\/[^\s"'<>]+/gi, (value) => {
+        try {
+          const url = new URL(value);
+          if (url.search) url.search = '?[REDACTED]';
+          url.username = '';
+          url.password = '';
+          return url.toString();
+        } catch {
+          return value.split('?')[0] + (value.includes('?') ? '?[REDACTED]' : '');
+        }
+      });
+  }
+  function sanitizeLogDetails(value, depth = 0) {
+    if (depth > 3 || value == null) return null;
+    if (typeof value === 'string') return sanitizeLogText(value);
+    if (typeof value === 'number' || typeof value === 'boolean') return value;
+    if (Array.isArray(value)) return value.slice(0, 20).map((item) => sanitizeLogDetails(item, depth + 1));
+    if (typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).slice(0, 30)
+        .filter(([key]) => !/(?:token|authorization|cookie|secret|challenge|license|manifest|url|credential|bearer)/i.test(key))
+        .map(([key, item]) => [key, sanitizeLogDetails(item, depth + 1)]));
+    }
+    return null;
+  }
+  function appendLog({ level = 'INFO', category = 'SISTEMA', event = 'GENERAL', message = '', details = null } = {}) {
+    const entry = {
+      timestamp: new Date().toISOString(),
+      level,
+      category,
+      event,
+      message: sanitizeLogText(String(message || 'Evento sin descripción').replace(/\s*\n\s*/g, ' · ').trim()),
+      details: details && typeof details === 'object' ? sanitizeLogDetails(details) : null,
+    };
+    diagnosticLogs.push(entry);
+    if (diagnosticLogs.length > MAX_DIAGNOSTIC_LOGS) diagnosticLogs.shift();
+    statusBox.textContent = diagnosticLogs.map((item) =>
+      `[${formatLogTime(item.timestamp)}] [${item.level}] [${item.category}] ${item.message}`
+    ).join('\n');
+    statusBox.scrollTop = statusBox.scrollHeight;
+    const failed = entry.level === 'ERROR';
+    const stateText = entry.message.length > 110 ? `${entry.message.slice(0, 107)}…` : entry.message;
     playbackState.dataset.state = failed ? 'error' : 'normal';
-    playbackState.textContent = /^Reproducción iniciada/i.test(event) ? 'Reproduciendo'
-      : /^Audio cambiado/i.test(event) ? 'Audio actualizado'
-        : /^Extensión conectada/i.test(event) ? 'Extensión conectada'
-          : /^Manifiesto cargado/i.test(event) ? 'Preparado para iniciar'
-            : failed ? (event.length > 110 ? `${event.slice(0, 107)}…` : event)
-              : event.length > 110 ? `${event.slice(0, 107)}…` : event;
+    playbackState.textContent = entry.details?.stateLabel || stateText;
     if (failed && logPanel && !logPanel.open) {
       logPanel.open = true;
       logPanel.dataset.autoOpened = 'true';
     } else if (!failed && logPanel && logPanel.dataset.autoOpened === 'true' &&
-      /^(?:Reproducción iniciada|Audio cambiado)/i.test(event)) {
+      ['PLAYBACK_STARTED', 'AUDIO_CHANGED', 'MANIFEST_READY'].includes(entry.event)) {
       logPanel.open = false;
       delete logPanel.dataset.autoOpened;
     }
+    return entry;
   }
-
-  let focusLossSnapshot = null;
-  function appendFocusDiagnostic(line) {
-    const lines = statusBox.textContent.split('\n').filter(Boolean);
-    lines.push(line);
-    statusBox.textContent = lines.slice(-36).join('\n');
+  function status(message, metadata = {}) {
+    return appendLog({
+      level: metadata.level || 'INFO',
+      category: metadata.category || 'SISTEMA',
+      event: metadata.event || 'GENERAL',
+      message,
+      details: metadata.details || null,
+    });
   }
-  function markFocusLoss(reason) {
-    if (focusLossSnapshot || !video.currentSrc || video.paused || video.ended) return;
-    focusLossSnapshot = { at: Date.now(), time: video.currentTime, reason };
-  }
-  function compareAfterFocusReturns() {
-    if (!focusLossSnapshot || document.hidden || !document.hasFocus()) return;
-    const snapshot = focusLossSnapshot;
-    focusLossSnapshot = null;
-    const elapsed = Math.max(0, (Date.now() - snapshot.at) / 1000);
-    const advanced = Math.max(0, video.currentTime - snapshot.time);
-    const result = advanced >= Math.max(1, elapsed * 0.75)
-      ? 'el video avanzó en segundo plano; el congelamiento apunta a la captura de Discord/ventana'
-      : advanced < 0.5
-        ? 'el tiempo del video no avanzó; el navegador pausó o dejó de alimentar el video'
-        : 'el video avanzó parcialmente; posible throttling o buffering';
-    appendFocusDiagnostic(`Diagnóstico de foco (${snapshot.reason}, ${elapsed.toFixed(1)} s): avanzó ${advanced.toFixed(1)} s; ${result}.`);
-  }
-  window.addEventListener('blur', () => markFocusLoss('ventana desenfocada'));
-  window.addEventListener('focus', compareAfterFocusReturns);
+  copyLogsButton?.addEventListener('click', async () => {
+    const header = [
+      'Watch Party — Registro técnico',
+      `Generado: ${new Date().toISOString()}`,
+      `Eventos incluidos: ${diagnosticLogs.length}`,
+      'Formato: timestamp ISO 8601 · nivel · categoría · evento · mensaje',
+      'Los registros no incluyen credenciales ni datos de licencia.',
+      '',
+    ];
+    const body = diagnosticLogs.map((entry) => {
+      const details = entry.details ? ` · ${JSON.stringify(entry.details)}` : '';
+      return `[${entry.timestamp}] [${entry.level}] [${entry.category}] [${entry.event}] ${entry.message}${details}`;
+    });
+    try {
+      await navigator.clipboard.writeText([...header, ...body].join('\n'));
+      copyLogsButton.textContent = 'Copiado';
+      copyLogsButton.dataset.copyState = 'success';
+      window.setTimeout(() => {
+        copyLogsButton.textContent = 'Copiar registros';
+        delete copyLogsButton.dataset.copyState;
+      }, 1800);
+    } catch {
+      copyLogsButton.textContent = 'No se pudo copiar';
+      copyLogsButton.dataset.copyState = 'error';
+    }
+  });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) markFocusLoss('pestaña oculta');
-    else compareAfterFocusReturns();
     if (document.hidden) void saveProgressCheckpoint(true);
   });
 
@@ -1429,11 +1479,11 @@
         refreshTrackControls();
         if (!applyingTrackPreferences) await applySavedSubtitlePreference();
         if (shouldResume) await video.play();
-        status(statusBox.textContent + `\nAudio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}.`);
+        status('Pista de audio cambiada: ' + versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' }) + '.', { level: 'SUCCESS', category: 'AUDIO', event: 'AUDIO_CHANGED' });
       } catch (error) {
         if (isSignedCloudFrontSegmentRejection(error)) {
           try {
-            status(statusBox.textContent + '\nCloudFront rechazó un segmento firmado. Renovando playback una vez…');
+            status('El CDN rechazó un segmento firmado; se inició una renovación de playback.', { level: 'WARNING', category: 'REPRODUCCIÓN', event: 'CDN_SEGMENT_REJECTED' });
             const refreshed = await bridge(hasRoom ? 'ROOM_SESSION' : 'PLAYBACK', {
               ...(hasRoom ? { roomCode } : {}),
               episodeId: nextId,
@@ -1453,16 +1503,16 @@
             refreshTrackControls();
             if (!applyingTrackPreferences) await applySavedSubtitlePreference();
             if (shouldResume) await video.play();
-            status(statusBox.textContent + `\nAudio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}. URL firmada de CDN renovada tras el 403.`);
+            status('Pista de audio cambiada: ' + versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' }) + '. URL de CDN renovada tras HTTP 403.', { level: 'SUCCESS', category: 'AUDIO', event: 'AUDIO_CHANGED' });
           } catch (refreshError) {
             const originalDetails = Array.isArray(error?.data) ? `\n${shakaFailureDetails(error)}` : '';
-            status(statusBox.textContent + `\nFalló la renovación única del playback: ${refreshError.message}${originalDetails}`);
+            status('Falló la renovación de playback: ' + refreshError.message + originalDetails, { level: 'ERROR', category: 'SESIÓN', event: 'PLAYBACK_REFRESH_FAILED' });
             refreshTrackControls();
           }
           return;
         }
         const details = Array.isArray(error?.data) ? `\n${shakaFailureDetails(error)}` : '';
-        status(statusBox.textContent + `\nNo se pudo cambiar de versión de audio: ${error.message}${details}`);
+        status('No se pudo cambiar la versión de audio: ' + error.message + details, { level: 'ERROR', category: 'AUDIO', event: 'AUDIO_SWITCH_FAILED' });
         refreshTrackControls();
       } finally { audioSelect.disabled = false; audioSwitching = false; }
       return;
@@ -1795,10 +1845,10 @@
       if (reason) status(hasRoom
         ? (roomExtensionVerifiedUsers > 0
           ? (roomMediaAvailable
-            ? 'Modo espectador. Medios compartidos disponibles; el relay DRM lo proporciona otro participante.'
-            : 'Extensión remota verificada. Esperando que el proveedor publique el manifiesto de reproducción…')
-          : 'Esperando a que un participante de esta sala active la extensión para compartir los medios.')
-        : reason);
+            ? 'Modo espectador activo. Medios compartidos disponibles; el relay DRM corresponde a otro participante.'
+            : 'Extensión remota verificada. Esperando la publicación del manifiesto de reproducción.')
+          : 'Esperando la activación de la extensión por un participante de la sala.')
+        : reason, { category: 'EXTENSIÓN', event: 'EXTENSION_AVAILABILITY' });
       return;
     }
     seasonPicker.disabled = seasonPicker.options.length <= 1;
@@ -1830,7 +1880,7 @@
     if (!result) return false;
     status(result.connected
       ? `Sesión local disponible. Vigencia estimada: ${result.expiresInSeconds} s.`
-      : 'No hay una sesión local vigente. Se comprobará al solicitar un episodio.');
+      : 'No hay una sesión local vigente; se comprobará al solicitar un episodio.', { level: result.connected ? 'SUCCESS' : 'INFO', category: 'SESIÓN', event: 'LOCAL_SESSION_CHECK' });
     return true;
   }
   setExtensionAvailability(false);
@@ -1909,11 +1959,11 @@
     if (!items) {
       if (!(await ensureExtensionReady())) return;
       closeSearchResults();
-      if (!restore) status(`Buscando temporadas de «${series.title}»…`);
+      if (!restore) status(`Búsqueda de temporadas iniciada para «${series.title}».`, { category: 'CATÁLOGO', event: 'SEASONS_SEARCH_STARTED' });
       const result = await bridge('CATALOG_SEASONS', { seriesId: series.id, locale: 'es-419' }, 20000);
       if (!result.ok) {
         if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
-        else if (!restore) status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`);
+        else if (!restore) status(`No se pudieron obtener las temporadas de «${series.title}»: ${result.reason || result.status || 'error'}.`, { level: 'ERROR', category: 'CATÁLOGO', event: 'SEASONS_SEARCH_FAILED' });
         return;
       }
       items = result.items;
@@ -1940,7 +1990,7 @@
       await loadSeasonEpisodes(items[0].id, restore?.episodeId || '', Boolean(restore), restore?.episodesBySeason?.[items[0].id] || null);
     }
     saveRoomState();
-    if (!restore) status(items.length ? `«${series.title}»: ${items.length} temporadas disponibles.` : `Crunchyroll no devolvió temporadas para «${series.title}».`);
+    if (!restore) status(items.length ? `Se encontraron ${items.length} temporadas para «${series.title}».` : `Crunchyroll no devolvió temporadas para «${series.title}».`, { level: items.length ? 'SUCCESS' : 'WARNING', category: 'CATÁLOGO', event: items.length ? 'SEASONS_LOADED' : 'SEASONS_EMPTY' });
   }
 
   async function loadSeasonEpisodes(seasonId, restoreEpisodeId = '', quiet = false, cachedList = null) {
@@ -1956,7 +2006,7 @@
       if (!result.ok) {
         seasonPicker.value = currentSeasonId || '';
         if (result.reason === 'extension_disabled') setExtensionAvailability(false, 'Complemento apagado. Enciéndelo desde su popup para usar el reproductor.');
-        else if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`);
+        else if (!quiet) status(`No se pudieron obtener los episodios (${result.reason || result.status || 'error'}).`, { level: 'ERROR', category: 'CATÁLOGO', event: 'EPISODES_LOAD_FAILED' });
         return;
       }
       items = result.items.map((episode, index) => ({ id: episode.id, number: episode.number || index + 1 }));
@@ -1975,7 +2025,7 @@
     }
     renderEpisodeNumbers();
     saveRoomState();
-    if (!quiet) status(`${items.length} episodios disponibles en esta temporada.`);
+    if (!quiet) status(`${items.length} episodios disponibles en esta temporada.`, { level: 'SUCCESS', category: 'CATÁLOGO', event: 'EPISODES_LOADED' });
   }
 
   episodeInput.addEventListener('input', () => {
@@ -2020,7 +2070,7 @@
       return;
     }
     if (!/^[A-Z0-9]{8,16}$/.test(requestedEpisodeId)) {
-      status('No parece un ID de episodio válido. Busca el anime en el header o pega su ID de Crunchyroll.');
+      status('El identificador de episodio no tiene un formato válido.', { level: 'WARNING', category: 'SISTEMA', event: 'INVALID_EPISODE_ID' });
       return;
     }
     if (!(await ensureExtensionReady())) {
@@ -2036,7 +2086,7 @@
     lastLicenseFormat = 'todavía no recibida';
     const episodeId = requestedEpisodeId;
     try {
-      status('Solicitando acceso al episodio mediante la extensión…');
+      status('Solicitud de acceso al episodio enviada a la extensión.', { category: 'SESIÓN', event: 'PLAYBACK_ACCESS_REQUESTED' });
       const playback = await bridge('ROOM_SESSION', {
         roomCode,
         episodeId,
@@ -2056,16 +2106,16 @@
             : `\nCrunchyroll está limitando las solicitudes. No vuelvas a intentar login ni playback por ahora. Espera${playback.retryAfter ? ` ${playback.retryAfter} s` : ' al menos 15 minutos'}; el bridge detendrá nuevos intentos localmente durante ese intervalo. Las sesiones antiguas pueden expirar en el servidor.`
           : '';
         const authHint = playback.reason === 'auto_refresh_failed'
-          ? '\nLa pestaña oficial no emitió un bearer nuevo. Comprueba que sigues conectado a Crunchyroll en este perfil de Firefox; después pulsa Reproducir.'
+          ? '\nLa pestaña oficial no emitió un bearer nuevo. Verificar que la sesión de Crunchyroll siga activa en este perfil de Firefox y reiniciar la reproducción.'
           : playback.reason === 'auto_refresh_cooldown'
             ? '\nLa renovación automática falló recientemente. La extensión volverá a intentarla después de dos minutos.'
             : playback.reason === 'direct_refresh_rate_limited'
               ? '\nCrunchyroll limitó la renovación directa. La extensión no enviará más solicitudes de renovación durante 15 minutos.' : '';
         const extensionHint = playback.reason === 'extension_disabled'
-          ? '\nEnciende el complemento desde su popup para reproducir.' : '';
+          ? '\nLa extensión debe estar habilitada desde su menú para iniciar la reproducción.' : '';
         const playbackBusyHint = playback.reason === 'playback_request_in_progress'
           ? '\nYa hay una solicitud de playback en curso en otra pestaña de este perfil. Espera a que termine antes de iniciar otra.' : '';
-        status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}).${playback.upstreamMessage ? ` ${playback.upstreamMessage}.` : ''}\nMotivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}${extensionHint}${playbackBusyHint}`);
+        status(`No se pudo obtener acceso al episodio (HTTP ${playback.status ?? 'sin respuesta'}${playback.upstreamCode ? `, código ${playback.upstreamCode}` : ''}). ${playback.upstreamMessage || ''} Motivo: ${playback.reason || 'respuesta no autorizada o inesperada'}${limitHint}${authHint}${extensionHint}${playbackBusyHint}`, { level: 'ERROR', category: 'SESIÓN', event: 'PLAYBACK_ACCESS_FAILED' });
         return;
       }
       const manifest = findManifest(playback.data);
@@ -2074,7 +2124,7 @@
           episodePicker.value = currentEpisodeId;
           renderEpisodeNumbers();
         }
-        status(`Crunchyroll respondió HTTP ${playback.status} pero no entregó un manifiesto válido.`);
+        status(`Crunchyroll respondió HTTP ${playback.status}, pero no entregó un manifiesto válido.`, { level: 'ERROR', category: 'MANIFIESTO', event: 'MANIFEST_MISSING' });
         return;
       }
       if (!window.shaka || !shaka.Player.isBrowserSupported()) {
@@ -2082,13 +2132,13 @@
           episodePicker.value = currentEpisodeId;
           renderEpisodeNumbers();
         }
-        status('Este navegador no expone soporte Shaka/EME compatible.');
+        status('El navegador no expone compatibilidad con Shaka/EME.', { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'BROWSER_EME_UNSUPPORTED' });
         return;
       }
       try {
         await registerRoomSession(playback.sessionKey);
       } catch (registrationError) {
-        status('La sesión de playback está lista, pero el relay de sala no quedó verificado: ' + registrationError.message);
+        status('La sesión de playback está lista, pero el relay de sala no fue verificado: ' + registrationError.message, { level: 'WARNING', category: 'SALA', event: 'ROOM_RELAY_UNVERIFIED' });
       }
       roomManifestDescriptor = null;
       roomMediaAvailable = false;
@@ -2110,7 +2160,7 @@
       audioVersions = playback.versions || [];
       subtitleCatalog = playback.subtitles || [];
       cleanupExternalTracks();
-      status(`Crunchyroll respondió HTTP ${playback.status} y entregó el manifiesto del video.\nOpciones encontradas: ${audioVersions.length} versiones de audio y ${subtitleCatalog.length} pistas externas de subtítulos. La extensión conserva el token necesario para la licencia.${playback.refreshMethod ? ` La sesión se renovó ${playback.refreshMethod === 'direct' ? 'directamente' : 'desde la página oficial'}.` : ''}`);
+      status(`Manifiesto recibido correctamente (HTTP ${playback.status}).`, { level: 'SUCCESS', category: 'MANIFIESTO', event: 'MANIFEST_RECEIVED', details: { audioVersions: audioVersions.length, externalSubtitleTracks: subtitleCatalog.length, sessionRefreshMethod: playback.refreshMethod || 'none' } });
 
       if (qualityMonitorTimer) { clearInterval(qualityMonitorTimer); qualityMonitorTimer = 0; }
       qualityMode = 'max';
@@ -2171,10 +2221,10 @@
       player.addEventListener('error', (event) => {
         const error = event.detail || {};
         const licenseInfo = error.code === 6008 ? `\nFormato de respuesta de licencia recibido: ${lastLicenseFormat}.` : '';
-        status(statusBox.textContent + `\nShaka error ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}).\n${shakaFailureDetails(error)}${licenseInfo}`);
+        status(`Error de Shaka ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}). ${shakaFailureDetails(error)}${licenseInfo}`, { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'SHAKA_ERROR', details: { code: error.code ?? null, category: error.category ?? null } });
       });
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
-      status(statusBox.textContent + '\nCargando los primeros fragmentos de video y audio…');
+      status('Carga de los primeros fragmentos de video y audio iniciada.', { category: 'REPRODUCCIÓN', event: 'SEGMENTS_LOADING' });
       progressTrackingEnabled = false;
       await player.load(manifest);
       roomPlaybackLoaded = true;
@@ -2193,21 +2243,21 @@
       await applySavedSubtitlePreference();
       refreshTrackControls();
       qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
-      status(statusBox.textContent + '\nManifiesto cargado. El video está preparado; pulsa reproducir si Firefox pide una acción.');
+      status('Manifiesto cargado; medios preparados para reproducir.', { level: 'SUCCESS', category: 'MANIFIESTO', event: 'MANIFEST_READY' });
       currentPhase = 'inicio de reproducción / EME / licencia';
       try {
         await video.play();
       } catch (playError) {
         if (playError?.name !== 'NotAllowedError') throw playError;
-        status(statusBox.textContent + '\nEl episodio está cargado. Pulsa reproducir para iniciar el video.');
+        status('Episodio cargado; reproducción pendiente de inicio.', { level: 'SUCCESS', category: 'REPRODUCCIÓN', event: 'MEDIA_READY' });
       }
       refreshQualityControls();
-      if (!video.paused) status(statusBox.textContent + `\nReproducción iniciada.${video.videoWidth && video.videoHeight ? ` Imagen actual: ${video.videoWidth}×${video.videoHeight}.` : ''}${licenseResponses ? ' La licencia Widevine respondió correctamente.' : ''}`);
+      if (!video.paused) { status(`Reproducción iniciada.${video.videoWidth && video.videoHeight ? ` Resolución: ${video.videoWidth}×${video.videoHeight}.` : ''}`, { level: 'SUCCESS', category: 'REPRODUCCIÓN', event: 'PLAYBACK_STARTED' }); if (licenseResponses) status('Licencia Widevine recibida correctamente.', { level: 'SUCCESS', category: 'DRM', event: 'LICENSE_RECEIVED' }); }
     } catch (error) {
       progressTrackingEnabled = true;
       const hasShakaRequest = Number.isFinite(error?.code) || Array.isArray(error?.data);
       const requestDetails = hasShakaRequest ? `\n${shakaFailureDetails(error)}` : '';
-      status(`Falló la reproducción.\n${error.name || 'Error'}: ${error.message || 'sin detalle'}\nFase actual: ${currentPhase}.${requestDetails}`);
+      status(`Falló la reproducción. ${error.name || 'Error'}: ${error.message || 'sin detalle'}. Fase actual: ${currentPhase}. ${requestDetails}`, { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'PLAYBACK_FAILED', details: { phase: currentPhase, errorName: error.name || 'Error' } });
     } finally {
       startButton.disabled = !extensionAvailable && !roomMediaAvailable;
     }
@@ -2275,7 +2325,7 @@
     if (!window.shaka || !shaka.Player.isBrowserSupported()) {
       status(window.watchpartyShakaError
         ? `No se pudo cargar Shaka: ${window.watchpartyShakaError.message}`
-        : 'El navegador no ofrece soporte Shaka/EME para reproducir los medios compartidos.');
+        : 'El navegador no ofrece compatibilidad con Shaka/EME para reproducir los medios compartidos.', { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'ROOM_PLAYER_UNSUPPORTED' });
       return;
     }
     roomManifestDescriptor = descriptor;
@@ -2332,8 +2382,7 @@
     });
     player.addEventListener('error', (event) => {
       const error = event.detail || {};
-      status(statusBox.textContent + '\nShaka error ' + (error.code ?? 'desconocido') +
-        ' (categoría ' + (error.category ?? 'desconocida') + ').\n' + shakaFailureDetails(error));
+      status('Error de Shaka ' + (error.code ?? 'desconocido') + ' (categoría ' + (error.category ?? 'desconocida') + '). ' + shakaFailureDetails(error), { level: 'ERROR', category: 'REPRODUCCIÓN', event: 'SHAKA_ERROR', details: { code: error.code ?? null, category: error.category ?? null } });
     });
     await player.load(roomPlaybackManifest);
     roomPlaybackLoaded = true;
@@ -2350,9 +2399,9 @@
     if (trackPreferences.subtitlesEnabled === true) await applySavedSubtitlePreference();
     qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
     if (roomExtensionVerifiedUsers > 0) {
-      status('Medios recibidos. Participante con extensión verificada disponible para el relay DRM.');
+      status('Medios recibidos. Participante con extensión verificada disponible para el relay DRM.', { level: 'SUCCESS', category: 'SALA', event: 'ROOM_MEDIA_RECEIVED' });
     } else {
-      status('Medios recibidos. Esperando a que un participante con extensión active la sesión DRM.');
+      status('Medios recibidos. Esperando la activación de la sesión DRM por un participante.', { category: 'SALA', event: 'WAITING_FOR_PROVIDER' });
     }
   }
 
