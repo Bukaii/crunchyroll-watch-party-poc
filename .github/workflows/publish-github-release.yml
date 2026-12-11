@@ -215,7 +215,7 @@ jobs:
               files: visible,
               commits: uniqueCommits
             }));
-            NODE
+          NODE
 
             CHANGE_FILES="$(jq -r '.files[] | "- \(.status) \(.path)"' "$CHANGES_JSON")"
             CHANGE_COMMITS="$(jq -r '.commits[] | "- \(.)"' "$CHANGES_JSON")"
