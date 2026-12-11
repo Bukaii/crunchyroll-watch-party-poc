@@ -373,7 +373,7 @@
       const reason = !extensionAvailable ? 'extension_not_available_for_room_license'
         : !roomSessionRegistered ? 'room_session_not_registered'
           : 'invalid_room_license_challenge';
-      status(statusBox.textContent + `\nNo se pudo responder un challenge de licencia de la sala: ${reason}.`);
+      status(`No se pudo responder un challenge de licencia de la sala: ${reason}.`);
       roomSocketSend({
         type: 'LICENSE_RESPONSE',
         roomCode,
@@ -415,7 +415,7 @@
       const reason = !extensionAvailable ? 'extension_not_available_for_room_resource'
         : !roomSessionRegistered ? 'room_session_not_registered'
           : 'invalid_room_resource_challenge';
-      status(statusBox.textContent + `\nNo se pudo responder un pedido de recurso de la sala: ${reason}.`);
+      status(`No se pudo responder un pedido de recurso de la sala: ${reason}.`);
       roomSocketSend({
         type: 'RESOURCE_RESPONSE',
         roomCode,
@@ -572,18 +572,18 @@
     if (roomExtensionVerifiedUsers > 0) {
       setChatState(`Conectado · ${roomUsers} participante(s)`);
       if (!extensionAvailable && roomMediaAvailable && roomLatestPlayback?.state === 'playing' && video.paused) {
-        status('Participante con extensión verificada conectado. La sesión DRM está disponible; reanudando reproducción…');
+        status('Participante con extensión verificada; sesión DRM disponible. Reanudando reproducción.', { level: 'SUCCESS', category: 'SALA', event: 'DRM_PROVIDER_READY' });
         void video.play().catch(() => { });
       } else if (!extensionAvailable && roomMediaAvailable) {
-        status('Participante con extensión verificada conectado. La sesión DRM está disponible.');
+        status('Participante con extensión verificada; sesión DRM disponible.', { level: 'SUCCESS', category: 'SALA', event: 'DRM_PROVIDER_READY' });
       } else if (!extensionAvailable && !roomMediaAvailable) {
-        status('Hay un participante con extensión verificada. Esperando los medios de reproducción…');
+        status('Participante con extensión verificada; esperando los medios de reproducción.', { category: 'SALA', event: 'WAITING_FOR_MEDIA' });
       }
       return;
     }
     if (!extensionAvailable) {
       setChatState(`Conectado · ${roomUsers} participante(s)`);
-      status('Esperando a que un participante con extensión active la sesión DRM. La reproducción comenzará cuando esté disponible.');
+      status('Esperando a que un participante active la sesión DRM.', { category: 'SALA', event: 'WAITING_FOR_PROVIDER' });
     }
   }
 
@@ -730,7 +730,7 @@
       roomSocketConnected = false;
       roomSessionRegistered = false;
       setChatState('Desconectado · intentando reconectar…');
-      status('La conexión WebSocket de la sala se cerró. Se intentará reconectar en 2,5 segundos.');
+      status('Conexión WebSocket cerrada; se intentará reconectar en 2,5 segundos.', { level: 'WARNING', category: 'CONEXIÓN', event: 'WEBSOCKET_CLOSED' });
       if (roomRegistrationWaiter) {
         window.clearTimeout(roomRegistrationWaiter.timer);
         roomRegistrationWaiter.reject(new Error('Se perdió la conexión durante el registro de sesión.'));
@@ -742,7 +742,7 @@
       if (roomSocket === socket) {
         roomSocketConnected = false;
         setChatState('Error de conexión · intentando reconectar…');
-        status('Error de transporte WebSocket. Comprueba que el backend esté activo y que ?ws= apunte a un endpoint WSS válido.');
+        status('Error de transporte WebSocket. Verificar el backend y el endpoint WSS configurado.', { level: 'ERROR', category: 'CONEXIÓN', event: 'WEBSOCKET_ERROR' });
       }
     });
   }
@@ -831,58 +831,79 @@
     });
   }
 
-  function status(message) {
-    statusBox.textContent = message;
-    const lines = String(message).split('\n').map((line) => line.trim()).filter(Boolean);
-    const event = [...lines].reverse().find((line) =>
-      /^(?:Reproducción iniciada|Audio cambiado|Manifiesto cargado|Cargando|Solicitando|Extensión conectada|No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó|Datos locales borrados|Extensión no detectada|Complemento apagado)/i.test(line)
-    ) || lines[0] || 'Preparado para reproducir';
-    const failed = /^(?:No se pudo|No respondió|Falló|Playback falló|Error|Shaka error|CloudFront rechazó|Extensión no detectada|Complemento apagado)/i.test(event);
+  const diagnosticLogs = [];
+  const MAX_DIAGNOSTIC_LOGS = 200;
+  const copyLogsButton = document.querySelector('#copy-logs');
+  function formatLogTime(timestamp) {
+    return new Date(timestamp).toLocaleTimeString('es-UY', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+  }
+  function appendLog({ level = 'INFO', category = 'SISTEMA', event = 'GENERAL', message = '', details = null } = {}) {
+    const entry = {
+      timestamp: new Date().toISOString(),
+      level,
+      category,
+      event,
+      message: String(message || 'Evento sin descripción').replace(/\s*\n\s*/g, ' · ').trim(),
+      details: details && typeof details === 'object' ? details : null,
+    };
+    diagnosticLogs.push(entry);
+    if (diagnosticLogs.length > MAX_DIAGNOSTIC_LOGS) diagnosticLogs.shift();
+    statusBox.textContent = diagnosticLogs.map((item) =>
+      `[${formatLogTime(item.timestamp)}] [${item.level}] [${item.category}] ${item.message}`
+    ).join('\n');
+    statusBox.scrollTop = statusBox.scrollHeight;
+    const failed = entry.level === 'ERROR';
+    const stateText = entry.message.length > 110 ? `${entry.message.slice(0, 107)}…` : entry.message;
     playbackState.dataset.state = failed ? 'error' : 'normal';
-    playbackState.textContent = /^Reproducción iniciada/i.test(event) ? 'Reproduciendo'
-      : /^Audio cambiado/i.test(event) ? 'Audio actualizado'
-        : /^Extensión conectada/i.test(event) ? 'Extensión conectada'
-          : /^Manifiesto cargado/i.test(event) ? 'Preparado para iniciar'
-            : failed ? (event.length > 110 ? `${event.slice(0, 107)}…` : event)
-              : event.length > 110 ? `${event.slice(0, 107)}…` : event;
+    playbackState.textContent = entry.details?.stateLabel || stateText;
     if (failed && logPanel && !logPanel.open) {
       logPanel.open = true;
       logPanel.dataset.autoOpened = 'true';
     } else if (!failed && logPanel && logPanel.dataset.autoOpened === 'true' &&
-      /^(?:Reproducción iniciada|Audio cambiado)/i.test(event)) {
+      ['PLAYBACK_STARTED', 'AUDIO_CHANGED', 'MANIFEST_READY'].includes(entry.event)) {
       logPanel.open = false;
       delete logPanel.dataset.autoOpened;
     }
+    return entry;
   }
-
-  let focusLossSnapshot = null;
-  function appendFocusDiagnostic(line) {
-    const lines = statusBox.textContent.split('\n').filter(Boolean);
-    lines.push(line);
-    statusBox.textContent = lines.slice(-36).join('\n');
+  function status(message, metadata = {}) {
+    return appendLog({
+      level: metadata.level || 'INFO',
+      category: metadata.category || 'SISTEMA',
+      event: metadata.event || 'GENERAL',
+      message,
+      details: metadata.details || null,
+    });
   }
-  function markFocusLoss(reason) {
-    if (focusLossSnapshot || !video.currentSrc || video.paused || video.ended) return;
-    focusLossSnapshot = { at: Date.now(), time: video.currentTime, reason };
-  }
-  function compareAfterFocusReturns() {
-    if (!focusLossSnapshot || document.hidden || !document.hasFocus()) return;
-    const snapshot = focusLossSnapshot;
-    focusLossSnapshot = null;
-    const elapsed = Math.max(0, (Date.now() - snapshot.at) / 1000);
-    const advanced = Math.max(0, video.currentTime - snapshot.time);
-    const result = advanced >= Math.max(1, elapsed * 0.75)
-      ? 'el video avanzó en segundo plano; el congelamiento apunta a la captura de Discord/ventana'
-      : advanced < 0.5
-        ? 'el tiempo del video no avanzó; el navegador pausó o dejó de alimentar el video'
-        : 'el video avanzó parcialmente; posible throttling o buffering';
-    appendFocusDiagnostic(`Diagnóstico de foco (${snapshot.reason}, ${elapsed.toFixed(1)} s): avanzó ${advanced.toFixed(1)} s; ${result}.`);
-  }
-  window.addEventListener('blur', () => markFocusLoss('ventana desenfocada'));
-  window.addEventListener('focus', compareAfterFocusReturns);
+  copyLogsButton?.addEventListener('click', async () => {
+    const header = [
+      'Watch Party — Registro técnico',
+      `Generado: ${new Date().toISOString()}`,
+      `Eventos incluidos: ${diagnosticLogs.length}`,
+      'Formato: timestamp ISO 8601 · nivel · categoría · evento · mensaje',
+      'Los registros no incluyen credenciales ni datos de licencia.',
+      '',
+    ];
+    const body = diagnosticLogs.map((entry) => {
+      const details = entry.details ? ` · ${JSON.stringify(entry.details)}` : '';
+      return `[${entry.timestamp}] [${entry.level}] [${entry.category}] [${entry.event}] ${entry.message}${details}`;
+    });
+    try {
+      await navigator.clipboard.writeText([...header, ...body].join('\n'));
+      copyLogsButton.textContent = 'Copiado';
+      copyLogsButton.dataset.copyState = 'success';
+      window.setTimeout(() => {
+        copyLogsButton.textContent = 'Copiar registros';
+        delete copyLogsButton.dataset.copyState;
+      }, 1800);
+    } catch {
+      copyLogsButton.textContent = 'No se pudo copiar';
+      copyLogsButton.dataset.copyState = 'error';
+    }
+  });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) markFocusLoss('pestaña oculta');
-    else compareAfterFocusReturns();
     if (document.hidden) void saveProgressCheckpoint(true);
   });
 
@@ -1429,11 +1450,11 @@
         refreshTrackControls();
         if (!applyingTrackPreferences) await applySavedSubtitlePreference();
         if (shouldResume) await video.play();
-        status(statusBox.textContent + `\nAudio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}.`);
+        status(`Audio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}.`);
       } catch (error) {
         if (isSignedCloudFrontSegmentRejection(error)) {
           try {
-            status(statusBox.textContent + '\nCloudFront rechazó un segmento firmado. Renovando playback una vez…');
+            status('CloudFront rechazó un segmento firmado. Renovando playback una vez…');
             const refreshed = await bridge(hasRoom ? 'ROOM_SESSION' : 'PLAYBACK', {
               ...(hasRoom ? { roomCode } : {}),
               episodeId: nextId,
@@ -1453,16 +1474,16 @@
             refreshTrackControls();
             if (!applyingTrackPreferences) await applySavedSubtitlePreference();
             if (shouldResume) await video.play();
-            status(statusBox.textContent + `\nAudio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}. URL firmada de CDN renovada tras el 403.`);
+            status(`Audio cambiado: ${versionLabel(audioVersions.find((x) => x.id === currentEpisodeId) || { audioLocale: 'und' })}. URL firmada de CDN renovada tras el 403.`);
           } catch (refreshError) {
             const originalDetails = Array.isArray(error?.data) ? `\n${shakaFailureDetails(error)}` : '';
-            status(statusBox.textContent + `\nFalló la renovación única del playback: ${refreshError.message}${originalDetails}`);
+            status(`Falló la renovación única del playback: ${refreshError.message}${originalDetails}`);
             refreshTrackControls();
           }
           return;
         }
         const details = Array.isArray(error?.data) ? `\n${shakaFailureDetails(error)}` : '';
-        status(statusBox.textContent + `\nNo se pudo cambiar de versión de audio: ${error.message}${details}`);
+        status(`No se pudo cambiar de versión de audio: ${error.message}${details}`);
         refreshTrackControls();
       } finally { audioSelect.disabled = false; audioSwitching = false; }
       return;
@@ -2171,10 +2192,10 @@
       player.addEventListener('error', (event) => {
         const error = event.detail || {};
         const licenseInfo = error.code === 6008 ? `\nFormato de respuesta de licencia recibido: ${lastLicenseFormat}.` : '';
-        status(statusBox.textContent + `\nShaka error ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}).\n${shakaFailureDetails(error)}${licenseInfo}`);
+        status(`Shaka error ${error.code ?? 'desconocido'} (categoría ${error.category ?? 'desconocida'}).\n${shakaFailureDetails(error)}${licenseInfo}`);
       });
       currentPhase = 'carga del manifiesto, segmentos o licencia inicial';
-      status(statusBox.textContent + '\nCargando los primeros fragmentos de video y audio…');
+      status('Cargando los primeros fragmentos de video y audio…');
       progressTrackingEnabled = false;
       await player.load(manifest);
       roomPlaybackLoaded = true;
@@ -2193,16 +2214,16 @@
       await applySavedSubtitlePreference();
       refreshTrackControls();
       qualityMonitorTimer = window.setInterval(refreshQualityControls, 1000);
-      status(statusBox.textContent + '\nManifiesto cargado. El video está preparado; pulsa reproducir si Firefox pide una acción.');
+      status('Manifiesto cargado. El video está preparado; pulsa reproducir si Firefox pide una acción.');
       currentPhase = 'inicio de reproducción / EME / licencia';
       try {
         await video.play();
       } catch (playError) {
         if (playError?.name !== 'NotAllowedError') throw playError;
-        status(statusBox.textContent + '\nEl episodio está cargado. Pulsa reproducir para iniciar el video.');
+        status('El episodio está cargado. Pulsa reproducir para iniciar el video.');
       }
       refreshQualityControls();
-      if (!video.paused) status(statusBox.textContent + `\nReproducción iniciada.${video.videoWidth && video.videoHeight ? ` Imagen actual: ${video.videoWidth}×${video.videoHeight}.` : ''}${licenseResponses ? ' La licencia Widevine respondió correctamente.' : ''}`);
+      if (!video.paused) status(`Reproducción iniciada.${video.videoWidth && video.videoHeight ? ` Imagen actual: ${video.videoWidth}×${video.videoHeight}.` : ''}${licenseResponses ? ' La licencia Widevine respondió correctamente.' : ''}`);
     } catch (error) {
       progressTrackingEnabled = true;
       const hasShakaRequest = Number.isFinite(error?.code) || Array.isArray(error?.data);
@@ -2332,7 +2353,7 @@
     });
     player.addEventListener('error', (event) => {
       const error = event.detail || {};
-      status(statusBox.textContent + '\nShaka error ' + (error.code ?? 'desconocido') +
+      status('Shaka error ' + (error.code ?? 'desconocido') +
         ' (categoría ' + (error.category ?? 'desconocida') + ').\n' + shakaFailureDetails(error));
     });
     await player.load(roomPlaybackManifest);
