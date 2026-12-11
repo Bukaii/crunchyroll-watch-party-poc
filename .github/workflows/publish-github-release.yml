@@ -174,7 +174,7 @@ jobs:
           if [[ "$http_code" == "200" ]]; then
             RELEASE_ID="$(jq -r '.id' "$release_json")"
             existing_assets="$(jq -r '.assets[].name' "$release_json")"
-            if printf '%s\\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
+            if printf '%s\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
               echo "La publicación $TAG ya contiene $ASSET_NAME."
               echo "::endgroup::"
               continue
