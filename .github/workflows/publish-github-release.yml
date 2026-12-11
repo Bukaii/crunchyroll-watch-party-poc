@@ -126,6 +126,10 @@ jobs:
                 echo "::error::La etiqueta $TAG apunta a $existing_target, pero la versión se introdujo en $VERSION_COMMIT."
                 exit 1
               fi
+            else
+              git tag "$TAG" "$VERSION_COMMIT"
+              git push origin "refs/tags/$TAG"
+              echo "Se creó la etiqueta $TAG sobre el commit de la versión."
             fi
 
             curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
@@ -188,7 +192,7 @@ jobs:
 
           if [[ -z "$RELEASE_ID" ]]; then
             release_body="$(cat "$NOTES_FILE")"
-            release_response="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$VERSION_COMMIT" -f name="Crunchyroll Watch Party Bridge $TAG" -f body="$release_body")"
+            release_response="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Crunchyroll Watch Party Bridge $TAG" -f body="$release_body")"
             RELEASE_ID="$(jq -r '.id' <<< "$release_response")"
             if [[ -z "$RELEASE_ID" || "$RELEASE_ID" == "null" ]]; then
               echo "::error::GitHub no devolvió el ID de la publicación $TAG."
