@@ -156,41 +156,60 @@ jobs:
             NOTES_JSON="$RUNNER_TEMP/notes-$VERSION.json"
             NOTES_FILE="$RUNNER_TEMP/release-$VERSION.md"
 
-            gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-              -f tag_name="$TAG" \
-              -f target_commitish="$VERSION_COMMIT" \
-              > "$NOTES_JSON"
-
-            cat > "$NOTES_FILE" <<EOF
+            NOTES_FILE="$RUNNER_TEMP/release-$VERSION.md"
+          CHANGES="$(git log -1 --format='%s (%h)' "$VERSION_COMMIT")"
+          cat > "$NOTES_FILE" <<EOF
           ## Descargas
 
-          - **Firefox:** [Descargar $ASSET_NAME](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET_NAME)
+          - **Firefox:** descarga el archivo $ASSET_NAME desde los recursos adjuntos a esta publicación.
 
           ## Información
 
-          - **Versión:** \`$VERSION\`
-          - **Paquete:** extensión firmada y aprobada por Mozilla Add-ons.
-          - **Instalación:** descarga el archivo \`.xpi\` y ábrelo con Firefox.
-          - **SHA-256:** \`$SHA256\`
+          - Versión: $VERSION
+          - Paquete: extensión firmada y aprobada por Mozilla Add-ons.
+          - Instalación: descarga el archivo .xpi y ábrelo con Firefox.
+          - SHA-256: $SHA256
 
-          [Ver versión en Mozilla Add-ons]($AMO_PAGE_URL)
+          Ver versión en Mozilla Add-ons: $AMO_PAGE_URL
 
           ## Cambios
 
-          $(jq -r '.body // "Consulta los cambios incluidos en esta versión."' "$NOTES_JSON")
+          $CHANGES
           EOF
 
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" "$XPI_PATH#Firefox (.xpi)"
-              echo "Se completó el recurso faltante de $TAG."
-            else
-              gh release create "$TAG" "$XPI_PATH#Firefox (.xpi)" \
-                --title "Crunchyroll Watch Party Bridge $TAG" \
-                --notes-file "$NOTES_FILE" \
-                --target "$VERSION_COMMIT"
-              echo "Se creó $TAG desde el commit exacto de la versión."
+          release_json="$RUNNER_TEMP/release-$VERSION.json"
+          http_code="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 90 --output "$release_json" --write-out '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG")"
+
+          if [[ "$http_code" == "200" ]]; then
+            RELEASE_ID="$(jq -r '.id' "$release_json")"
+            existing_assets="$(jq -r '.assets[].name' "$release_json")"
+            if printf '%s\\n' "$existing_assets" | grep -Fxq "$ASSET_NAME"; then
+              echo "La publicación $TAG ya contiene $ASSET_NAME."
+              echo "::endgroup::"
+              continue
             fi
-            echo "::endgroup::"
+          elif [[ "$http_code" == "404" ]]; then
+            RELEASE_ID=""
+          else
+            echo "::error::No se pudo consultar la publicación $TAG (HTTP $http_code)."
+            exit 1
+          fi
+
+          if [[ -z "$RELEASE_ID" ]]; then
+            release_body="$(cat "$NOTES_FILE")"
+            release_response="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$VERSION_COMMIT" -f name="Crunchyroll Watch Party Bridge $TAG" -f body="$release_body")"
+            RELEASE_ID="$(jq -r '.id' <<< "$release_response")"
+            if [[ -z "$RELEASE_ID" || "$RELEASE_ID" == "null" ]]; then
+              echo "::error::GitHub no devolvió el ID de la publicación $TAG."
+              exit 1
+            fi
+            echo "Se creó $TAG desde el commit exacto de la versión."
+          fi
+
+          curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 120 --request POST --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" --header "Content-Type: application/octet-stream" --data-binary "@$XPI_PATH" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$ASSET_NAME&label=Firefox%20(.xpi)" --output "$RUNNER_TEMP/upload-$VERSION.json"
+
+          echo "Se publicó el XPI de $VERSION en $TAG."
+          echo "::endgroup::"
           done < <(jq -c '.[]' "$RUNNER_TEMP/release-queue.json")
 
       - name: Resumir el estado de las publicaciones
