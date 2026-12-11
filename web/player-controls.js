@@ -31,6 +31,10 @@
   let sourcePending = true;
   let roomInterfaceReady = false;
   let roomInterfaceDuration = 0;
+  let roomPlayhead = 0;
+  let roomPlaybackState = 'paused';
+  let roomPlaybackUpdatedAt = Date.now();
+  let roomPlaybackRate = 1;
 
   function formatTime(seconds) {
     if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -41,15 +45,21 @@
     return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
   }
 
+  function currentRoomPlayhead() {
+    if (roomPlaybackState !== 'playing') return roomPlayhead;
+    return Math.max(0, roomPlayhead + Math.max(0, (Date.now() - roomPlaybackUpdatedAt) / 1000) * roomPlaybackRate);
+  }
+
   function syncTime(previewTime) {
     const mediaDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
     const duration = mediaDuration || roomInterfaceDuration;
-    const current = previewTime ?? video.currentTime;
+    const current = previewTime ?? (mediaDuration ? video.currentTime : roomInterfaceReady ? currentRoomPlayhead() : video.currentTime);
+    const canSeek = Boolean(mediaDuration || (roomInterfaceReady && roomInterfaceDuration));
     timeDisplay.textContent = `${formatTime(current)} / ${duration ? formatTime(duration) : '--:--'}`;
-    seek.disabled = !mediaDuration;
-    skipBack.disabled = !mediaDuration;
-    skipForward.disabled = !mediaDuration;
-    if (!scrubbing && previewTime === undefined) seek.value = duration ? String(Math.round(video.currentTime / duration * 1000)) : '0';
+    seek.disabled = !canSeek;
+    skipBack.disabled = !canSeek;
+    skipForward.disabled = !canSeek;
+    if (!scrubbing && previewTime === undefined) seek.value = duration ? String(Math.round(current / duration * 1000)) : '0';
     seek.style.setProperty('--range-progress', `${Number(seek.value) / 10}%`);
     seek.setAttribute('aria-valuetext', `${formatTime(current)} de ${formatTime(duration)}`);
   }
@@ -57,13 +67,14 @@
   function syncPlayback() {
     const mediaReady = !sourcePending && video.readyState >= HTMLMediaElement.HAVE_METADATA && video.videoWidth > 0;
     const interfaceReady = roomInterfaceReady || mediaReady;
-    const playing = !video.paused && !video.ended;
+    const playing = mediaReady ? (!video.paused && !video.ended) : roomInterfaceReady && roomPlaybackState === 'playing';
+    const canControl = mediaReady || roomInterfaceReady;
     controls.hidden = !interfaceReady;
     centerPlay.hidden = !interfaceReady || playing;
     playToggle.dataset.playing = String(playing);
     playToggle.setAttribute('aria-label', playing ? 'Pausar' : 'Reproducir');
-    playToggle.disabled = !mediaReady;
-    centerPlay.disabled = !mediaReady;
+    playToggle.disabled = !canControl;
+    centerPlay.disabled = !canControl;
     scheduleIdle();
   }
 
@@ -106,6 +117,17 @@
   }
 
   async function togglePlayback() {
+    const mediaReady = !sourcePending && video.readyState >= HTMLMediaElement.HAVE_METADATA && video.videoWidth > 0;
+    if (roomInterfaceReady && !mediaReady) {
+      const action = roomPlaybackState === 'playing' ? 'pause' : 'play';
+      const playhead = currentRoomPlayhead();
+      window.dispatchEvent(new CustomEvent('watchparty:remote-control', { detail: { action, playhead } }));
+      roomPlaybackState = action === 'play' ? 'playing' : 'paused';
+      roomPlayhead = playhead;
+      roomPlaybackUpdatedAt = Date.now();
+      syncPlayback();
+      return;
+    }
     if (!video.currentSrc && video.readyState === 0) {
       startButton.click();
       return;
@@ -167,9 +189,18 @@
     } catch { /* El navegador puede rechazar pantalla completa fuera de un gesto del usuario. */ }
   }
   function seekBy(seconds) {
-    if (Number.isFinite(video.duration) && video.duration > 0) {
-      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds));
+    const mediaDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const duration = mediaDuration || roomInterfaceDuration;
+    if (!duration) return;
+    if (roomInterfaceReady && !mediaDuration) {
+      const playhead = Math.max(0, Math.min(duration, currentRoomPlayhead() + seconds));
+      window.dispatchEvent(new CustomEvent('watchparty:remote-control', { detail: { action: 'seek', playhead } }));
+      roomPlayhead = playhead;
+      roomPlaybackUpdatedAt = Date.now();
+      syncTime();
+      return;
     }
+    if (mediaDuration) video.currentTime = Math.max(0, Math.min(duration, video.currentTime + seconds));
   }
 
   centerPlay.addEventListener('click', togglePlayback);
@@ -181,9 +212,23 @@
     roomInterfaceReady = true;
     roomInterfaceDuration = Number.isFinite(event.detail?.duration) ? Math.max(0, event.detail.duration) : 0;
     sourcePending = false;
+    muteToggle.disabled = true;
+    volume.disabled = true;
     syncTime();
     syncPlayback();
   });
+  window.addEventListener('watchparty:playback-update', (event) => {
+    const state = event.detail || {};
+    roomPlayhead = Number.isFinite(state.playhead) ? Math.max(0, state.playhead) : roomPlayhead;
+    roomPlaybackState = state.state === 'playing' ? 'playing' : 'paused';
+    roomPlaybackUpdatedAt = Number.isFinite(state.updatedAt) ? state.updatedAt : Date.now();
+    roomPlaybackRate = Number.isFinite(state.playbackRate) && state.playbackRate > 0 ? state.playbackRate : 1;
+    syncTime();
+    syncPlayback();
+  });
+  window.setInterval(() => {
+    if (roomInterfaceReady && roomPlaybackState === 'playing') syncTime();
+  }, 250);
   video.addEventListener('play', syncPlayback);
   video.addEventListener('pause', syncPlayback);
   video.addEventListener('ended', syncPlayback);
@@ -207,7 +252,15 @@
     syncTime(duration * Number(seek.value) / 1000);
   });
   seek.addEventListener('change', () => {
-    if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = video.duration * Number(seek.value) / 1000;
+    const mediaDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const duration = mediaDuration || roomInterfaceDuration;
+    const target = duration * Number(seek.value) / 1000;
+    if (mediaDuration) video.currentTime = target;
+    else if (roomInterfaceReady && duration) {
+      window.dispatchEvent(new CustomEvent('watchparty:remote-control', { detail: { action: 'seek', playhead: target } }));
+      roomPlayhead = target;
+      roomPlaybackUpdatedAt = Date.now();
+    }
     scrubbing = false;
     syncTime();
   });
