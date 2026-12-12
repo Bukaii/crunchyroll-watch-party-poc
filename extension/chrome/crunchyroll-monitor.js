@@ -6,7 +6,7 @@
   const EVENT_NAMES = ["loadedmetadata", "durationchange", "timeupdate", "play", "playing", "pause", "waiting", "seeking", "seeked", "ended", "ratechange"];
   let video = null;
   let observer = null;
-  let lastFingerprint = "";
+  let lastFingerprint = "";\n  let started = false;
 
   function episodeIdFromLocation() {
     return location.pathname.match(EPISODE_PATH)?.[1] || "";
