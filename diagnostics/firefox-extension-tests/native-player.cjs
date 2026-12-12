@@ -54,6 +54,8 @@ async function main() {
 
   const messages = [];
   const events = new Map();
+  let monitorEnabled = false;
+  let monitorListener;
   const video = createVideo();
   const windowListeners = new Map();
   let observerCallback;
@@ -78,7 +80,14 @@ async function main() {
     window,
     location: { pathname: "/watch/GXJHM3P9Q" },
     MutationObserver,
-    browser: { runtime: { sendMessage(message) { messages.push(message); return Promise.resolve({ ok: true }); } } },
+    browser: { runtime: {
+      sendMessage(message) {
+        messages.push(message);
+        return Promise.resolve(message.type === "CR_NATIVE_PLAYER_MONITOR_PERMISSION"
+          ? { enabled: monitorEnabled } : { ok: true });
+      },
+      onMessage: { addListener(listener) { monitorListener = listener; } },
+    } },
     Date,
     JSON,
     Number,
@@ -87,7 +96,13 @@ async function main() {
   });
 
   vm.runInContext(source, context);
-  assert.equal(typeof observerCallback, "function", "monitor must observe player replacement");
+  await Promise.resolve();
+  assert.equal(observerCallback, undefined, "monitor must not observe before explicit activation");
+  monitorEnabled = true;
+  monitorListener({ type: "CR_NATIVE_PLAYER_START" });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(typeof observerCallback, "function", "monitor must observe player replacement after activation");
   video.emit("loadedmetadata");
   await Promise.resolve();
   assert.equal(messages.at(-1).type, "CR_NATIVE_PLAYER_UPDATE");
