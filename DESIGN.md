@@ -2,13 +2,13 @@
 
 ## Alcance de esta especificación
 
-Esta especificación reemplaza los criterios visuales anteriores de la portada pública `web/index.html`. Define una landing de producto Dark-Mode SaaS / Developer Tool, con una demostración de interfaz real y una jerarquía editorial compacta. Las referencias son patrones de composición, no identidades para copiar.
+Esta especificación define el sistema visual compartido de la portada pública, el reproductor y los paneles laterales nativos de las extensiones. La portada conserva una composición Dark-Mode SaaS / Developer Tool; el reproductor prioriza el video y el sidebar concentra el estado de sesión. Las referencias son patrones de composición, no identidades para copiar.
 
 - **Layerwise:** hero centrado, producto visible desde el primer viewport y demostración de interfaz como foco.
 - **Tale.dev:** narrativa breve, FAQ editorial y uso contenido de superficies.
 - **Better Stack:** composición asimétrica, diagramas técnicos legibles y datos presentados como producto.
 
-El alcance del rediseño es `web/index.html`, `web/index.css` y el ajuste de publicación/validación de Pages necesario para servir la nueva hoja de estilos. No modificar el reproductor, los contratos de sala, el backend, las extensiones ni los flujos de autenticación/DRM.
+El sistema de diseño se aplica a `web/index.html`, `web/index.css`, `web/player.html`, `web/player.css` y `extension/{firefox,chrome}/sidebar/`. Los cambios de extensión se limitan a la apertura del panel lateral y a presentar metadatos no sensibles de sesión/sala; no se modifican los contratos WebSocket, el backend, la autenticación ni los flujos DRM.
 
 ## Identidad visual obligatoria
 
@@ -78,8 +78,8 @@ El orden del documento es fijo:
 
 - `web/index.html` carga `web/index.css`; `home.css` deja de ser la hoja de estilos de la portada.
 - `.github/workflows/deploy-pages.yml` debe validar la existencia de `web/index.css` y copiarlo al artefacto de Pages junto a `web/index.html` y `web/main.js`.
-- No cambiar las rutas ni los assets del reproductor.
-- El diseño se valida en escritorio; no iniciar una adaptación móvil adicional sin solicitud. La estructura no debe impedir el reflow básico del contenido.
+- Mantener rutas públicas, IDs y contratos funcionales del reproductor; los cambios visuales pueden actualizar sus hojas y scripts auxiliares sin alterar el flujo de reproducción.
+- La portada pública se valida en escritorio. El reproductor adapta el chat debajo del video en móvil, como se especifica en «Aplicación al reproductor».
 
 ## Validación visual y funcional
 
@@ -90,3 +90,27 @@ El orden del documento es fijo:
 - Confirmar pestañas de instalación, enlaces Firefox XPI/Chrome ZIP, FAQ desplegable y aviso legal.
 - Ejecutar el job de validación de `.github/workflows/deploy-pages.yml`, que incluye sintaxis JavaScript, integridad de recursos, manifiestos, pruebas CJS y archivos estáticos.
 - La prueba de reproducción completa sigue requiriendo validación con navegadores y sesiones reales; una maqueta no constituye esa evidencia.
+
+## Aplicación al reproductor
+
+- `web/player.html` y `web/player.css` reutilizan la paleta grafito, Plus Jakarta Sans (400/500/600/700), JetBrains Mono para códigos/métricas, radios de 10–14px y bordes de 1px.
+- La cabecera integra búsqueda, código de sala, copia del enlace y estado. El video ocupa el área principal en 16:9; el chat queda a la derecha en escritorio y debajo en móvil.
+- Sin `?room=XXXXXX` se muestran los controles para crear o unirse; con un código válido se ocultan. Se conserva el contrato `player.html?room=<código>`.
+- No renombrar ni eliminar IDs, atributos ARIA, controles Shaka, selectores de pistas, subtítulos WebVTT, chat ni registro técnico consumidos por `web/player.js`.
+- El estado de cabecera deriva del estado visible del chat y de la disponibilidad de extensión; no modifica el WebSocket.
+
+## Aplicación al panel lateral nativo
+
+- Firefox usa `sidebar_action.default_panel = "sidebar/panel.html"` y abre/alternar desde `browser.sidebarAction.toggle()`.
+- Chrome/Edge MV3 requiere `sidePanel`, `side_panel.default_path = "sidebar/panel.html"` y `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`. La versión mínima de Chrome es 116.
+- `extension/shared/sidebar/` es la fuente común; `extension/shared/build-copy.cjs` genera los tres archivos de panel en ambas variantes.
+- El panel recibe únicamente el código vinculado mediante `CR_SIDEBAR_ROOM_STATUS`; el background nunca devuelve valores de almacenamiento, `sessionKey`, Bearer, cookies ni credenciales.
+- Se conservan los controles rápidos para activar/desactivar y limpiar datos. El botón del reproductor reutiliza una pestaña de sala coincidente o abre la página compartida.
+
+## Validación del sistema compartido
+
+- Confirmar tokens, tipografías, radios y bordes en reproductor y sidebar.
+- Confirmar selectores de Shaka, controles, subtítulos, chat y logs; probar sin sala y con `?room=XXXXXX`.
+- Confirmar Firefox `sidebar_action`, Chrome `sidePanel`, apertura desde el icono y paridad byte a byte de los paneles.
+- Confirmar que el background devuelve solo códigos de sala y que la UI no representa credenciales.
+- Ejecutar el workflow completo y los tests `.cjs` de extensiones y salas.

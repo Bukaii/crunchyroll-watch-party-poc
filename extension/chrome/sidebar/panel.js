@@ -25,6 +25,10 @@ const progressFill = document.querySelector("#progress-fill");
 const playerArt = document.querySelector("#player-art");
 const poster = document.querySelector("#poster");
 const playerMeta = document.querySelector("#player-meta");
+const roomStatus = document.querySelector("#room-status");
+const roomCodeLabel = document.querySelector("#room-code");
+const openPlayer = document.querySelector("#open-player");
+let activeRoomCode = "";
 
 document.querySelector("#version").textContent = `v${api.runtime.getManifest().version}`;
 
@@ -111,10 +115,17 @@ function renderPlayer(snapshot) {
 
 async function render() {
   try {
-    const [status, tabs] = await Promise.all([
+    const [status, tabs, room] = await Promise.all([
       api.runtime.sendMessage({ type: "CR_LOCAL_BRIDGE_STATUS" }),
       api.tabs.query({ active: true, lastFocusedWindow: true }),
+      api.runtime.sendMessage({ type: "CR_SIDEBAR_ROOM_STATUS" }),
     ]);
+    activeRoomCode = /^[A-Z0-9]{6}$/.test(room?.roomCode || "") ? room.roomCode : "";
+    roomCodeLabel.textContent = activeRoomCode || "No hay una sala vinculada a esta sesión.";
+    roomStatus.textContent = activeRoomCode ? "Sala disponible" : "Sin sala";
+    roomStatus.dataset.state = activeRoomCode ? "ready" : "idle";
+    openPlayer.textContent = activeRoomCode ? "Volver al reproductor compartido" : "Abrir reproductor compartido";
+    openPlayer.disabled = false;
     const enabled = status.enabled !== false;
     toggle.disabled = false;
     toggle.setAttribute("aria-pressed", String(enabled));
@@ -147,6 +158,21 @@ async function render() {
     clearPlayer();
   }
 }
+
+openPlayer.addEventListener("click", async () => {
+  openPlayer.disabled = true;
+  try {
+    const target = new URL("https://bukaii.github.io/crunchyroll-watch-party-poc/player.html");
+    if (activeRoomCode) target.searchParams.set("room", activeRoomCode);
+    const tabs = await api.tabs.query({});
+    const existing = tabs.find(tab => {
+      try { const url = new URL(tab.url || ""); return url.origin === "https://bukaii.github.io" && url.pathname === "/crunchyroll-watch-party-poc/player.html" && (url.searchParams.get("room") || "") === activeRoomCode; }
+      catch { return false; }
+    });
+    if (existing?.id) { await api.tabs.update(existing.id,{active:true}); if(Number.isInteger(existing.windowId)) await api.windows.update(existing.windowId,{focused:true}); }
+    else await api.tabs.create({url:target.href,active:true});
+  } finally { openPlayer.disabled = false; }
+});
 
 forget.addEventListener("click", async () => {
   forget.disabled = true;

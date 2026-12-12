@@ -1729,6 +1729,17 @@ async function fetchRoomSubtitleVtt(message) {
   };
 }
 
+async function sidebarRoomStatus() {
+  const values = await browser.storage.session.get(null);
+  const rooms = Object.entries(values).filter(([key, value]) => {
+    const code = key.startsWith(ROOM_SESSION_PREFIX) ? key.slice(ROOM_SESSION_PREFIX.length) : "";
+    return /^[A-Z0-9]{6}$/.test(code) && value?.roomCode === code &&
+      validSessionKey(value.sessionKey) && Number.isFinite(value.linkedAt);
+  }).map(([, value]) => ({ roomCode: value.roomCode, linkedAt: value.linkedAt }))
+    .sort((a, b) => b.linkedAt - a.linkedAt);
+  return { roomCode: rooms[0]?.roomCode || "" };
+}
+
 async function currentStatus() {
   await extensionStateReady;
   const auth = await getCurrentAuth(false);
@@ -1810,6 +1821,7 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
     return forgetStoredState();
   }
   if (isSidebarSender(sender) && message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
+  if (isSidebarSender(sender) && message.type === "CR_SIDEBAR_ROOM_STATUS") return sidebarRoomStatus();
   if (isSidebarSender(sender) && message.type === "CR_LOCAL_BRIDGE_SET_ENABLED") {
     return setExtensionEnabled(message.enabled);
   }

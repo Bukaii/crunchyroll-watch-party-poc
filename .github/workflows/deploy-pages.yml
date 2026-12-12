@@ -32,6 +32,10 @@ jobs:
           node --check web/player-loader.js
           node --check web/player-test-mode.js
           node --check web/player-controls.js
+          node --check web/player-room-ui.js
+          node --check extension/shared/sidebar/panel.js
+          node --check extension/firefox/sidebar/panel.js
+          node --check extension/chrome/sidebar/panel.js
           node --check extension/firefox/background.js
           node --check extension/firefox/local-bridge.js
           node --check extension/firefox/popup.js
@@ -55,6 +59,7 @@ jobs:
           test -f web/player-test-mode.js
           test -f web/player.css
           test -f web/player-controls.js
+          test -f web/player-room-ui.js
           test -f web/assets/lab/sita-sings-the-blues-clip.mp4
           test -f web/assets/lab/morevna-episode3-clip.mp4
           test -f web/assets/lab/ATTRIBUTION.md
@@ -74,7 +79,7 @@ jobs:
       - name: Preparar sitio estático
         run: |
           mkdir -p _site/assets
-          cp web/index.html web/index.css web/main.js web/player.html web/player-loader.js web/player-test-mode.js web/player.js web/player.css web/player-controls.js _site/
+          cp web/index.html web/index.css web/main.js web/player.html web/player-loader.js web/player-test-mode.js web/player.js web/player.css web/player-controls.js web/player-room-ui.js _site/
           cp -R web/assets/lab _site/assets/lab
 
       - name: Configurar GitHub Pages
