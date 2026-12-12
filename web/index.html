@@ -3,104 +3,94 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Watch Party es un proyecto experimental para reproducir episodios de Crunchyroll en salas compartidas, usando la sesión y extensión de cada participante.">
-  <title>watchparty. — Salas compartidas para Crunchyroll</title>
-  <link rel="stylesheet" href="home.css?v=product-home-20261212">
+  <meta name="description" content="Watch Party es una herramienta experimental para coordinar la reproducción de Crunchyroll en salas compartidas.">
+  <title>watchparty. — Salas compartidas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="home.css?v=utility-dashboard-20261212">
 </head>
 <body class="home-page">
   <header class="home-header">
     <div class="home-header-inner">
       <a class="home-brand" href="index.html" aria-label="watchparty., inicio">watchparty<span>.</span></a>
       <nav class="home-nav" aria-label="Navegación principal">
-        <a href="#como-funciona">Cómo funciona</a>
-        <a href="#descargas">Extensiones</a>
-        <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="#uso">Uso</a><a href="#descargas">Extensión</a>
+        <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código fuente</a>
       </nav>
-      <a class="header-cta" href="#salas">Abrir una sala</a>
+      <span class="project-indicator"><i></i> POC en desarrollo</span>
     </div>
   </header>
   <main class="home-main">
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="eyebrow-dot"></span> WATCH PARTY · PROYECTO EXPERIMENTAL</p>
-        <h1>Un episodio.<br><span>Una sala.</span><br>Todos al mismo ritmo.</h1>
-        <p class="hero-description">Compartí la reproducción de Crunchyroll con otras personas. Cada participante usa su propia cuenta, su navegador y la extensión correspondiente.</p>
-        <div class="hero-actions">
-          <a class="button-primary" href="#salas">Crear o unirse a una sala <span aria-hidden="true">↗</span></a>
-          <a class="text-link" href="#como-funciona">Conocer cómo funciona <span aria-hidden="true">↓</span></a>
+    <section class="workspace" id="salas" aria-labelledby="workspace-title">
+      <div class="workspace-intro">
+        <div>
+          <p class="eyebrow">WATCH PARTY <span>/</span> SALAS</p>
+          <h1 id="workspace-title">Compartir una sesión</h1>
+          <p class="workspace-description">Cada participante reproduce desde su propia cuenta de Crunchyroll. La sala coordina el estado y la conversación.</p>
         </div>
-        <p class="hero-disclaimer">No aloja episodios ni reemplaza a Crunchyroll. Requiere una cuenta con acceso al contenido.</p>
+        <p class="workspace-note">Necesitás la extensión instalada y una sesión activa en Crunchyroll.</p>
       </div>
-      <div class="hero-visual" aria-label="Vista ilustrativa de una sala compartida">
-        <div class="visual-glow"></div>
-        <div class="preview-window">
-          <div class="preview-chrome">
-            <div class="preview-brand">watchparty<span>.</span></div>
-            <span class="preview-room">SALA · A7K9M2</span>
-            <span class="preview-live"><i></i> EN SALA</span>
-          </div>
-          <div class="preview-screen">
-            <div class="screen-orbit orbit-one"></div><div class="screen-orbit orbit-two"></div>
-            <div class="screen-mark">▶</div>
-            <span class="screen-caption">REPRODUCCIÓN COMPARTIDA</span>
-            <div class="screen-progress"><span></span></div>
-          </div>
-          <div class="preview-details">
-            <div><span class="preview-label">EPISODIO</span><strong>Tu anime, tu sesión</strong></div>
-            <div class="preview-people"><i></i><i></i><i></i><span>Participantes</span></div>
-          </div>
-        </div>
-        <div class="visual-caption"><span>01</span> Una experiencia coordinada, no una copia del video.</div>
-      </div>
-    </section>
-    <section class="room-access" id="salas">
-      <div class="section-heading"><div><p class="eyebrow">EMPEZAR</p><h2>Entrá a una sala</h2></div><p>Creá un código nuevo o usá el que te compartieron.</p></div>
-      <div class="room-grid">
-        <div class="room-panel room-panel-primary">
-          <span class="panel-index">01 / ANFITRIÓN</span><h3>Crear una sala</h3>
-          <p>Generá un código de seis caracteres y compartilo con quienes quieran mirar contigo.</p>
+      <div class="room-workspace">
+        <section class="create-room-area" aria-labelledby="create-room-title">
+          <div class="action-heading"><span class="action-label">NUEVA SALA</span><span class="action-hint">Para compartir</span></div>
+          <h2 id="create-room-title">Empezá una sala</h2>
+          <p>Se genera un código de seis caracteres para que otras personas puedan entrar.</p>
           <button id="create-room" class="room-create-button" type="button">Crear sala <span aria-hidden="true">↗</span></button>
-        </div>
-        <form id="join-room-form" class="room-panel" autocomplete="off">
-          <span class="panel-index">02 / PARTICIPANTE</span><h3>Unirse con código</h3>
-          <p>Ingresá el código de la sala existente para abrir el reproductor compartido.</p>
-          <div class="join-room-row">
-            <label class="visually-hidden" for="room-code">Código de sala</label>
+        </section>
+        <form id="join-room-form" class="join-room-area" autocomplete="off">
+          <div class="action-heading"><label class="action-label" for="room-code">CÓDIGO DE INVITACIÓN</label><span class="action-hint">Ya tenés uno</span></div>
+          <div class="join-controls">
             <input id="room-code" class="room-code-input" type="text" maxlength="6" minlength="6" spellcheck="false" placeholder="A7K9M2" required>
-            <button class="room-join-button" type="submit">Entrar</button>
+            <button class="room-join-button" type="submit">Unirse <span aria-hidden="true">→</span></button>
           </div>
           <p id="room-error" class="room-error" role="status" aria-live="polite" hidden></p>
+          <p class="join-help">El código no contiene datos de tu cuenta.</p>
         </form>
       </div>
     </section>
-    <section class="how-section" id="como-funciona">
-      <div class="section-heading"><div><p class="eyebrow">EL FLUJO</p><h2>¿Cómo funciona?</h2></div><p>La sala coordina a los participantes; cada uno reproduce desde su propia sesión.</p></div>
-      <div class="steps-grid">
-        <article class="step"><span class="step-number">01</span><h3>Instalá la extensión</h3><p>Cada participante necesita la extensión de su navegador y una sesión activa de Crunchyroll.</p></article>
-        <article class="step"><span class="step-number">02</span><h3>Elegí el episodio</h3><p>Buscá una serie, seleccioná temporada y episodio, o pegá directamente un ID válido.</p></article>
-        <article class="step"><span class="step-number">03</span><h3>Compartí el código</h3><p>La sala distribuye el estado de reproducción, preferencias compatibles y mensajes del chat.</p></article>
+    <section class="utility-details" id="uso" aria-label="Información de uso">
+      <div class="usage-flow">
+        <div class="section-lead"><p class="eyebrow">ANTES DE ENTRAR</p><h2>Qué necesitás</h2></div>
+        <div class="requirement-list">
+          <div class="requirement-row"><span class="requirement-mark">A</span><div><strong>Tu sesión de Crunchyroll</strong><p>Iniciá sesión en el navegador donde vas a reproducir.</p></div></div>
+          <div class="requirement-row"><span class="requirement-mark">B</span><div><strong>La extensión del navegador</strong><p>Instalá la versión correspondiente y mantenela habilitada.</p></div></div>
+          <div class="requirement-row"><span class="requirement-mark">C</span><div><strong>Un episodio disponible</strong><p>Cada persona necesita acceso al mismo episodio desde su propia cuenta.</p></div></div>
+        </div>
       </div>
+      <aside class="session-explainer">
+        <p class="eyebrow">DENTRO DE LA SALA</p>
+        <h2>La reproducción sigue siendo individual.</h2>
+        <p>Watch Party coordina acciones compatibles, muestra el estado compartido y ofrece un chat. No transmite ni aloja el episodio.</p>
+        <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc#estado-del-proyecto" target="_blank" rel="noopener noreferrer">Ver estado técnico <span aria-hidden="true">↗</span></a>
+      </aside>
     </section>
-    <section class="features-section">
-      <div class="section-heading"><div><p class="eyebrow">QUÉ INCLUYE</p><h2>Más que compartir un enlace</h2></div><p>Una interfaz de reproducción y coordinación construida alrededor de la sala.</p></div>
-      <div class="feature-grid">
-        <article class="feature feature-wide"><span class="feature-kicker">01 — REPRODUCTOR</span><h3>Catálogo y controles en un mismo lugar</h3><p>Buscá series y episodios, elegí audio, subtítulos y calidad, y usá los controles del reproductor.</p><div class="feature-visual feature-player" aria-hidden="true"><div class="fake-video"><span>▶</span><div class="fake-video-line"></div></div><div class="fake-track"><i></i><i></i><i></i></div></div></article>
-        <article class="feature"><span class="feature-kicker">02 — SINCRONIZACIÓN</span><h3>Un estado compartido</h3><p>Las acciones compatibles se coordinan entre quienes están conectados a la misma sala.</p><div class="sync-visual" aria-hidden="true"><i></i><i></i><i></i><b>↔</b></div></article>
-        <article class="feature"><span class="feature-kicker">03 — CHAT</span><h3>Conversá mientras miran</h3><p>Un chat de sala mantiene la conversación junto al reproductor.</p><div class="chat-visual" aria-hidden="true"><span></span><span></span><span></span></div></article>
-        <article class="feature feature-wide feature-extension"><span class="feature-kicker">04 — EXTENSIÓN</span><h3>Tu cuenta sigue siendo tuya</h3><p>La extensión conecta el reproductor con la sesión propia de Crunchyroll y permite las operaciones que necesita el flujo. No compartas tu cuenta ni tus credenciales con otros participantes.</p><a class="text-link" href="#descargas">Ver extensiones y descargas <span aria-hidden="true">↗</span></a></article>
+    <section class="downloads-section" id="descargas" aria-labelledby="downloads-title">
+      <div class="downloads-heading"><div><p class="eyebrow">CONFIGURACIÓN</p><h2 id="downloads-title">Extensión del navegador</h2></div><p>Elegí el paquete según el navegador. Chrome requiere instalación manual.</p></div>
+      <div class="download-list">
+        <div class="download-row">
+          <div class="browser-name"><span class="browser-symbol firefox-symbol">F</span><div><strong>Firefox</strong><span>Paquete XPI publicado</span></div></div>
+          <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc/releases/latest" target="_blank" rel="noopener noreferrer">Descargar versión <span aria-hidden="true">↗</span></a>
+          <a class="download-instructions" href="https://github.com/Bukaii/crunchyroll-watch-party-poc/blob/main/extension/firefox/README.md" target="_blank" rel="noopener noreferrer">Instrucciones</a>
+        </div>
+        <div class="download-row">
+          <div class="browser-name"><span class="browser-symbol chrome-symbol">C</span><div><strong>Chrome</strong><span>ZIP · carga manual</span></div></div>
+          <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc/archive/refs/heads/main.zip">Descargar código ZIP <span aria-hidden="true">↓</span></a>
+          <a class="download-instructions" href="https://github.com/Bukaii/crunchyroll-watch-party-poc/blob/main/extension/chrome/README.md" target="_blank" rel="noopener noreferrer">Instrucciones</a>
+        </div>
       </div>
+      <p class="download-version">Versión documentada en el repositorio: <strong>0.1.34</strong>. Chrome no se distribuye como publicación de Chrome Web Store.</p>
     </section>
-    <section class="downloads-section" id="descargas">
-      <div class="section-heading"><div><p class="eyebrow">INSTALACIÓN</p><h2>Descargá la extensión</h2></div><p>Instalá la variante correspondiente al navegador que vas a usar.</p></div>
-      <div class="download-grid">
-        <article class="download-card"><div class="download-browser"><span class="browser-symbol firefox-symbol">F</span><span>FIREFOX</span></div><h3>Firefox</h3><p>Descargá el paquete XPI publicado en la última versión de GitHub Releases.</p><a class="download-link" href="https://github.com/Bukaii/crunchyroll-watch-party-poc/releases/latest" target="_blank" rel="noopener noreferrer">Ver versión y descargar XPI <span aria-hidden="true">↗</span></a><a class="download-secondary" href="https://github.com/Bukaii/crunchyroll-watch-party-poc/blob/main/extension/firefox/README.md" target="_blank" rel="noopener noreferrer">Instrucciones de Firefox</a></article>
-        <article class="download-card"><div class="download-browser"><span class="browser-symbol chrome-symbol">C</span><span>CHROME</span></div><h3>Chrome</h3><p>Descargá el código ZIP, extraelo y cargá la carpeta <code>extension/chrome</code> desde el administrador de extensiones.</p><a class="download-link" href="https://github.com/Bukaii/crunchyroll-watch-party-poc/archive/refs/heads/main.zip">Descargar código ZIP <span aria-hidden="true">↓</span></a><a class="download-secondary" href="https://github.com/Bukaii/crunchyroll-watch-party-poc/blob/main/extension/chrome/README.md" target="_blank" rel="noopener noreferrer">Instrucciones de Chrome</a></article>
-      </div>
-      <p class="download-version">Versión de extensión documentada en el repositorio: <strong>0.1.34</strong>. Chrome requiere carga manual; no se presenta como publicación de Chrome Web Store.</p>
+    <section class="project-status" aria-label="Estado del proyecto">
+      <div class="status-heading"><span class="status-dot"></span><strong>Estado del proyecto</strong><span>Experimental</span></div>
+      <p>El repositorio incluye reproductor, extensiones, salas, sincronización y chat. La reproducción compartida completa todavía requiere validación con navegadores y sesiones reales. Para crear salas entre equipos, el servidor WebSocket debe estar desplegado y accesible.</p>
     </section>
-    <section class="project-status"><div class="status-heading"><span class="status-dot"></span><strong>Estado del proyecto</strong><span>POC en desarrollo</span></div><p>El código incluye reproductor, extensiones, salas, sincronización y chat. Parte de los flujos está cubierta por pruebas automatizadas; la reproducción compartida completa todavía requiere validación con navegadores y sesiones reales. El servidor WebSocket también debe estar desplegado y accesible para crear salas entre equipos.</p><a href="https://github.com/Bukaii/crunchyroll-watch-party-poc#estado-del-proyecto" target="_blank" rel="noopener noreferrer">Consultar estado técnico y limitaciones <span aria-hidden="true">↗</span></a></section>
   </main>
-  <footer class="home-footer"><div class="footer-brand">watchparty<span>.</span></div><p>Proyecto independiente y no oficial; sin afiliación, autorización ni respaldo de Crunchyroll. No aloja episodios ni ofrece una biblioteca propia. Las marcas y el contenido pertenecen a sus titulares.</p><div class="footer-links"><a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código fuente</a><a href="https://github.com/Bukaii/crunchyroll-watch-party-poc/releases/latest" target="_blank" rel="noopener noreferrer">Versiones</a><a href="https://github.com/Bukaii/crunchyroll-watch-party-poc/blob/main/docs/PRIVACIDAD_EXTENSION.md" target="_blank" rel="noopener noreferrer">Privacidad</a></div></footer>
-  <script src="main.js?v=product-home-20261212"></script>
+  <footer class="home-footer">
+    <a class="footer-brand" href="index.html">watchparty<span>.</span></a>
+    <p>Proyecto independiente y no oficial; sin afiliación, autorización ni respaldo de Crunchyroll. No aloja episodios ni ofrece una biblioteca propia. Las marcas y el contenido pertenecen a sus titulares.</p>
+    <div class="footer-links"><a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://github.com/Bukaii/crunchyroll-watch-party-poc/releases/latest" target="_blank" rel="noopener noreferrer">Versiones</a><a href="https://github.com/Bukaii/crunchyroll-watch-party-poc/blob/main/docs/PRIVACIDAD_EXTENSION.md" target="_blank" rel="noopener noreferrer">Privacidad</a></div>
+  </footer>
+  <script src="main.js?v=utility-dashboard-20261212"></script>
 </body>
 </html>
