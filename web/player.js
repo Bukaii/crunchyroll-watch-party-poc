@@ -21,7 +21,6 @@
   const qualitySelect = document.querySelector('#quality-track');
   const trackStatus = document.querySelector('#track-status');
   const qualityStatus = document.querySelector('#quality-status');
-  const appShell = document.querySelector('.app-shell');
   const chatStatus = document.querySelector('#chat-status');
   const chatParticipantCount = document.querySelector('#chat-participant-count');
   const syncDrift = document.querySelector('#sync-drift');
@@ -140,10 +139,8 @@
   const hasRoom = /^[A-Z0-9]{6}$/.test(roomCode);
   const ROOM_STATE_KEY = `${ROOM_PREFIX}${hasRoom ? roomCode : 'LOCAL'}`;
   const roomChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(ROOM_STATE_KEY) : null;
-  if (!hasRoom) {
-    if (appShell) appShell.hidden = true;
-    return;
-  }
+  // El reproductor y el catálogo también funcionan sin una sala; solo las
+  // operaciones de WebSocket/relay quedan condicionadas por hasRoom.
   let extensionAvailable = false;
   let currentSeasonId = '';
   let cachedSeasons = [];
@@ -2193,14 +2190,24 @@
     }
     searchTimer = window.setTimeout(() => searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`)), 800);
   });
-  document.querySelector('#episode-search').addEventListener('submit', (event) => {
-    event.preventDefault();
+  function submitEpisodeSearch() {
     clearTimeout(searchTimer);
     const query = episodeInput.value.trim();
     if (looksLikeEpisodeId(query)) {
       pendingEpisodeId = query.toUpperCase();
       startButton.click();
-    } else searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`));
+    } else if (query) {
+      searchSeries(query).catch((error) => renderSearchMessage(`Falló la búsqueda: ${error.message}`));
+    }
+  }
+  headerSearchForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitEpisodeSearch();
+  });
+  episodeInput?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    headerSearchForm?.requestSubmit();
   });
   seasonPicker.addEventListener('change', () => {
     if (seasonPicker.value) loadSeasonEpisodes(seasonPicker.value);
