@@ -1,6 +1,11 @@
 "use strict";
 
-const api = globalThis.browser || globalThis.chrome;\nconst copy = globalThis.WATCHPARTY_COPY;\nfor (const element of document.querySelectorAll("[data-copy]")) {\n  const key = element.dataset.copy;\n  if (copy?.[key]) element.textContent = copy[key];\n}
+const api = globalThis.browser || globalThis.chrome;
+const copy = globalThis.WATCHPARTY_COPY;
+for (const element of document.querySelectorAll("[data-copy]")) {
+  const key = element.dataset.copy;
+  if (copy?.[key]) element.textContent = copy[key];
+}
 const session = document.querySelector("#session");
 const state = document.querySelector("#state");
 const details = document.querySelector("#details");
@@ -37,7 +42,7 @@ async function render() {
         : coolingDown ? `Solicitudes pausadas durante ${status.cooldownSeconds} s.`
           : status.reason === "stale" ? "Se intentará renovar al solicitar reproducción." : "La sesión se comprobará al solicitar reproducción.";
 
-    const tabId = tabs[0]?.id;\n    if (enabled && Number.isInteger(tabId)) {\n      await api.tabs.sendMessage(tabId, { type: "CR_NATIVE_PLAYER_START" }).catch(() => {});\n    }
+    const tabId = tabs[0]?.id;
     const player = Number.isInteger(tabId)
       ? await api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_STATUS", tabId })
       : { ok: false, reason: "no_active_tab" };
@@ -73,10 +78,18 @@ forget.addEventListener("click", async () => {
 toggle.addEventListener("click", async () => {
   toggle.disabled = true;
   try {
-    await api.runtime.sendMessage({
+    const enabling = toggle.getAttribute("aria-pressed") !== "true";
+    const result = await api.runtime.sendMessage({
       type: "CR_LOCAL_BRIDGE_SET_ENABLED",
-      enabled: toggle.getAttribute("aria-pressed") !== "true",
+      enabled: enabling,
     });
+    if (enabling && result?.enabled) {
+      const tabs = await api.tabs.query({ active: true, lastFocusedWindow: true });
+      const tabId = tabs[0]?.id;
+      if (Number.isInteger(tabId)) {
+        await api.tabs.sendMessage(tabId, { type: "CR_NATIVE_PLAYER_START" }).catch(() => {});
+      }
+    }
   } finally {
     await render();
   }
