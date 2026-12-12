@@ -16,15 +16,8 @@
         <input id="episode" type="search" maxlength="80" spellcheck="false" placeholder="Buscar anime o pegar ID de episodio" aria-controls="search-results" aria-expanded="false">
         <div id="search-results" class="search-results" role="listbox" aria-label="Resultados de Crunchyroll" hidden></div>
       </form>
-      <div class="room-toolbar" aria-label="Estado de la sala">
-        <span id="room-code-display" class="room-code-display" hidden></span>
-        <button id="copy-room-link" class="copy-room-link" type="button" hidden>Copiar enlace</button>
-        <span id="room-connection-state" class="room-connection-state" data-state="idle">Sin sala</span>
-      </div>
       <nav class="header-nav" aria-label="Navegación">
         <a href="index.html">Inicio</a>
-        <a href="index.html#descargas">Extensión</a>
-        <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
     </div>
   </header>
@@ -70,10 +63,6 @@
         </div>
       </aside>
       <section class="player-column" aria-label="Reproductor">
-        <div class="player-page-heading">
-          <div><p class="player-eyebrow">WATCH PARTY / SALA</p><h2>Reproductor compartido</h2></div>
-          <a href="index.html#como-funciona">Cómo funciona <span aria-hidden="true">↗</span></a>
-        </div>
         <section class="player-stage" aria-label="Reproductor">
         <div class="video-frame" id="player-shell">
           <video id="video" controls playsinline></video>
@@ -154,7 +143,14 @@
       </section>
       </section>
       <aside class="chat-sidebar" aria-labelledby="chat-heading">
-        <h2 id="chat-heading">Chat</h2>
+        <div class="chat-heading-row">
+          <h2 id="chat-heading">Chat</h2>
+          <div class="room-toolbar" aria-label="Estado de la sala">
+            <span id="room-code-display" class="room-code-display" hidden></span>
+            <button id="copy-room-link" class="copy-room-link" type="button" hidden>Copiar enlace</button>
+            <span id="room-connection-state" class="room-connection-state" data-state="idle">Sin sala</span>
+          </div>
+        </div>
         <p id="chat-status" class="chat-status">Conectando a la sala…</p>
         <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
         <form id="chat-form" class="chat-form" autocomplete="off">

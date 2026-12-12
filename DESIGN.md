@@ -94,7 +94,8 @@ El orden del documento es fijo:
 ## Aplicación al reproductor
 
 - `web/player.html` y `web/player.css` reutilizan la paleta grafito, Plus Jakarta Sans (400/500/600/700), JetBrains Mono para códigos/métricas, radios de 10–14px y bordes de 1px.
-- La cabecera integra búsqueda, código de sala, copia del enlace y estado. El video ocupa el área principal en 16:9; el chat queda a la derecha en escritorio y debajo en móvil.
+- La navegación superior contiene únicamente la marca, la búsqueda de anime/ID y el enlace discreto «Inicio». El código de sala, la copia del enlace y el estado de conexión se agrupan en la cabecera del chat. El video ocupa el área principal en 16:9; el chat queda a la derecha en escritorio y debajo en móvil.
+- El reproductor no añade un encabezado editorial entre los selectores de catálogo y el video. La franja de serie/temporada/episodios conserva separación vertical cómoda, un selector de temporada con ancho propio y episodios en una fila desplazable horizontalmente.
 - Sin `?room=XXXXXX` se muestran los controles para crear o unirse; con un código válido se ocultan. Se conserva el contrato `player.html?room=<código>`.
 - No renombrar ni eliminar IDs, atributos ARIA, controles Shaka, selectores de pistas, subtítulos WebVTT, chat ni registro técnico consumidos por `web/player.js`.
 - El estado de cabecera deriva del estado visible del chat y de la disponibilidad de extensión; no modifica el WebSocket.
