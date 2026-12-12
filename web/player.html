@@ -39,7 +39,10 @@
             <h2 id="current-title-heading">Reproduciendo</h2>
             <span id="room-badge" class="room-badge" hidden></span>
           </div>
-          <p id="current-title" class="current-title">Elige un anime para ver sus episodios</p>
+          <div class="now-playing-line">
+            <p id="current-title" class="current-title">Elige un anime para ver sus episodios</p>
+            <p id="episode-current" class="episode-current" aria-live="polite"></p>
+          </div>
         </section>
         <div class="catalog-pickers">
           <div class="field">
@@ -56,7 +59,6 @@
               <span id="episode-list-count" class="episode-list-count"></span>
             </div>
             <select id="episode-picker" disabled hidden><option value="">Selecciona una temporada</option></select>
-            <p id="episode-current" class="episode-current" aria-live="polite">Elige un episodio</p>
             <div id="episode-picker-options" class="episode-number-grid" role="listbox" aria-labelledby="episode-picker-label" aria-disabled="true"></div>
           </div>
           <button id="start" type="button" hidden>Reproducir episodio</button>
