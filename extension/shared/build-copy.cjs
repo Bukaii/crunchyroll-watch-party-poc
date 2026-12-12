@@ -5,8 +5,8 @@ const path = require("node:path");
 
 const extensionRoot = path.join(__dirname, "..");
 const source = JSON.parse(fs.readFileSync(path.join(__dirname, "copy.es.json"), "utf8"));
-const generatedCopy = `"use strict";\\n\\n` +
-  `globalThis.WATCHPARTY_COPY = Object.freeze(${JSON.stringify(source.popup, null, 2)});\\n`;
+const generatedCopy = `"use strict";\n\n` +
+  `globalThis.WATCHPARTY_COPY = Object.freeze(${JSON.stringify(source.popup, null, 2)});\n`;
 const targets = fs.readdirSync(extensionRoot, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => path.join(extensionRoot, entry.name))
@@ -37,17 +37,6 @@ for (const directory of targets) {
     manifest.side_panel = { default_path: "sidebar/panel.html" };
   }
 
-  if (browserName === "firefox") {
-    manifest.sidebar_action = {
-      default_title: "watchparty.",
-      default_panel: "sidebar/panel.html",
-      open_at_install: false
-    };
-  } else if (browserName === "chrome") {
-    manifest.permissions = [...new Set([...(manifest.permissions || []), "sidePanel"])];
-    manifest.side_panel = { default_path: "sidebar/panel.html" };
-  }
-
   const contentScripts = manifest.content_scripts || [];
   const monitorMatches = ["https://www.crunchyroll.com/watch/*"];
   const existingMonitor = contentScripts.find((entry) =>
@@ -67,8 +56,8 @@ for (const directory of targets) {
   }
   fs.copyFileSync(path.join(__dirname, "crunchyroll-monitor.js"),
     path.join(directory, "crunchyroll-monitor.js"));
-  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\\n`);
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(path.join(directory, "copy.js"), generatedCopy);
 }
 
-process.stdout.write(`Generated shared popup and sidebar assets for ${targets.length} browser variant(s).\\n`);
+process.stdout.write(`Generated shared popup and sidebar assets for ${targets.length} browser variant(s).\n`);
