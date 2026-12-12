@@ -51,9 +51,16 @@
 
   function attachVideo() {
     const candidate = document.querySelector("video");
-    if (candidate === video) return;
+    if (candidate === video) {
+      publish();
+      return;
+    }
+    const hadVideo = Boolean(video);
     detachVideo();
-    if (!candidate) return;
+    if (!candidate) {
+      if (hadVideo) void api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_CLEAR" }).catch(() => {});
+      return;
+    }
     video = candidate;
     for (const name of EVENT_NAMES) video.addEventListener(name, publish);
     publish(true);
