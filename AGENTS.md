@@ -12,6 +12,7 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - Conserva en el estado de sala `series`, `seasonId`, `episodeId`, `seasonsCache`, `episodesCache`, `playback`, `mediaSnapshot` y `lastActivityAt`.
 - No elimines ni desactives captura de autenticación, renovación directa o mediante pestaña, relay de licencia, relay de recursos, sincronización de progreso ni caché sin aprobación explícita y análisis de dependencias.
 - Prioriza cambios que reduzcan exposición y refuercen validaciones sin alterar contratos funcionales; añade pruebas de regresión antes de modificar flujos de autenticación, licencia o recursos.
+- Añade pruebas de ida y vuelta para `RESOURCE_CHALLENGE`/`RESOURCE_RESPONSE` en `diagnostics/watchparty-room-tests/ws-server.test.cjs` cuando se modifique el relay de recursos.
 
 ## Contrato del puente
 - El puente acepta solo `/web/player.html` en `localhost` o `127.0.0.1`, puertos `8080` y `8081`, y `https://bukaii.github.io/crunchyroll-watch-party-poc/player.html` según `README.md` y ambos manifiestos.
@@ -49,14 +50,6 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - Para UI/Shaka trabaja solo en `web/`; para el puente trabaja solo en `extension/<navegador>/`; no abras ambos `background.js` salvo que cambie el contrato compartido.
 - Antes de editar dos o más archivos, presenta un plan de hasta 5 líneas; realiza cambios mínimos y quirúrgicos, sin refactorizar código ajeno a la tarea ni extender explicaciones innecesariamente.
 
-## Validación obligatoria antes de finalizar
-- Ejecuta desde la raíz, en PowerShell, este único comando encadenado; valida todos los JS de primer nivel de `web/` y ambas extensiones, el backend de salas, los dos manifiestos y cada prueba CJS de extensión y salas presente en las carpetas indicadas:
-```powershell
-$ErrorActionPreference='Stop'; $js=@(Get-ChildItem web -File -Filter *.js)+@(Get-ChildItem extension/firefox,extension/chrome -File -Filter *.js)+@(Get-ChildItem diagnostics/watchparty-room-backend -File -Filter *.cjs); foreach($f in $js){node --check $f.FullName; if($LASTEXITCODE -ne 0){throw "Fallo de sintaxis: $($f.FullName)"}}; node -e "for(const f of ['extension/firefox/manifest.json','extension/chrome/manifest.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"; if($LASTEXITCODE -ne 0){throw 'JSON de manifiesto inválido'}; $tests=Get-ChildItem diagnostics/firefox-extension-tests,diagnostics/watchparty-room-tests -File -Filter *.cjs | Sort-Object FullName; foreach($t in $tests){node $t.FullName; if($LASTEXITCODE -ne 0){throw "Falló la prueba: $($t.FullName)"}}
-```
-- La carpeta de pruebas incluye actualmente `auth-refresh.cjs`, `local-origin.cjs`, `toggle.cjs`, `room-store.test.cjs`, `ws-server.test.cjs` y cualquier otro `.cjs` que se incorpore; no limites la ejecución a una lista fija.
-- Añade pruebas de ida y vuelta para `RESOURCE_CHALLENGE`/`RESOURCE_RESPONSE` en `diagnostics/watchparty-room-tests/ws-server.test.cjs` cuando se modifique el relay de recursos.
-
 ## Publicación y GitHub Actions
 - Nombra workflows con el patrón `CI | acción` o `Release | acción`; explica su función y disparadores en `docs/ACTIONS.md`.
 - En `.github/workflows/publish-firefox-amo.yml`, procesa las versiones del historial en orden; no vuelvas a enviar una versión ya registrada y distingue envío de aprobación pública.
@@ -76,14 +69,17 @@ $ErrorActionPreference='Stop'; $js=@(Get-ChildItem web -File -Filter *.js)+@(Get
 - En `extension/firefox/background.js` y `extension/chrome/background.js`, extrae los hosts CDN de toda respuesta `MANIFEST`; no dependas de sufijos `.mpd`/`.m3u8`, porque Crunchyroll puede servir rutas sin extensión.
 - En `extension/<navegador>/local-bridge.js`, la respuesta `*_RESULT` debe conservar el `requestId` local de `window.postMessage`; si el background devuelve otro `requestId` de WebSocket, muévelo a `providerRequestId` y nunca sobrescribas el correlador local.
 
-## Flujo obligatorio de Git y Pull Requests
-- Está prohibido hacer commits directos a `main` cuando el agente edite archivos mediante la API de GitHub; toda modificación debe entrar mediante un Pull Request.
-- En cada tarea o turno que modifique archivos mediante la API de GitHub, crea automáticamente desde `main` una rama temporal `feat/<tema>`, `fix/<tema>` o `chore/<tema>`; realiza todos los commits exclusivamente allí (agrúpalos en un único commit cuando exista subida en lote).
-- Abre un Pull Request de esa rama hacia `main`, con título y resumen claros; completa el ciclo sin esperar intervención manual cuando los controles del repositorio lo permitan.
-- Fusiona obligatoriamente el Pull Request con `merge_method: "squash"` para dejar un único commit limpio en `main`; verifica que GitHub confirme el merge antes de continuar.
-- Tras confirmar el `squash` merge, elimina inmediatamente la referencia remota `heads/<rama-temporal>` mediante la herramienta de GitHub para borrar referencias/ramas (`delete_reference` o equivalente); verifica que la referencia ya no exista antes de cerrar la tarea.
-- Si el merge falla o no está permitido, conserva la rama y reporta el bloqueo sin escribir directamente en `main`.
-
+## Flujo obligatorio de Git y Pull Requests — condición de entrega
+- **Prohibido** editar `main` directamente mediante la API de GitHub: cada tarea que modifique archivos debe crear automáticamente una rama temporal `feat/<tema>`, `fix/<tema>` o `chore/<tema>` desde `main`; todos los commits van exclusivamente en esa rama.
+- Abre un Pull Request de la rama temporal hacia `main`, con título y resumen claros. No cierres la tarea ni presentes el trabajo como terminado mientras el PR siga abierto o sin fusionar.
+- **La única estrategia de merge permitida es `squash`** (`merge_method: "squash"`). No uses merge commit ni rebase; si GitHub no permite squash, detente, conserva la rama e informa el bloqueo. No sustituyas el squash por commits manuales en `main`.
+- Después de solicitar el merge, verifica en GitHub que el PR tenga `merged: true`, estado `closed`, fecha de merge y SHA de merge. Comprueba también que la operación se realizó con estrategia squash; no deduzcas que fue squash únicamente porque el PR esté cerrado o tenga un solo commit.
+- **Inmediatamente después del merge confirmado**, elimina la rama remota temporal mediante la operación de GitHub para borrar referencias (`delete_reference` o equivalente), usando `heads/<rama-temporal>`.
+- **Verificación final obligatoria antes de cualquier respuesta que dé la tarea por completada:** vuelve a consultar el PR y confirma que está cerrado y fusionado mediante squash; consulta la rama remota y confirma que ya no existe (por ejemplo, respuesta HTTP 404). Deben cumplirse todas las condiciones simultáneamente.
+- Si el PR está abierto, no fusionado, fusionado con otra estrategia, o la rama todavía existe, **la tarea NO está terminada**: continúa el flujo para corregirlo si es seguro; de lo contrario, informa únicamente que quedó bloqueada/incompleta y qué condición falta. Nunca declares éxito parcial como entrega final.
+- No abandones ni dejes para después el borrado de la rama. No respondas con un resumen de trabajo completado, no cierres el turno como exitoso y no consideres entregada la modificación hasta haber verificado todas las condiciones anteriores.
+- Agrupa los cambios en un único commit cuando exista una subida en lote; conserva la rama y reporta el bloqueo si el merge falla o no está permitido.
+ 
 ## Protocolo para expandir este AGENTS.md
 - Expande estas instrucciones solo si el usuario aprueba un cambio de etapa, cambia un contrato técnico del puente/playback o se añade un test permanente.
 - Escribe cada regla nueva como viñeta imperativa de máximo 2 líneas, con ruta exacta y condición verificable; mantén este archivo por debajo de 120 líneas.
