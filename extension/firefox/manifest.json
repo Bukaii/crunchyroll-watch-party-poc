@@ -36,6 +36,15 @@
         "local-bridge.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.crunchyroll.com/watch/*"
+      ],
+      "js": [
+        "crunchyroll-monitor.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "action": {
@@ -43,8 +52,7 @@
       "16": "icons/watchparty-16.png",
       "32": "icons/watchparty-32.png"
     },
-    "default_title": "watchparty. — Estado de sesión",
-    "default_popup": "popup.html"
+    "default_title": "watchparty. — Estado de sesión"
   },
   "browser_specific_settings": {
     "gecko": {
@@ -59,5 +67,10 @@
         ]
       }
     }
+  },
+  "sidebar_action": {
+    "default_title": "watchparty.",
+    "default_panel": "sidebar/panel.html",
+    "open_at_install": false
   }
 }
