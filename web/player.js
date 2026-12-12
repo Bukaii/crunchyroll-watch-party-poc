@@ -2,7 +2,6 @@
   const statusBox = document.querySelector('#status');
   const playbackState = document.querySelector('#playback-state');
   const logPanel = document.querySelector('.log-panel');
-  const roomBadge = document.querySelector('#room-badge');
   const catalogPickersContainer = document.querySelector('.catalog-pickers');
   const headerSearchForm = document.querySelector('#episode-search');
   const video = document.querySelector('#video');
@@ -16,9 +15,7 @@
   const searchResults = document.querySelector('#search-results');
   const seasonPicker = document.querySelector('#season-picker');
   const episodePicker = document.querySelector('#episode-picker');
-  const catalogPickers = [
-    { select: seasonPicker, trigger: document.querySelector('#season-picker-trigger'), list: document.querySelector('#season-picker-options') },
-  ];
+
   const audioSelect = document.querySelector('#audio-track');
   const textSelect = document.querySelector('#text-track');
   const qualitySelect = document.querySelector('#quality-track');
@@ -98,62 +95,6 @@
   let applyingTrackPreferences = false;
   let trackPreferences = readTrackPreferences();
 
-  function closeCatalogPickers(except = null) {
-    for (const picker of catalogPickers) {
-      if (picker === except) continue;
-      picker.list.hidden = true;
-      picker.trigger.setAttribute('aria-expanded', 'false');
-    }
-  }
-
-  function renderCatalogPicker(picker) {
-    const { select, trigger, list } = picker;
-    const selected = [...select.options].find((option) => option.value === select.value);
-    trigger.querySelector('span').textContent = selected?.textContent || select.options[0]?.textContent || '';
-    trigger.disabled = select.disabled;
-    trigger.setAttribute('aria-disabled', String(select.disabled));
-    list.replaceChildren();
-    const options = [...select.options];
-    const start = options[0]?.value === '' ? 1 : 0;
-    options.slice(start).forEach((option, index) => {
-      const item = document.createElement('div');
-      item.className = 'catalog-picker-option';
-      item.id = `${list.id}-${index}`;
-      item.setAttribute('role', 'option');
-      item.setAttribute('aria-selected', String(option.value === select.value));
-      item.tabIndex = -1;
-      item.textContent = option.textContent;
-      item.addEventListener('click', () => {
-        select.value = option.value;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        renderCatalogPicker(picker);
-        list.hidden = true;
-        trigger.setAttribute('aria-expanded', 'false');
-        trigger.focus();
-      });
-      item.addEventListener('keydown', (event) => {
-        const items = [...list.querySelectorAll('[role="option"]')];
-        const index = items.indexOf(item);
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault();
-          items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
-        } else if (event.key === 'Home' || event.key === 'End') {
-          event.preventDefault();
-          items[event.key === 'Home' ? 0 : items.length - 1]?.focus();
-        } else if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          item.click();
-        } else if (event.key === 'Escape') {
-          event.preventDefault();
-          list.hidden = true;
-          trigger.setAttribute('aria-expanded', 'false');
-          trigger.focus();
-        }
-      });
-      list.append(item);
-    });
-  }
-
   function renderEpisodeNumbers() {
     const episodes = [...episodePicker.options].filter((option) => option.value !== '');
     episodeNumberGrid.replaceChildren();
@@ -184,27 +125,7 @@
     if (selected) episodeNumberGrid.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
-  for (const picker of catalogPickers) {
-    renderCatalogPicker(picker);
-    new MutationObserver(() => renderCatalogPicker(picker))
-      .observe(picker.select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
-    picker.select.addEventListener('change', () => renderCatalogPicker(picker));
-    picker.trigger.addEventListener('click', () => {
-      if (picker.select.disabled) return;
-      const opening = picker.list.hidden;
-      closeCatalogPickers(picker);
-      picker.list.hidden = !opening;
-      picker.trigger.setAttribute('aria-expanded', String(opening));
-      if (opening) picker.list.querySelector('[aria-selected="true"]')?.focus();
-    });
-    picker.trigger.addEventListener('keydown', (event) => {
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter' && event.key !== ' ') return;
-      event.preventDefault();
-      picker.trigger.click();
-      const options = [...picker.list.querySelectorAll('[role="option"]')];
-      (event.key === 'ArrowUp' ? options.at(-1) : options[0])?.focus();
-    });
-  }
+
 
   renderEpisodeNumbers();
   new MutationObserver(renderEpisodeNumbers)
@@ -219,10 +140,6 @@
   const hasRoom = /^[A-Z0-9]{6}$/.test(roomCode);
   const ROOM_STATE_KEY = `${ROOM_PREFIX}${hasRoom ? roomCode : 'LOCAL'}`;
   const roomChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(ROOM_STATE_KEY) : null;
-  if (roomBadge && hasRoom) {
-    roomBadge.textContent = `SALA ${roomCode}`;
-    roomBadge.hidden = false;
-  }
   if (!hasRoom) {
     if (appShell) appShell.hidden = true;
     return;
@@ -318,7 +235,7 @@
   function appendChatMessage(text, self = false, clientId = '') {
     if (!chatLog) return;
     const item = document.createElement('article');
-    item.className = `chat-message${self ? ' self' : ''}`;
+    item.className = `chat-message ${self ? 'own-message' : 'external-message'}`;
     const avatar = document.createElement('span');
     avatar.className = `chat-avatar${self ? ' avatar-self' : ''}`;
     const author = self ? 'Tú' : clientId ? `Usuario ${clientId.slice(0, 6)}` : 'Sala';
@@ -876,6 +793,8 @@
     }
   }, 2000);
 
+  const chatSend = document.querySelector('#chat-send');
+  chatSend?.addEventListener('click', (event) => { event.preventDefault(); chatForm?.requestSubmit(); });
   chatForm?.addEventListener('submit', (event) => {
     event.preventDefault();
     const text = String(chatInput?.value || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 400);

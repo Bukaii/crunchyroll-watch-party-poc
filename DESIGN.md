@@ -142,3 +142,14 @@ El orden del documento es fijo:
 - El chat real y la maqueta secundaria comparten mensajes sin burbujas anidadas, avatar circular, metadatos compactos e input grafito con flecha. El contador de participantes solo muestra cantidades recibidas de una fuente real.
 - Solo vídeo oculta el marco y la conversación sin cambiar la instancia Shaka ni los controles de reproducción.
 - No se modifican contratos WebSocket, sala, relay, autenticación ni DRM.
+
+
+### Componentes compartidos y controles (2026-12-12)
+
+- `web/components.css` es la fuente única de tokens, tipografías, marca, marco `.watchparty-shell`, selectores grafito y componentes de chat. Las hojas de página contienen solo composición específica; no duplican estilos compartidos.
+- Ambas páginas importan `components.css` después de su hoja específica. El chat externo usa fondo `#15151b`, borde `rgba(255,255,255,.08)` y radio 10px; el propio se alinea a la derecha, sin burbuja y con avatar circular.
+- El chat real conserva `#chat-form` y `#chat-input`; `#chat-send` solicita el submit del formulario. Enter usa el submit nativo y se envía una única trama `CHAT_MESSAGE` por WebSocket.
+- Audio, subtítulos y calidad son selectores nativos visibles con IDs `#audio-track`, `#text-track` y `#quality-track`; los listeners change de `player.js` permanecen intactos. Se elimina el panel Ajustes y sus listas paralelas.
+- La cabecera muestra únicamente `#room-code-display`, sin la píldora duplicada «SALA».
+- Temporada y episodios se agrupan en una barra grafito de 1280px; el selector nativo y la tira horizontal comparten altura de 36px y estado activo naranja discreto.
+- El workflow de Pages valida y copia `web/components.css` al artefacto publicado; ningún recurso CSS importado queda fuera del despliegue.
