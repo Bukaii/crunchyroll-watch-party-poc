@@ -50,9 +50,16 @@ for (const id of ["chat-status", "chat-participant-count", "chat-log", "chat-for
   assert.equal((html.match(new RegExp('id="' + id + '"', "g")) || []).length, 1,
     "chat element must exist exactly once: " + id);
 }
-assert.match(js, /chatForm.addEventListener('submit',s*(event)s*=>s*{s*event.preventDefault();/);
-assert.match(js, /chatInput.addEventListener('keydown',s*(event)s*=>s*{[^]*?event.preventDefault();s*chatForm.requestSubmit(chatSend);/);
-assert.match(js, /chatSend.addEventListener('click',s*(event)s*=>s*{s*event.preventDefault();s*chatForm.requestSubmit(chatSend);/);
+const chatBindingsStart = js.indexOf("if (!chatForm || !chatInput || !chatSend)");
+const chatBindingsEnd = js.indexOf("function collectRoomQualityMetadata", chatBindingsStart);
+const chatBindings = js.slice(chatBindingsStart, chatBindingsEnd);
+assert.ok(chatBindings.includes("chatForm.addEventListener('submit'"));
+assert.ok(chatBindings.includes("chatInput.addEventListener('keydown'"));
+assert.ok(chatBindings.includes("chatSend.addEventListener('click'"));
+assert.equal((chatBindings.match(/event\.preventDefault\(\);/g) || []).length, 3,
+  "submit, Enter and send-button handlers must prevent native behavior");
+assert.equal((chatBindings.match(/chatForm\.requestSubmit\(chatSend\);/g) || []).length, 2,
+  "Enter and send-button handlers must submit the same form");
 assert.ok(js.includes("roomSocketSend({ type: 'CHAT_MESSAGE', text })"));
 assert.ok(js.includes("ROOM_WS_ENDPOINT_MISSING"), "production must not point WebSocket traffic at GitHub Pages");
 assert.ok(!js.includes("wss://bukaii.github.io/watchparty/ws"));
