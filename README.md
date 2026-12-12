@@ -14,7 +14,8 @@ Los estados de esta tabla tienen un significado único:
 | --- | --- | --- |
 | Reproductor y catálogo | Implementado | Búsqueda de series, temporadas y episodios; reproducción con Shaka Player; selección de audio, subtítulos y calidad. |
 | Extensión Firefox | Implementado | Conecta el reproductor con la sesión propia de Crunchyroll y gestiona las solicitudes que necesita el playback. |
-| Extensión Chrome | Implementado | Port basado en Manifest V3 con el mismo contrato funcional del puente Firefox. |\n| Panel lateral y detección nativa | Implementado | Panel lateral para Firefox y Chrome; detecta el video, episodio y estado básico en páginas de Crunchyroll sin modificar su interfaz. Pendiente de validación real en ambos navegadores. |
+| Extensión Chrome | Implementado | Port basado en Manifest V3 con el mismo contrato funcional del puente Firefox. |
+| Panel lateral y detección nativa | Implementado | Panel lateral para Firefox y Chrome; detecta el video, episodio y estado básico en páginas de Crunchyroll sin modificar su interfaz. Pendiente de validación real en ambos navegadores. |
 | Salas, presencia y chat | Verificado (automatizado) | Crear o unirse mediante un código, registrar participantes, compartir mensajes y mantener el estado de la sala. |
 | Sincronización de reproducción | Verificado (automatizado) | Distribución de acciones de reproducción y preferencias de subtítulos y calidad. |
 | Relay de licencias y recursos | Verificado (automatizado) | Reenvío de challenges y respuestas entre participantes con extensión registrada; incluye pruebas de ida y vuelta de recursos. |
@@ -79,7 +80,9 @@ El backend de salas mantiene el estado en memoria y elimina las salas diez minut
 ### Flujo de reproducción y sala
 
 1. Cada extensión observa solicitudes concretas de Crunchyroll y conserva temporalmente las credenciales necesarias en el almacenamiento de sesión del navegador. No las entrega a la página del reproductor.
-2. El reproductor solicita catálogo y datos de playback a través de la extensión.\n3. En la modalidad nativa, un monitor separado observa el elemento `video` de Crunchyroll y envía solo metadatos de reproducción al background de la extensión. No inserta controles, no modifica la página y no solicita credenciales ni recursos multimedia.\n4. El panel lateral consulta ese estado por pestaña. Esta fase no controla el reproductor ni sincroniza salas nativas.
+2. El reproductor solicita catálogo y datos de playback a través de la extensión.
+3. En la modalidad nativa, un monitor separado observa el elemento `video` de Crunchyroll y envía solo metadatos de reproducción al background de la extensión. No inserta controles, no modifica la página y no solicita credenciales ni recursos multimedia.
+4. El panel lateral consulta ese estado por pestaña. Esta fase no controla el reproductor ni sincroniza salas nativas.
 3. Shaka Player utiliza el CDM Widevine del navegador para el procesamiento DRM. El proyecto no extrae ni almacena claves DRM.
 4. Los participantes se conectan al servidor WebSocket con un código de sala. El servidor mantiene presencia, catálogo compartido, estado de reproducción y metadatos multimedia.
 5. Las solicitudes de licencia y recursos que requieren una sesión de Crunchyroll se retransmiten a un participante con extensión registrada. Cada participante necesita su propia extensión y sesión.
