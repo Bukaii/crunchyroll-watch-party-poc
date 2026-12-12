@@ -185,7 +185,7 @@ async function render() {
     const remainingSeconds = sessionExpiresAt > 0 ? (sessionExpiresAt - Date.now()) / 1000 : status.expiresInSeconds;
     const sessionExpired = Boolean(status.connected && sessionExpiresAt > 0 && remainingSeconds <= 0);
     session.dataset.state = !enabled ? "idle" : sessionExpired || status.cooldownSeconds > 0 || status.reason === "stale" ? "error" : status.connected ? "ready" : "idle";
-    state.textContent = !enabled ? "Desactivada" : sessionExpired ? "Sesión expirada" : status.cooldownSeconds > 0 ? "Límite temporal" : status.connected ? "Sesión activa" : status.reason === "stale" ? "Renovación pendiente" : "Sin credenciales";
+    state.textContent = sessionExpired ? "Sesión expirada" : status.cooldownSeconds > 0 ? "Límite temporal" : status.reason === "stale" ? "Renovación pendiente" : enabled && status.connected ? "Sesión activa" : "Sesión inactiva";
     details.textContent = !enabled ? "Activá la extensión para usar tu sesión." : sessionExpired ? "Abrí Crunchyroll para renovar la sesión." : status.cooldownSeconds > 0 ? `Reintento en ${status.cooldownSeconds} s` : status.connected ? formatRemaining(remainingSeconds) : status.reason === "stale" ? "La sesión necesita renovarse." : "No hay una sesión válida guardada.";
     const tabId = activeTab?.id;
     const player = context === "crunchyroll" && Number.isInteger(tabId) ? await api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_STATUS", tabId }) : { ok: false };
