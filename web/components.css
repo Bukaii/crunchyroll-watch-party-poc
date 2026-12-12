@@ -20,3 +20,18 @@
   height: 38px;
   min-height: 38px;
 }
+
+
+/* Controles compartidos preparados para interacción táctil. */
+.chat-form { min-height: 48px; }
+.chat-form input { min-height: 44px; }
+.chat-send {
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; flex-basis: 44px;
+}
+.track-select select { min-height: 44px; }
+.catalog-control-bar #season-picker { min-height: 44px; }
+.catalog-control-bar .episode-number-option { min-width: 40px; min-height: 40px; }
+@media (max-width: 767.98px) {
+  .site-header { height: auto; min-height: 64px; }
+  .site-header > .header-inner { height: auto; min-height: 64px; }
+}

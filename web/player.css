@@ -871,3 +871,123 @@ body.solo-view .live-room-window{display:contents;border:0;background:transparen
   pointer-events: none;
   visibility: hidden;
 }
+
+
+/* Tablet: el video conserva prioridad y el chat pasa debajo del reproductor. */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .site-header > .header-inner {
+    display: grid;
+    grid-template-columns: minmax(125px, auto) minmax(0, 1fr) auto;
+    gap: 16px; padding-inline: 20px;
+  }
+  .header-search { min-width: 0; }
+  .app-shell { padding: 20px 20px 34px; }
+  .watch-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .live-room-content { grid-template-columns: minmax(0, 1fr); }
+  .player-column { padding: 14px; }
+  .chat-sidebar {
+    min-height: 300px; border-top: 1px solid var(--border); border-left: 0;
+  }
+  .chat-log { min-height: 150px; max-height: 34dvh; }
+  .player-options-bar { flex-wrap: wrap; }
+  .track-select { flex: 1 1 180px; min-width: 0; }
+  .track-select select { width: 100%; max-width: none; }
+}
+
+/* Móvil: cabecera en dos filas y sala apilada con video 16:9 primero. */
+@media (max-width: 767.98px) {
+  html, body { min-width: 320px; min-height: 100%; }
+  body { min-height: 100vh; min-height: 100dvh; }
+  .site-header { height: auto; min-height: 64px; }
+  .site-header > .header-inner {
+    display: flex; width: 100%; height: auto; min-height: 64px;
+    flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px;
+  }
+  .brand-name { flex: 0 0 auto; font-size: 1.16rem; }
+  .header-nav { margin-left: auto; }
+  .header-search { order: 3; flex: 1 0 100%; min-width: 0; height: 40px; min-height: 40px; }
+  .header-search input { width: 100%; min-width: 0; min-height: 38px; font-size: 16px; }
+  .app-shell {
+    width: 100%; min-height: calc(100dvh - 64px);
+    padding: 14px 12px calc(24px + env(safe-area-inset-bottom));
+  }
+  .watch-layout {
+    display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 12px;
+  }
+  .title-sidebar {
+    order: 1; width: 100%; min-width: 0; padding: 0 0 12px;
+  }
+  .live-room-window { order: 2; width: 100%; min-width: 0; }
+  .room-window-topbar {
+    align-items: flex-start; flex-direction: column; gap: 9px; padding: 12px;
+  }
+  .room-window-heading { width: 100%; }
+  .room-window-heading .now-playing-line { gap: 3px 7px; }
+  .room-window-topbar .room-toolbar {
+    width: 100%; flex-wrap: wrap; justify-content: flex-start; white-space: normal;
+  }
+  .room-connection-state { white-space: normal; }
+  .live-room-content { display: flex; min-width: 0; flex-direction: column; }
+  .player-column { order: 1; width: 100%; min-width: 0; padding: 8px; }
+  .player-stage, .video-frame { width: 100%; min-width: 0; }
+  .video-frame { aspect-ratio: 16 / 9; }
+  .video-frame video {
+    width: 100%; height: 100%; max-height: none;
+    aspect-ratio: 16 / 9; object-fit: contain;
+  }
+  .solo-view-button { min-height: 40px; padding: 8px 10px; }
+  .player-controls { padding: 26px 9px calc(9px + env(safe-area-inset-bottom)); }
+  .player-control-row { flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+  .player-control-group { flex-wrap: wrap; gap: 3px; }
+  .player-icon-button {
+    width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  }
+  .time-display { margin-left: 2px; font-size: .68rem; }
+  .volume-range { width: 64px; }
+  .player-options-bar { display: flex; flex-wrap: wrap; gap: 9px; padding: 10px 2px 0; }
+  .track-select {
+    flex: 1 1 calc(50% - 9px); min-width: min(100%, 140px);
+    align-items: stretch; flex-direction: column; gap: 5px;
+  }
+  .track-select select { width: 100%; max-width: none; min-height: 44px; font-size: 16px; }
+  .connected-participants { width: 100%; margin: 2px 0 0; }
+  .chat-sidebar {
+    order: 2; display: flex; width: 100%; min-width: 0; min-height: 320px;
+    max-height: none; flex: 0 0 auto;
+    padding: 14px 12px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border); border-left: 0;
+  }
+  .chat-heading-row { flex-wrap: wrap; gap: 6px 10px; }
+  .chat-log { min-height: 120px; max-height: 38dvh; overscroll-behavior: contain; }
+  .chat-form {
+    position: sticky; bottom: env(safe-area-inset-bottom); min-height: 52px;
+    margin-top: 10px; padding: 4px;
+    scroll-margin-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .chat-form input {
+    width: 100%; min-width: 0; min-height: 44px; padding-inline: 8px; font-size: 16px;
+  }
+  .chat-send {
+    width: 44px; height: 44px; min-width: 44px; min-height: 44px; flex-basis: 44px;
+  }
+  .catalog-control-bar { padding: 12px; }
+  .app-shell .catalog-control-bar .catalog-pickers {
+    grid-template-columns: minmax(0, 1fr); gap: 12px;
+  }
+  .app-shell .catalog-control-bar #season-picker { min-height: 44px; font-size: 16px; }
+  .app-shell .catalog-control-bar #episode-picker-options { height: 42px; min-height: 42px; }
+  .app-shell .catalog-control-bar #episode-picker-options .episode-number-option {
+    width: 42px; min-width: 42px; height: 42px; min-height: 42px; flex-basis: 42px;
+  }
+  .log-panel { width: 100%; margin: 10px 0 0; }
+  .log-panel > pre { max-width: 100%; overflow: auto; }
+  .site-footer { padding-bottom: env(safe-area-inset-bottom); }
+  body.solo-view .app-shell { min-height: 100dvh; padding: 0; }
+}
+
+/* En orientación horizontal, mantener accesibles chat y controles sin fijar alturas. */
+@media (max-width: 767.98px) and (orientation: landscape) {
+  .app-shell { padding-top: 8px; }
+  .chat-sidebar { min-height: 260px; }
+  .chat-log { max-height: 32dvh; }
+}

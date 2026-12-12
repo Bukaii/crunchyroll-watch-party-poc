@@ -163,3 +163,15 @@ El orden del documento es fijo:
 - Los controles personalizados del video son los definidos por `#player-controls` y `web/player-controls.js`: Play/Pause, seek ±10s, volumen/mute con porcentaje, tiempo, fullscreen y Solo vídeo auto-ocultable. No sustituirlos por controles nativos ni por una barra simplificada.
 - Los selectores Audio, Subtítulos y Calidad y el indicador Deriva permanecen debajo del video; no reintroducir el panel flotante de Ajustes.
 - `diagnostics/firefox-extension-tests/player-room-search-controls.cjs` verifica los contratos de inicialización sin sala, submit/Enter, envío de chat por WebSocket y presencia/listeners de controles.
+
+
+### Diseño responsive móvil y tablet (2026-12-12)
+
+- Las hojas de portada y reproductor definen tablet entre 768px y 1024px, y móvil por debajo de 768px; los cambios son compositivos y conservan la estructura e identidad existentes.
+- La portada conserva sus secciones y pasa sus grillas editoriales a una columna en teléfono; las anchuras se calculan desde el viewport y los elementos internos permiten encogerse y envolver texto sin ocultar desbordamientos.
+- En tablet y teléfono, el reproductor coloca el video 16:9 antes del chat. El chat mantiene su flujo natural y no fija la altura del documento ni de la ventana.
+- Los controles táctiles principales, el envío del chat y los selectores de pistas tienen objetivos de al menos 44px; los botones de episodios tienen 42px en teléfono.
+- El viewport móvil declara viewport-fit=cover e interactive-widget=resizes-content; chat y controles respetan env(safe-area-inset-bottom) para dispositivos con áreas seguras.
+- No se usa overflow-x: hidden como corrección de layout. Las grillas usan minmax(0, 1fr), los hijos flex/grid usan min-width: 0 y el texto largo puede envolver.
+- La conexión WebSocket, los parámetros de conexión, las rutas relativas, los IDs y los contratos de reproducción no forman parte de esta adaptación.
+- La validación responsive permanente comprueba breakpoints, viewport dinámico, safe areas, objetivos táctiles y la ausencia de reglas de ocultamiento horizontal.
