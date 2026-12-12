@@ -1,0 +1,76 @@
+"use strict";
+
+(() => {
+  const EPISODE_PATH = /^\/watch\/([A-Za-z0-9_-]+)/;
+  const EVENT_NAMES = ["loadedmetadata", "durationchange", "play", "playing", "pause", "waiting", "seeking", "seeked", "ended", "ratechange"];
+  let video = null;
+  let observer = null;
+  let lastFingerprint = "";
+
+  function episodeIdFromLocation() {
+    return location.pathname.match(EPISODE_PATH)?.[1] || "";
+  }
+
+  function snapshot() {
+    if (!video || !video.isConnected) return null;
+    const currentTime = Number(video.currentTime);
+    const duration = Number(video.duration);
+    const playbackRate = Number(video.playbackRate);
+    return {
+      episodeId: episodeIdFromLocation(),
+      title: String(document.title || "").slice(0, 240),
+      paused: Boolean(video.paused),
+      ended: Boolean(video.ended),
+      currentTime: Number.isFinite(currentTime) && currentTime >= 0 ? currentTime : 0,
+      duration: Number.isFinite(duration) && duration >= 0 ? duration : 0,
+      playbackRate: Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1,
+      readyState: Number.isInteger(video.readyState) ? video.readyState : 0,
+      width: Number.isFinite(video.videoWidth) ? video.videoWidth : 0,
+      height: Number.isFinite(video.videoHeight) ? video.videoHeight : 0,
+      observedAt: Date.now(),
+    };
+  }
+
+  function publish(force = false) {
+    const value = snapshot();
+    if (!value) return;
+    const fingerprint = JSON.stringify({ ...value, currentTime: Math.floor(value.currentTime) });
+    if (!force && fingerprint === lastFingerprint) return;
+    lastFingerprint = fingerprint;
+    void chrome.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_UPDATE", snapshot: value }).catch(() => {});
+  }
+
+  function detachVideo() {
+    if (!video) return;
+    for (const name of EVENT_NAMES) video.removeEventListener(name, publish);
+    video = null;
+  }
+
+  function attachVideo() {
+    const candidate = document.querySelector("video");
+    if (candidate === video) return;
+    detachVideo();
+    if (!candidate) return;
+    video = candidate;
+    for (const name of EVENT_NAMES) video.addEventListener(name, publish);
+    publish(true);
+  }
+
+  function start() {
+    attachVideo();
+    if (typeof MutationObserver === "function" && document.documentElement) {
+      observer = new MutationObserver(attachVideo);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+    window.addEventListener("pagehide", () => {
+      detachVideo();
+      observer?.disconnect();
+    }, { once: true });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+})();
