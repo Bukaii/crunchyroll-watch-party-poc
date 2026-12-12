@@ -1783,7 +1783,7 @@ async function forgetStoredState() {
     key.startsWith(CATALOG_CACHE_PREFIX) || key.startsWith(LEGACY_CATALOG_CACHE_PREFIX) ||
     key === PROGRESS_PENDING_KEY || key === PROGRESS_COMPLETIONS_KEY ||
     key === PROGRESS_ACCOUNT_KEY || key === PROGRESS_ACCOUNT_RETRY_KEY ||
-    key === MEDIA_RESOURCE_CACHE_INDEX_KEY));
+    key === MEDIA_RESOURCE_CACHE_INDEX_KEY || key === NATIVE_PLAYER_STATE_KEY));
   if (browser.storage.local && typeof browser.storage.local.remove === "function") {
     const localValues = await browser.storage.local.get(null);
     await browser.storage.local.remove(Object.keys(localValues).filter((key) => key.startsWith(CATALOG_CACHE_PREFIX)));
