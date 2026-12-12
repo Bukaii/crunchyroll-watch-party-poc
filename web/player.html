@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Watch Party · Reproductor local</title>
-  <link rel="stylesheet" href="player.css?v=player-refresh-20261212">
+  <link rel="preconnect" href="https://fonts.googleapis.com">\n  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">\n  <link rel="stylesheet" href="player.css?v=contextual-chat-20261212">
 </head>
 <body>
   <header class="site-header">
@@ -138,15 +138,19 @@
         </details>
       </section>
       </section>
-      <aside class="chat-sidebar" aria-labelledby="chat-heading">
-        <h2 id="chat-heading">Chat</h2>
-        <p id="chat-status" class="chat-status">Conectando a la sala…</p>
-        <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
-        <form id="chat-form" class="chat-form" autocomplete="off">
-          <label class="visually-hidden" for="chat-input">Escribir mensaje</label>
-          <input id="chat-input" type="text" maxlength="400" placeholder="Escribe un mensaje" />
-          <button type="submit" class="chat-send">Enviar</button>
-        </form>
+      <aside class="chat-sidebar" aria-label="Chat de la sala">
+        <details id="chat-panel" class="chat-panel">
+          <summary><span id="chat-heading">Chat</span><span class="chat-panel-hint">Abrir conversación</span><span class="chat-panel-count" aria-hidden="true">↗</span></summary>
+          <div class="chat-panel-content">
+            <p id="chat-status" class="chat-status">Conectando a la sala…</p>
+            <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
+            <form id="chat-form" class="chat-form" autocomplete="off">
+              <label class="visually-hidden" for="chat-input">Escribir mensaje</label>
+              <input id="chat-input" type="text" maxlength="400" placeholder="Escribe un mensaje" />
+              <button type="submit" class="chat-send">Enviar</button>
+            </form>
+          </div>
+        </details>
       </aside>
     </main>
   </div>
