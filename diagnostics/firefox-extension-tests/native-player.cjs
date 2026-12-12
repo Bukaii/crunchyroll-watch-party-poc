@@ -120,6 +120,11 @@ async function main() {
   await Promise.resolve();
   assert.equal(messages.length, count + 1, "position changes must be published");
 
+  monitorListener({ type: "CR_NATIVE_PLAYER_STOP" });
+  const stoppedCount = messages.length;
+  video.emit("timeupdate");
+  await Promise.resolve();
+  assert.equal(messages.length, stoppedCount, "monitor stop must detach media listeners");
   windowListeners.get("pagehide")();
   await Promise.resolve();
   assert.equal(messages.at(-1).type, "CR_NATIVE_PLAYER_CLEAR");
