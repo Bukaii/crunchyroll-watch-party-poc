@@ -2022,6 +2022,7 @@
 
   function setExtensionAvailability(available, reason = '') {
     extensionAvailable = available;
+    document.body.dataset.extensionAvailable = String(available);
     const canPlayRoomMedia = hasRoom && roomMediaAvailable;
     document.body.classList.toggle('extension-locked', !available && !canPlayRoomMedia);
     if (playerShell) playerShell.inert = false;

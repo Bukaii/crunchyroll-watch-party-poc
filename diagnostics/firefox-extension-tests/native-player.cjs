@@ -69,7 +69,7 @@ async function main() {
     } else {
       assert.ok(manifest.permissions.includes("sidePanel"));
       assert.equal(manifest.side_panel.default_path, "sidebar/panel.html");
-      assert.equal(manifest.minimum_chrome_version, "114");
+      assert.equal(manifest.minimum_chrome_version, "116");
     }
   }
 

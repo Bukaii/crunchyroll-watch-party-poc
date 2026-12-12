@@ -39,6 +39,10 @@ const MEDIA_RESOURCE_CACHE_CLEANUP_ALARM = "watchparty-media-cache-cleanup";
 const MEDIA_RESOURCE_CACHE_CLEANUP_INTERVAL_MINUTES = 1;
 const NATIVE_PLAYER_STATE_KEY = "nativeCrunchyrollPlayerSnapshot";
 
+if (chrome.sidePanel?.setPanelBehavior) {
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+}
+
 function isSidebarSender(sender) {
   try {
     return sender.id === chrome.runtime.id &&
@@ -1723,6 +1727,17 @@ async function fetchRoomSubtitleVtt(message) {
   };
 }
 
+async function sidebarRoomStatus() {
+  const values = await chrome.storage.session.get(null);
+  const rooms = Object.entries(values).filter(([key, value]) => {
+    const code = key.startsWith(ROOM_SESSION_PREFIX) ? key.slice(ROOM_SESSION_PREFIX.length) : "";
+    return /^[A-Z0-9]{6}$/.test(code) && value?.roomCode === code &&
+      validSessionKey(value.sessionKey) && Number.isFinite(value.linkedAt);
+  }).map(([, value]) => ({ roomCode: value.roomCode, linkedAt: value.linkedAt }))
+    .sort((a, b) => b.linkedAt - a.linkedAt);
+  return { roomCode: rooms[0]?.roomCode || "" };
+}
+
 async function currentStatus() {
   await extensionStateReady;
   const auth = await getCurrentAuth(false);
@@ -1804,6 +1819,7 @@ async function handleRuntimeMessage(message, sender) {
     return forgetStoredState();
   }
   if (isSidebarSender(sender) && message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
+  if (isSidebarSender(sender) && message.type === "CR_SIDEBAR_ROOM_STATUS") return sidebarRoomStatus();
   if (isSidebarSender(sender) && message.type === "CR_LOCAL_BRIDGE_SET_ENABLED") {
     return setExtensionEnabled(message.enabled);
   }

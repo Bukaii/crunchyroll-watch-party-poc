@@ -32,7 +32,7 @@ for (const directory of targets) {
       open_at_install: false
     };
   } else if (browserName === "chrome") {
-    manifest.minimum_chrome_version = "114";
+    manifest.minimum_chrome_version = "116";
     manifest.permissions = [...new Set([...(manifest.permissions || []), "sidePanel"])];
     manifest.side_panel = { default_path: "sidebar/panel.html" };
   }
