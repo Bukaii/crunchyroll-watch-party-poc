@@ -192,9 +192,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #tab-firefox:checked ~ .firefox-download, #tab-chrome:checked ~ .chrome-download { display: block; }
 .browser-product { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
 .browser-mark { display: flex; width: 34px; height: 34px; flex: 0 0 34px; align-items: center; justify-content: center; }
-.browser-mark img { display: block; width: 30px; height: 30px; object-fit: contain; }
+.browser-mark .browser-logo { display: block; width: 24px; height: 24px; flex: 0 0 24px; }
 .chrome-mark { width: 68px; flex-basis: 68px; gap: 4px; }
-.chrome-mark img { width: 30px; height: 30px; }
+
 .browser-product > div { display: grid; gap: 2px; }
 .browser-product b { font-size: .68rem; font-weight: 600; }
 .browser-product small { color: var(--quiet); font-size: .54rem; }
