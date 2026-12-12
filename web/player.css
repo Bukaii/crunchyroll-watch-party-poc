@@ -700,3 +700,98 @@ body.solo-view .live-room-window{display:contents;border:0;background:transparen
 
 .room-window-heading .active-quality{display:inline-flex;align-items:center;min-height:19px;padding:2px 6px;border:1px solid var(--border);border-radius:5px;color:var(--muted);font:600 .52rem var(--mono);letter-spacing:.06em}
 .room-window-heading .active-quality[hidden]{display:none}
+
+
+/* Corrección estructural del marco de sala: dos columnas alineadas y ancho único. */
+.app-shell {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 22px 20px 38px;
+}
+.watch-layout {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+}
+.title-sidebar { width: 100%; min-width: 0; }
+.live-room-window {
+  display: block;
+  width: 100%;
+  max-width: 1280px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.room-window-heading .now-playing-line { align-items: baseline; }
+.room-window-heading .current-title,
+.room-window-heading .episode-current {
+  display: inline;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.room-window-topbar .room-badge {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: 600 .68rem/1 var(--mono);
+  letter-spacing: .08em;
+}
+.live-room-content {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: stretch;
+}
+.player-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.player-stage { width: 100%; min-width: 0; }
+.player-column .video-frame { width: 100%; }
+.chat-sidebar {
+  grid-column: auto;
+  grid-row: auto;
+  align-self: stretch;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--border);
+}
+.chat-log {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+.log-panel {
+  width: 100%;
+  max-width: 1280px;
+  margin: 12px auto 0;
+}
+@media (max-width: 959.98px) {
+  .live-room-content { grid-template-columns: minmax(0, 1fr); }
+  .chat-sidebar {
+    min-height: 290px;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  .chat-log { min-height: 180px; }
+}
+@media (max-width: 680px) {
+  .app-shell { padding: 18px 14px 30px; }
+  .room-window-topbar { align-items: flex-start; flex-direction: column; }
+  .room-window-topbar .room-toolbar { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+  .player-column { padding: 10px; }
+  .chat-sidebar { padding: 14px 12px 12px; }
+  .log-panel { margin-top: 10px; }
+}

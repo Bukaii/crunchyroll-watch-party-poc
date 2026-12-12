@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Watch Party · Reproductor local</title>
-  <link rel="stylesheet" href="player.css?v=player-refresh-20261212">
+  <link rel="stylesheet" href="player.css?v=player-grid-20261212">
 </head>
 <body>
   <header class="site-header">
@@ -57,9 +57,9 @@
       <section class="live-room-window" aria-label="Sala compartida">
         <div class="room-window-topbar">
           <div class="room-window-heading"><span class="room-window-kicker">REPRODUCIENDO</span>
-            <div class="now-playing-line"><h2 id="current-title-heading">Reproduciendo</h2><span id="room-badge" class="room-badge" hidden></span><p id="current-title" class="current-title">Elige un anime para ver sus episodios</p><p id="episode-current" class="episode-current" aria-live="polite"></p><span id="active-quality" class="active-quality" hidden></span></div>
+            <div class="now-playing-line"><p id="current-title" class="current-title">Elige un anime para ver sus episodios</p><p id="episode-current" class="episode-current" aria-live="polite"></p><span id="active-quality" class="active-quality" hidden></span></div>
           </div>
-          <div class="room-toolbar" aria-label="Estado de la sala"><span id="room-code-display" class="room-code-display" hidden></span><button id="copy-room-link" class="copy-room-link" type="button" hidden>Copiar enlace</button><span id="room-connection-state" class="room-connection-state" data-state="idle">Sin sala</span></div>
+          <div class="room-toolbar" aria-label="Estado de la sala"><span id="room-badge" class="room-badge" hidden></span><span id="room-code-display" class="room-code-display" hidden></span><button id="copy-room-link" class="copy-room-link" type="button" hidden>Copiar enlace</button><span id="room-connection-state" class="room-connection-state" data-state="idle">Sin sala</span></div>
         </div>
         <div class="live-room-content">
           <section class="player-column" aria-label="Reproductor"><section class="player-stage" aria-label="Reproductor">
@@ -140,11 +140,6 @@
         <div class="playback-context">
           <p id="playback-state" class="playback-state" role="status" aria-live="polite">Preparado para reproducir</p>
         </div>
-        <details class="log-panel">
-          <summary>Registro técnico</summary>
-          <button id="copy-logs" class="copy-logs-button" type="button">Copiar registros</button>
-          <pre id="status" class="technical-status" aria-live="polite">Esperando eventos técnicos.</pre>
-        </details>
       </section>
       </section>
           <aside class="chat-sidebar" aria-labelledby="chat-heading">
@@ -155,6 +150,11 @@
         </div>
       </section>
     </main>
+    <details class="log-panel">
+      <summary>Registro técnico</summary>
+      <button id="copy-logs" class="copy-logs-button" type="button">Copiar registros</button>
+      <pre id="status" class="technical-status" aria-live="polite">Esperando eventos técnicos.</pre>
+    </details>
   </div>
   <footer class="site-footer">
     <div class="footer-inner">
