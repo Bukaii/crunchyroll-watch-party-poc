@@ -60,6 +60,7 @@
     const canControl = mediaReady || roomInterfaceReady;
     controls.hidden = !interfaceReady;
     centerPlay.hidden = !interfaceReady || playing;
+    soloViewToggle.hidden = !interfaceReady;
     playToggle.dataset.playing = String(playing);
     playToggle.setAttribute('aria-label', playing ? 'Pausar' : 'Reproducir');
     playToggle.disabled = !canControl;

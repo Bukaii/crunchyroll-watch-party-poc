@@ -372,3 +372,111 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .primary-action, .join-action, .download-button,
   .faq-item summary, .secondary-action { min-height: 44px; }
 }
+
+
+/* Ajustes móviles de acciones y diagrama de privacidad. */
+@media (max-width: 767.98px) {
+  .room-action-bar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px;
+  }
+  .room-action-bar > .primary-action {
+    width: 100%;
+    min-height: 46px;
+  }
+  .room-action-bar .join-form {
+    width: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+    align-items: stretch;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+  }
+  .room-action-bar .room-code-input {
+    min-width: 0;
+    min-height: 44px;
+    height: 44px;
+    flex: 1 1 0;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface-raised);
+    letter-spacing: .12em;
+  }
+  .room-action-bar .join-action {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+  .closing-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .closing-actions .primary-action {
+    width: 100%;
+    min-height: 46px;
+  }
+  .closing-actions .secondary-action {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    padding: 0 18px;
+    text-align: center;
+  }
+  .privacy-diagram {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .privacy-browser,
+  .websocket-box {
+    width: 100%;
+  }
+  .diagram-connector {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px 0;
+  }
+  .connector-label {
+    font-size: .58rem;
+    white-space: normal;
+  }
+  .diagram-connector i {
+    width: 1px;
+    height: 18px;
+    flex: 0 0 18px;
+  }
+  .diagram-connector i::after {
+    top: auto;
+    right: -3px;
+    bottom: 0;
+    width: 6px;
+    height: 6px;
+    border: 0;
+    border-right: 1px solid #777780;
+    border-bottom: 1px solid #777780;
+    transform: rotate(45deg);
+  }
+  .diagram-connector small {
+    font-size: .58rem;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 359.98px) {
+  .room-action-bar .join-form {
+    flex-wrap: wrap;
+  }
+  .room-action-bar .room-code-input,
+  .room-action-bar .join-action {
+    width: 100%;
+    flex-basis: 100%;
+  }
+}

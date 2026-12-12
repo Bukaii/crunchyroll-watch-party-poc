@@ -838,6 +838,9 @@ body.solo-view .live-room-window{display:contents;border:0;background:transparen
   color: var(--text);
 }
 
+/* El acceso Solo vídeo no aparece hasta que exista un medio reproducible. */
+.solo-view-button[hidden] { display: none !important; }
+
 /* La barra inferior y el acceso Solo vídeo comparten estado y transición. */
 .player-controls,
 .solo-view-button,

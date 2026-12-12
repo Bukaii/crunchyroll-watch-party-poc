@@ -35,3 +35,6 @@
   .site-header { height: auto; min-height: 64px; }
   .site-header > .header-inner { height: auto; min-height: 64px; }
 }
+
+/* Los nombres largos de pista deben poder contraerse sin desbordar el panel. */
+.track-select{min-width:0}.track-select select{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
