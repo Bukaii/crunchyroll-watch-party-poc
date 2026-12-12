@@ -30,18 +30,22 @@ const installSection = homepage.match(/<article[^>]*id="instalacion"[\s\S]*?<\/a
 assert.ok(installSection, "No se encontró la sección Instalá la extensión");
 assert.doesNotMatch(installSection, /<img\b/i, "Los logos de instalación no deben usar imágenes externas o rutas");
 assert.doesNotMatch(installSection, /assets\/icons\//i, "Los logos no deben depender de archivos de assets");
-const logos = [
-  { name: "Firefox", className: "firefox-mark", viewBox: "0 0 256 265" },
-  { name: "Chrome", className: "chrome-mark", viewBox: "0 0 190.5 190.5" },
-  { name: "Edge", className: "chrome-mark", viewBox: "0 0 256 256" },
-];
-for (const logo of logos) {
-  const container = installSection.match(new RegExp('<span class="browser-mark [^"]*' + logo.className + '[^"]*"[^>]*>([\\s\\S]*?)<\\/span>'));
-  assert.ok(container, `Falta el contenedor del logo ${logo.name}`);
-  assert.match(container[1], /<svg\b/, `El logo ${logo.name} no está inline`);
-  assert.ok(container[1].includes(`viewBox="${logo.viewBox}"`), `El viewBox original de ${logo.name} no se conservó`);
-  assert.match(container[1], /aria-hidden="true"/, `El SVG de ${logo.name} debe ser decorativo`);
-  assert.match(container[1], /width="24" height="24"/, `El SVG de ${logo.name} debe tener dimensiones explícitas`);
+const firefoxContainer = installSection.match(/<span class="browser-mark firefox-mark"[^>]*>([\\s\\S]*?)<\\/span>/);
+const chromeContainer = installSection.match(/<span class="browser-mark chrome-mark"[^>]*>([\\s\\S]*?)<\\/span>/);
+assert.ok(firefoxContainer, "Falta el contenedor del logo Firefox");
+assert.ok(chromeContainer, "Falta el contenedor de los logos Chrome / Edge");
+
+const firefoxSvg = firefoxContainer[1].match(/<svg\\b[^>]*>/)?.[0] || "";
+const chromeSvgs = [...chromeContainer[1].matchAll(/<svg\\b[^>]*>/g)].map((match) => match[0]);
+assert.match(firefoxSvg, /viewBox="0 0 256 265"/, "No se conservó el viewBox original de Firefox");
+assert.match(firefoxSvg, /aria-hidden="true"/, "El SVG de Firefox debe ser decorativo");
+assert.match(firefoxSvg, /width="24" height="24"/, "El SVG de Firefox debe tener dimensiones explícitas");
+assert.equal(chromeSvgs.length, 2, "Chrome / Edge debe contener exactamente dos SVG inline");
+assert.match(chromeSvgs[0], /viewBox="0 0 190.5 190.5"/, "No se conservó el viewBox original de Chrome");
+assert.match(chromeSvgs[1], /viewBox="0 0 256 256"/, "No se conservó el viewBox original de Edge");
+for (const svg of chromeSvgs) {
+  assert.match(svg, /aria-hidden="true"/, "Los SVG de Chrome y Edge deben ser decorativos");
+  assert.match(svg, /width="24" height="24"/, "Los SVG de Chrome y Edge deben tener dimensiones explícitas");
 }
 assert.doesNotMatch(homepage, /<img\b[^>]*src=["'](?:assets\/icons\/|https?:\/\/[^"']*svgl)/i, "No deben quedar logos externos o rutas de iconos rotas");
 
