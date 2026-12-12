@@ -11,7 +11,7 @@
   --success: #9ccab5;
   --watch-columns: minmax(176px, .8fr) minmax(0, 2.6fr) minmax(176px, .8fr);
   --watch-gap: clamp(18px, 2vw, 30px);
-  font: 16px/1.5 system-ui, sans-serif;
+  font: 400 15px/1.55 "Plus Jakarta Sans", sans-serif;
   background: var(--canvas);
   color: var(--text);
 }
@@ -468,3 +468,24 @@ body.solo-view .solo-view-button.is-idle { opacity: 0; pointer-events: none; }
 @media(max-width:1120px){.header-inner{grid-template-columns:minmax(130px,.65fr) minmax(220px,1.35fr) auto;gap:16px}.header-nav{gap:12px}.watch-layout{grid-template-columns:minmax(175px,.72fr) minmax(0,2fr)}.chat-sidebar{grid-column:1/-1;min-height:180px;border-top:1px solid var(--border);border-left:0;padding:18px 0 0}.chat-log{min-height:120px;max-height:28vh}}
 @media(max-width:720px){.header-inner{display:flex;flex-wrap:wrap;min-height:0;padding-block:14px}.brand-name{flex:0 0 auto}.header-search{order:3;flex:1 0 100%}.header-nav{margin-left:auto;gap:12px}.header-nav a{font-size:.68rem}.app-shell{padding:18px 16px 32px}.watch-layout{display:flex;flex-direction:column;gap:18px}.player-column{order:1;width:100%}.title-sidebar{order:2;width:100%;padding:14px 0;border-top:1px solid var(--border)}.chat-sidebar{order:3;width:100%}.player-page-heading{align-items:center}.player-page-heading>a{font-size:.65rem}.video-frame video{max-height:none}.catalog-pickers{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.header-nav a{transition-duration:.01ms}}
+
+/* Grafito integrado y chat contextual según DESIGN.md. */
+:root{--canvas:#111216;--surface:#17191e;--border:#2a2c33;--text:#f0f0f2;--muted:#a1a3ad}
+body,button,input,select{font-family:"Plus Jakarta Sans",sans-serif}
+.brand-name{font-size:1.18rem;font-weight:700;letter-spacing:-.06em}.header-inner{min-height:64px}.header-nav a{font-size:.74rem;font-weight:500}
+.app-shell{padding-top:20px}.watch-layout{grid-template-columns:minmax(185px,.68fr) minmax(0,2.65fr) minmax(44px,.16fr);gap:clamp(16px,2vw,28px)}
+.title-sidebar{padding:9px 0}.title-summary h2,.chat-sidebar h2{font-size:.82rem;font-weight:600}.current-title{font-size:.91rem;font-weight:600}
+.catalog-picker-trigger{min-height:40px;border-color:var(--border);border-radius:5px;background:var(--surface);font-size:.78rem}
+.player-page-heading{margin-bottom:12px;padding-bottom:10px;border-color:var(--border)}.player-eyebrow{font-size:.59rem;font-weight:700}.player-page-heading h2{font-size:1rem;font-weight:600}.player-page-heading>a{font-size:.7rem}
+.player-stage .video-frame{border:1px solid var(--border);border-radius:7px;background:#090a0d}
+.chat-sidebar{min-width:0;padding:10px 0 0}.chat-panel{width:100%}
+.chat-panel>summary{display:flex;min-height:42px;align-items:center;justify-content:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:5px;color:var(--text);cursor:pointer;list-style:none}
+.chat-panel>summary::-webkit-details-marker{display:none}.chat-panel>summary::marker{content:""}.chat-panel[open]>summary{justify-content:space-between;border-color:#444750;border-bottom-color:transparent;border-radius:5px 5px 0 0}
+#chat-heading{font-size:.78rem;font-weight:600}.chat-panel-hint{color:var(--muted);font-size:.65rem}.chat-panel-count{color:var(--accent);font-size:.85rem}
+.chat-panel-content{padding:13px;border:1px solid #444750;border-top:0;border-radius:0 0 5px 5px;background:#15171c}
+.chat-panel:not([open]) .chat-panel-hint{display:none}.chat-status{margin:0 0 10px;font-size:.7rem}
+.chat-log{min-height:180px;max-height:43vh;padding:4px 0;border:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:0;background:transparent}
+.chat-message{padding:8px 0}.chat-meta{font-size:.64rem}.chat-text{font-size:.75rem}.chat-form{gap:7px}.chat-form input{min-height:38px;border-radius:4px;background:#111318;font-size:.75rem}.chat-send{min-height:38px;border-radius:4px;font-size:.72rem}
+.log-panel{border-color:var(--border)}input,select{border-radius:5px}
+@media(max-width:1120px){.watch-layout{grid-template-columns:minmax(175px,.72fr) minmax(0,2fr)}.chat-sidebar{grid-column:2;grid-row:2;min-height:0;padding:0;border:0}.chat-panel-content{max-height:360px;overflow:auto}}
+@media(max-width:720px){.watch-layout{display:flex;flex-direction:column;gap:16px}.chat-sidebar{order:3;width:100%}.chat-panel>summary{justify-content:space-between}.chat-panel-content{max-height:none}}
