@@ -44,6 +44,8 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - Usa superficies sólidas y líneas para separar funciones. Reserva la transparencia y los degradados para los controles superpuestos al video, donde ayudan a leerlos.
 - Usa el naranja para la acción principal y el estado activo; no como adorno de cada subtítulo o etiqueta.
 - Cada texto visible debe ayudar a actuar o a entender el estado real. No agregues copy de marketing a la POC.
+- En maquetas y fixtures de UI (`web/`, `extension/` y `diagnostics/`), no uses `lyan` ni variantes como nombre de muestra; usa aliases genéricos y valida con `diagnostics/homepage-demo-assets.cjs`.
+- Para logos de plataformas y navegadores, usa el SVG oficial de SVGL cuando exista; guárdalo localmente en `web/assets/icons/` y no lo cargues desde una URL externa.
 - Deja el diseño móvil para una indicación posterior del usuario.
 
 ## Protocolo de ahorro de contexto y tokens
