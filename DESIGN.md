@@ -128,3 +128,13 @@ El orden del documento es fijo:
 - La tarjeta contextual cambia entre Crunchyroll (episodio detectado y acceso a Watch Party), Watch Party (código y estado de sesión local/relay) y páginas externas (pasos y accesos directos). El contexto nunca oculta el estado global.
 - Las superficies de sesión y contexto usan `#101014`, borde `rgba(255,255,255,0.08)`, radio 10px y padding 12px; la cabecera del sidebar no añade espacio superior excesivo.
 - Firefox y Chrome consumen los mismos archivos HTML, CSS y JS generados desde `extension/shared/sidebar/`; no cambian contratos de autenticación, sala ni DRM.
+
+
+### Marco unificado de sala y chat (2026-12-12)
+
+- `web/player.html` envuelve reproductor y chat en `.live-room-window`: superficie `#101014`, radio 14px y borde `rgba(255,255,255,0.08)`, con separador vertical de 1px entre columnas.
+- La cabecera conserva los IDs de metadatos y sala: serie/episodio a la izquierda; código JetBrains Mono, copia del enlace y estado real de conexión a la derecha.
+- El video permanece como foco principal. Los controles Shaka y el panel de pistas conservan sus IDs; audio, subtítulos y calidad siguen gobernados por `player-controls.js` y `player.js`.
+- El chat real y la maqueta secundaria comparten mensajes sin burbujas anidadas, avatar circular, metadatos compactos e input grafito con flecha. El contador de participantes solo debe mostrar una cantidad cuando exista una fuente real de presencia.
+- Solo vídeo oculta el marco y la conversación sin cambiar la instancia Shaka ni los controles de reproducción.
+- No se modifican contratos WebSocket, sala, relay, autenticación ni DRM.

@@ -33,17 +33,7 @@
   </section>
   <div class="app-shell">
     <main class="watch-layout">
-      <aside class="title-sidebar" aria-labelledby="current-title-heading">
-        <section class="title-summary">
-          <div class="title-heading-row">
-            <h2 id="current-title-heading">Reproduciendo</h2>
-            <span id="room-badge" class="room-badge" hidden></span>
-          </div>
-          <div class="now-playing-line">
-            <p id="current-title" class="current-title">Elige un anime para ver sus episodios</p>
-            <p id="episode-current" class="episode-current" aria-live="polite"></p>
-          </div>
-        </section>
+      <aside class="title-sidebar" aria-label="Catálogo">
         <div class="catalog-pickers">
           <div class="field">
             <label id="season-picker-label" for="season-picker-trigger">Temporada</label>
@@ -64,8 +54,15 @@
           <button id="start" type="button" hidden>Reproducir episodio</button>
         </div>
       </aside>
-      <section class="player-column" aria-label="Reproductor">
-        <section class="player-stage" aria-label="Reproductor">
+      <section class="live-room-window" aria-label="Sala compartida">
+        <div class="room-window-topbar">
+          <div class="room-window-heading"><span class="room-window-kicker">REPRODUCIENDO</span>
+            <div class="now-playing-line"><h2 id="current-title-heading">Reproduciendo</h2><span id="room-badge" class="room-badge" hidden></span><p id="current-title" class="current-title">Elige un anime para ver sus episodios</p><p id="episode-current" class="episode-current" aria-live="polite"></p><span id="active-quality" class="active-quality" hidden></span></div>
+          </div>
+          <div class="room-toolbar" aria-label="Estado de la sala"><span id="room-code-display" class="room-code-display" hidden></span><button id="copy-room-link" class="copy-room-link" type="button" hidden>Copiar enlace</button><span id="room-connection-state" class="room-connection-state" data-state="idle">Sin sala</span></div>
+        </div>
+        <div class="live-room-content">
+          <section class="player-column" aria-label="Reproductor"><section class="player-stage" aria-label="Reproductor">
         <div class="video-frame" id="player-shell">
           <video id="video" controls playsinline></video>
           <button id="solo-view-toggle" class="solo-view-button" type="button" aria-pressed="false" title="Ocultar toda la interfaz">
@@ -94,9 +91,7 @@
                 <span id="time-display" class="time-display">0:00 / 0:00</span>
               </div>
               <div class="player-control-group">
-                <button id="settings-toggle" class="player-icon-button settings-toggle" type="button" aria-label="Ajustes de audio, subtítulos y calidad" aria-controls="player-settings" aria-expanded="false">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.3 2 .9 2.1-1.1 2.8 2.8-1.1 2.1.9 2L23 11v4l-2.3.6-.9 2 1.1 2.1-2.8 2.8-2.1-1.1-2 .9L14 24h-4l-.6-2.3-2-.9-2.1 1.1-2.8-2.8 1.1-2.1-.9-2L0 15v-4l2.3-.6.9-2-1.1-2.1 2.8-2.8L7 4.6l2-.9L10 2zm2 6a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" transform="translate(1 -1) scale(.9)"/></svg>
-                </button>
+                
                 <button id="fullscreen-toggle" class="player-icon-button" type="button" aria-label="Pantalla completa">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg>
                 </button>
@@ -104,7 +99,16 @@
               </div>
             </div>
           </div>
-          <div id="player-settings" class="player-settings" hidden>
+          
+        </div>
+        <div class="player-options-bar">
+          <button id="settings-toggle" class="track-settings-trigger settings-toggle" type="button" aria-label="Ajustes de audio, subtítulos y calidad" aria-controls="player-settings" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.3 2 .9 2.1-1.1 2.8 2.8-1.1 2.1.9 2L23 11v4l-2.3.6-.9 2 1.1 2.1-2.8 2.8-2.1-1.1-2 .9L14 24h-4l-.6-2.3-2-.9-2.1 1.1-2.8-2.8 1.1-2.1-.9-2L0 15v-4l2.3-.6.9-2-1.1-2.1 2.8-2.8L7 4.6l2-.9L10 2zm2 6a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" transform="translate(1 -1) scale(.9)"/></svg>
+            <span>Pista · Subtítulos · Calidad</span>
+          </button>
+          <span id="sync-drift" class="connected-participants">Deriva —</span>
+        </div>
+        <div id="player-settings" class="player-settings" hidden>
             <div class="settings-header">
               <strong>Ajustes</strong>
               <button id="settings-close" class="settings-close" type="button" aria-label="Cerrar ajustes">×</button>
@@ -133,7 +137,6 @@
               <p id="quality-status" class="supporting-text">Las variantes aparecerán al cargar el episodio.</p>
             </div>
           </div>
-        </div>
         <div class="playback-context">
           <p id="playback-state" class="playback-state" role="status" aria-live="polite">Preparado para reproducir</p>
         </div>
@@ -144,23 +147,13 @@
         </details>
       </section>
       </section>
-      <aside class="chat-sidebar" aria-labelledby="chat-heading">
-        <div class="chat-heading-row">
-          <h2 id="chat-heading">Chat</h2>
-          <div class="room-toolbar" aria-label="Estado de la sala">
-            <span id="room-code-display" class="room-code-display" hidden></span>
-            <button id="copy-room-link" class="copy-room-link" type="button" hidden>Copiar enlace</button>
-            <span id="room-connection-state" class="room-connection-state" data-state="idle">Sin sala</span>
-          </div>
+          <aside class="chat-sidebar" aria-labelledby="chat-heading">
+            <div class="chat-heading-row"><h2 id="chat-heading">Chat de sala</h2><span id="chat-participant-count" class="chat-participant-count">— conectados</span></div>
+            <p id="chat-status" class="chat-status">Conectando a la sala…</p><div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
+            <form id="chat-form" class="chat-form" autocomplete="off"><label class="visually-hidden" for="chat-input">Escribir mensaje</label><input id="chat-input" type="text" maxlength="400" placeholder="Escribí un mensaje…" /><button type="submit" class="chat-send" aria-label="Enviar mensaje">↑</button></form>
+          </aside>
         </div>
-        <p id="chat-status" class="chat-status">Conectando a la sala…</p>
-        <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
-        <form id="chat-form" class="chat-form" autocomplete="off">
-          <label class="visually-hidden" for="chat-input">Escribir mensaje</label>
-          <input id="chat-input" type="text" maxlength="400" placeholder="Escribe un mensaje" />
-          <button type="submit" class="chat-send">Enviar</button>
-        </form>
-      </aside>
+      </section>
     </main>
   </div>
   <footer class="site-footer">
