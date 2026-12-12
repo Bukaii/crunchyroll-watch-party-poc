@@ -38,7 +38,7 @@ for (const directory of targets) {
   }
 
   const contentScripts = manifest.content_scripts || [];
-  const monitorMatches = ["https://www.crunchyroll.com/watch/*"];
+  const monitorMatches = ["https://www.crunchyroll.com/watch/*", "https://www.crunchyroll.com/*/watch/*"];
   const existingMonitor = contentScripts.find((entry) =>
     entry.js?.includes("crunchyroll-monitor.js"));
   if (existingMonitor) {

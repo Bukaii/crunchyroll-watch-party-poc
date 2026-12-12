@@ -19,6 +19,7 @@ function createVideo() {
     readyState: 4,
     videoWidth: 1920,
     videoHeight: 1080,
+    poster: "https://img1.ak.crunchyroll.com/i/poster.jpg",
     addEventListener(name, listener) {
       if (!listeners.has(name)) listeners.set(name, new Set());
       listeners.get(name).add(listener);
@@ -32,14 +33,31 @@ async function main() {
   for (const browser of ["firefox", "chrome"]) {
     const root = path.join(__dirname, "..", "..", "extension", browser);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
-    assert.equal(manifest.version, "0.1.33", browser + ": both packages must expose the new local-test version");
+    assert.equal(manifest.version, "0.1.34", browser + ": both packages must expose the new local-test version");
     assert.equal("default_popup" in manifest.action, false, browser + ": toolbar action must open the sidebar");
     assert.ok(manifest.content_scripts.some((entry) =>
       entry.matches.includes("https://www.crunchyroll.com/watch/*") &&
-      entry.js.includes("crunchyroll-monitor.js")), browser + ": monitor must be scoped to watch pages");
+      entry.matches.includes("https://www.crunchyroll.com/*/watch/*") &&
+      entry.js.includes("crunchyroll-monitor.js")), browser + ": monitor must cover standard and localized watch pages");
     assert.ok(fs.readFileSync(path.join(root, "copy.js"), "utf8").includes("monitor local"), browser + ": activation disclosure must include native monitoring");
+    const background = fs.readFileSync(path.join(root, "background.js"), "utf8");
+    assert.ok(background.includes("a-z0-9]{2,3}") && background.includes("watch"),
+      browser + ": background must accept locale-prefixed episode sender URLs");
+    assert.ok(!fs.readFileSync(path.join(root, "copy.js"), "utf8").includes("Cuenta propia"),
+      browser + ": redundant credential label must not remain in generated copy");
     assert.equal(fs.readFileSync(path.join(root, "crunchyroll-monitor.js"), "utf8"), source,
       browser + ": generated monitor must match shared source");
+    const panelHtml = fs.readFileSync(path.join(root, "sidebar", "panel.html"), "utf8");
+    const panelCss = fs.readFileSync(path.join(root, "sidebar", "panel.css"), "utf8");
+    const panelJs = fs.readFileSync(path.join(root, "sidebar", "panel.js"), "utf8");
+    assert.ok(!panelHtml.includes("Cuenta propia") && !panelHtml.includes("credenciales locales"),
+      browser + ": redundant credential label must be removed");
+    assert.ok(!panelHtml.includes("Watch Party externo"),
+      browser + ": external mode explanation must not occupy the sidebar");
+    assert.ok(panelCss.includes("white-space: nowrap") && panelCss.includes("margin-top: auto") &&
+      panelCss.includes(".progress-fill"), browser + ": compact buttons, anchored footer and progress UI are required");
+    assert.ok(panelJs.includes("progressFill.style.width") && panelJs.includes("snapshot.poster"),
+      browser + ": player UI must reflect real progress and artwork");
     for (const file of ["panel.html", "panel.css", "panel.js"]) {
       assert.equal(fs.readFileSync(path.join(root, "sidebar", file), "utf8"),
         fs.readFileSync(path.join(__dirname, "..", "..", "extension", "shared", "sidebar", file), "utf8"),
@@ -60,7 +78,7 @@ async function main() {
   let monitorListener;
   const video = createVideo();
   const windowListeners = new Map();
-  const pageLocation = { pathname: "/watch/GXJHM3P9Q" };
+  const pageLocation = { pathname: "/es-419/watch/GXJHM3P9Q" };
   let observerCallback;
   const document = {
     readyState: "complete",
@@ -113,8 +131,9 @@ async function main() {
   assert.equal(messages.at(-1).snapshot.episodeId, "GXJHM3P9Q");
   assert.equal(messages.at(-1).snapshot.title, "Demo Episode | Crunchyroll");
   assert.equal(messages.at(-1).snapshot.duration, 1440);
+  assert.equal(messages.at(-1).snapshot.poster, "https://img1.ak.crunchyroll.com/i/poster.jpg");
   assert.equal("currentSrc" in messages.at(-1).snapshot, false, "media URLs must not be collected");
-  pageLocation.pathname = "/watch/NEW_EPISODE/episode-title";
+  pageLocation.pathname = "/pt-BR/watch/NEW_EPISODE/episode-title";
   observerCallback();
   await Promise.resolve();
   assert.equal(messages.at(-1).snapshot.episodeId, "NEW_EPISODE", "SPA episode changes must refresh the snapshot");

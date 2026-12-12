@@ -51,7 +51,7 @@ function isCrunchyrollMonitorSender(sender) {
   try {
     const url = new URL(sender.url || "");
     return url.origin === "https://www.crunchyroll.com" &&
-      /^\/watch\/[A-Za-z0-9_-]+/.test(url.pathname) &&
+      /^(?:\/[a-z]{2}(?:-[a-z0-9]{2,3})?)?\/watch\/[A-Za-z0-9_-]+/i.test(url.pathname) &&
       Number.isInteger(sender.tab?.id);
   } catch {
     return false;
@@ -66,6 +66,13 @@ function normalizeNativePlayerSnapshot(value) {
   return {
     episodeId,
     title: typeof value.title === "string" ? value.title.slice(0, 240) : "",
+    poster: (() => {
+      try {
+        const url = new URL(typeof value.poster === "string" ? value.poster : "");
+        const host = url.hostname.toLowerCase();
+        return url.protocol === "https:" && (host === "crunchyroll.com" || host.endsWith(".crunchyroll.com") || host.endsWith(".crunchyrollcdn.com")) ? url.href : "";
+      } catch { return ""; }
+    })(),
     paused: value.paused === true,
     ended: value.ended === true,
     currentTime: Math.max(0, finite(value.currentTime)),

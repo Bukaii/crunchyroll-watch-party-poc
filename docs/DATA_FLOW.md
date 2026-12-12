@@ -28,8 +28,8 @@ Cada participante utiliza su propia sesión de Crunchyroll. El servidor de sala 
 
 ## Panel lateral y reproductor nativo
 
-1. En una página `https://www.crunchyroll.com/watch/*`, el content script consulta al background si el complemento está activado.
-2. Si el usuario ya dio su consentimiento, el monitor observa el elemento `video` y publica únicamente el título, ID del episodio, posición, duración y estado básico de reproducción.
+1. En una página de episodio con o sin prefijo de idioma, el content script consulta al background si el complemento está activado.
+2. Si el usuario ya dio su consentimiento, el monitor observa el elemento `video` y publica únicamente el título, ID del episodio, portada declarada, posición, duración y estado básico de reproducción.
 3. El background valida el remitente y guarda el snapshot en `browser.storage.session` o `chrome.storage.session`, asociado al ID de la pestaña.
 4. El panel lateral consulta el snapshot de la pestaña activa y lo presenta. No hay conexión con el backend WebSocket para esta modalidad.
 

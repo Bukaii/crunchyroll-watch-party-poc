@@ -2,7 +2,7 @@
 
 (() => {
   const api = globalThis.browser || globalThis.chrome;
-  const EPISODE_PATH = /^\/watch\/([A-Za-z0-9_-]+)/;
+  const EPISODE_PATH = /^(?:\/[a-z]{2}(?:-[a-z0-9]{2,3})?)?\/watch\/([A-Za-z0-9_-]+)/i;
   const EVENT_NAMES = ["loadedmetadata", "durationchange", "timeupdate", "play", "playing", "pause", "waiting", "seeking", "seeked", "ended", "ratechange"];
   let video = null;
   let observer = null;
@@ -21,6 +21,7 @@
     return {
       episodeId: episodeIdFromLocation(),
       title: String(document.title || "").slice(0, 240),
+      poster: typeof video.poster === "string" ? video.poster.slice(0, 2048) : "",
       paused: Boolean(video.paused),
       ended: Boolean(video.ended),
       currentTime: Number.isFinite(currentTime) && currentTime >= 0 ? currentTime : 0,
