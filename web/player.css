@@ -468,3 +468,210 @@ body.solo-view .solo-view-button.is-idle { opacity: 0; pointer-events: none; }
 @media(max-width:1120px){.header-inner{grid-template-columns:minmax(130px,.65fr) minmax(220px,1.35fr) auto;gap:16px}.header-nav{gap:12px}.watch-layout{grid-template-columns:minmax(175px,.72fr) minmax(0,2fr)}.chat-sidebar{grid-column:1/-1;min-height:180px;border-top:1px solid var(--border);border-left:0;padding:18px 0 0}.chat-log{min-height:120px;max-height:28vh}}
 @media(max-width:720px){.header-inner{display:flex;flex-wrap:wrap;min-height:0;padding-block:14px}.brand-name{flex:0 0 auto}.header-search{order:3;flex:1 0 100%}.header-nav{margin-left:auto;gap:12px}.header-nav a{font-size:.68rem}.app-shell{padding:18px 16px 32px}.watch-layout{display:flex;flex-direction:column;gap:18px}.player-column{order:1;width:100%}.title-sidebar{order:2;width:100%;padding:14px 0;border-top:1px solid var(--border)}.chat-sidebar{order:3;width:100%}.player-page-heading{align-items:center}.player-page-heading>a{font-size:.65rem}.video-frame video{max-height:none}.catalog-pickers{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.header-nav a{transition-duration:.01ms}}
+
+
+/* Identidad editorial compartida: lectura clara, superficies sobrias y el video como centro. */
+.player-page {
+  --canvas: #101b1e;
+  --surface: #172629;
+  --border: #34484a;
+  --text: #e8eee9;
+  --muted: #b1bfba;
+  --accent: #f47521;
+  --font-display: "Bahnschrift", "Arial Narrow", "Segoe UI", sans-serif;
+  --font-body: "Aptos", "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-family: var(--font-body);
+  line-height: 1.55;
+}
+.player-page main { padding-top: 0; }\n.player-page .site-header { border-color: var(--border); }
+.player-page .header-inner {
+  grid-template-columns: minmax(145px, .55fr) minmax(240px, 1.3fr) auto;
+  max-width: 1760px;
+  min-height: 72px;
+  gap: clamp(18px, 3vw, 44px);
+}
+.player-page .brand-name { font-family: var(--font-display); font-size: 1.55rem; font-weight: 400; letter-spacing: -.045em; }
+.player-page .header-nav { gap: clamp(14px, 2vw, 28px); }
+.player-page .header-nav a { color: var(--muted); font-size: .84rem; font-weight: 400; }
+.player-page .header-nav a:hover { color: var(--text); }
+.player-page .header-search { border-bottom-color: var(--border); }
+.player-page .header-search input { color: var(--text); font-size: .92rem; }
+.player-page .header-search input::placeholder { color: var(--muted); opacity: .8; }
+.player-page .app-shell { max-width: 1760px; padding: 30px clamp(20px, 3vw, 48px) 52px; }
+.player-page .watch-layout {
+  grid-template-columns: minmax(210px, .72fr) minmax(0, 2.55fr) minmax(220px, .78fr);
+  gap: clamp(22px, 2.5vw, 38px);
+  align-items: start;
+}
+.player-page .title-sidebar,
+.player-page .chat-sidebar { min-width: 0; padding-top: 12px; }
+.player-page .title-sidebar { padding-right: 22px; border-right: 1px solid var(--border); }
+.player-page .chat-sidebar { padding-left: 22px; border-left: 1px solid var(--border); }
+.player-page .title-summary h2,
+.player-page .chat-sidebar h2 {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 400;
+  letter-spacing: -.025em;
+}
+.player-page .current-title { margin: 0 0 26px; color: var(--muted); font-size: .92rem; font-weight: 400; line-height: 1.55; }
+.player-page .room-badge {
+  padding: 3px 0 3px 9px;
+  border: 0;
+  border-left: 2px solid var(--accent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: 500 .76rem/1.4 var(--font-body);
+}
+.player-page .catalog-pickers { gap: 22px; margin-top: 24px; }
+.player-page .catalog-pickers .field { display: grid; gap: 8px; }
+.player-page .catalog-pickers .field label,
+.player-page .episode-list-heading label { color: var(--muted); font-size: .86rem; font-weight: 500; }
+.player-page .catalog-picker-trigger {
+  min-height: 40px;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: .88rem;
+}
+.player-page .catalog-picker-trigger:hover:not(:disabled),
+.player-page .catalog-picker-trigger[aria-expanded="true"] { border-color: var(--accent); background: transparent; }
+.player-page .catalog-picker-options {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: #1b2b2e;
+  box-shadow: 0 12px 24px #0008;
+}
+.player-page .catalog-picker-option { min-height: 39px; padding: 9px 34px 9px 12px; font-size: .84rem; }
+.player-page .catalog-picker-option[aria-selected="true"] { background: #263b3d; }
+.player-page .episode-list-heading { margin-bottom: 6px; }
+.player-page .episode-current { margin: 2px 0 10px; font-family: var(--font-display); font-size: 1.1rem; font-weight: 400; }
+.player-page .episode-number-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; max-height: min(44vh, 460px); }
+.player-page .episode-number-option {
+  min-height: 35px;
+  border: 0;
+  border-bottom: 1px solid #3a332e;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: .82rem;
+}
+.player-page .episode-number-option:hover:not(:disabled),
+.player-page .episode-number-option:focus-visible { border-color: var(--accent); background: #1b2b2e; color: var(--text); }
+.player-page .episode-number-option[aria-selected="true"],
+.player-page .episode-number-option:disabled[aria-selected="true"] {
+  border-color: var(--accent);
+  border-bottom-width: 2px;
+  background: transparent;
+  color: var(--text);
+}
+.player-page .player-column { min-width: 0; }
+.player-page .player-page-heading {
+  align-items: center;
+  gap: 20px;
+  margin: 0 0 18px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.player-page .player-page-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 2.4vw, 2.35rem);
+  font-weight: 400;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+}
+.player-page .player-context-description { margin: 7px 0 0; color: var(--muted); font-size: .88rem; }
+.player-page .player-page-heading > a { color: var(--muted); font-size: .82rem; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; }
+.player-page .player-page-heading > a:hover { color: var(--text); text-decoration-color: var(--accent); }
+.player-page .player-stage { min-width: 0; }
+.player-page .player-stage .video-frame { border: 0; border-radius: 0; background: #080808; }
+.player-page .playback-context { margin: 13px 0 0; padding: 0 0 12px; border-bottom: 1px solid var(--border); }
+.player-page .playback-state { color: var(--muted); font-size: .84rem; }
+.player-page .log-panel { margin-top: 18px; border-color: var(--border); border-radius: 0; background: transparent; }
+.player-page .log-panel summary { color: var(--muted); font-size: .84rem; }
+.player-page .technical-status { border-color: var(--border); border-radius: 0; background: #171412; }
+.player-page .chat-sidebar { display: flex; min-height: 500px; flex-direction: column; }
+.player-page .chat-sidebar h2 { margin-bottom: 5px; }
+.player-page .chat-sidebar p { max-width: none; color: var(--muted); font-size: .82rem; }
+.player-page .chat-log {
+  min-height: 220px;
+  max-height: min(58vh, 620px);
+  flex: 1;
+  margin: 18px 0 14px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+.player-page .chat-message { padding: 12px 0; border-bottom: 1px solid #3a332e; border-radius: 0; background: transparent; }
+.player-page .chat-meta { color: var(--muted); font-size: .72rem; }
+.player-page .chat-text { color: var(--text); font-size: .88rem; line-height: 1.55; }
+.player-page .chat-form { display: flex; gap: 9px; margin-top: auto; }
+.player-page .chat-form input {
+  min-width: 0;
+  min-height: 42px;
+  flex: 1;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: .86rem;
+}
+.player-page .chat-send {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  font-size: .82rem;
+}
+.player-page .chat-send:hover { border-color: var(--accent); color: #e6a36e; }
+.player-page .site-footer { border-color: var(--border); }
+.player-page .site-footer p { color: var(--muted); font-size: .76rem; }
+.player-page .footer-github { color: var(--text); }
+.player-page button:focus-visible,
+.player-page input:focus-visible,
+.player-page select:focus-visible,
+.player-page summary:focus-visible { outline-color: var(--accent); outline-offset: 3px; }
+
+@media (max-width: 1120px) {
+  .player-page .watch-layout { grid-template-columns: minmax(190px, .72fr) minmax(0, 2fr); }
+  .player-page .chat-sidebar {
+    grid-column: 1 / -1;
+    min-height: 220px;
+    padding: 22px 0 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  .player-page .chat-log { min-height: 120px; max-height: 30vh; }
+}
+@media (max-width: 720px) {
+  .player-page .header-inner { display: flex; flex-wrap: wrap; min-height: 0; padding-block: 14px; }
+  .player-page .brand-name { flex: 0 0 auto; }
+  .player-page .header-search { order: 3; flex: 1 0 100%; }
+  .player-page .header-nav { margin-left: auto; gap: 12px; }
+  .player-page .header-nav a { font-size: .72rem; }
+  .player-page .app-shell { padding: 18px 16px 32px; }
+  .player-page .watch-layout { display: flex; flex-direction: column; gap: 22px; }
+  .player-page .player-column { order: 1; width: 100%; }
+  .player-page .title-sidebar { order: 2; width: 100%; padding: 20px 0; border-top: 1px solid var(--border); border-right: 0; }
+  .player-page .chat-sidebar { order: 3; width: 100%; min-height: 220px; }
+  .player-page .player-page-heading { align-items: flex-start; }
+  .player-page .catalog-pickers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .player-page .episode-number-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-page .header-nav a { transition-duration: .01ms; }
+}
