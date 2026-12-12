@@ -193,6 +193,10 @@
     loadEpisode();
   }
 
+  function resolveTestAsset(path) {
+    return new URL(path, document.baseURI).href;
+  }
+
   function loadEpisode() {
     video.pause();
     video.removeAttribute('src');
@@ -202,10 +206,10 @@
       track.kind = 'subtitles';
       track.srclang = language;
       track.label = language === 'es' ? 'Español' : 'English';
-      track.src = source;
+      track.src = resolveTestAsset(source);
       video.append(track);
     }
-    video.src = activeEpisode.src;
+    video.src = resolveTestAsset(activeEpisode.src);
 
     const audioOption = new Option(activeEpisode.hasAudio ? 'Audio original' : 'Sin pista de audio', activeEpisode.hasAudio ? 'original' : 'none');
     audioSelect.replaceChildren(audioOption);
@@ -308,5 +312,5 @@
   testLink.textContent = 'Volver';
   attributionLink.hidden = false;
   playbackState.textContent = 'Preparado para reproducir';
-  loadEpisode();
+  updateUrlAndLoad();
 })();
