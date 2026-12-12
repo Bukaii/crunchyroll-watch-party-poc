@@ -52,7 +52,7 @@ function isCrunchyrollMonitorSender(sender) {
   try {
     const url = new URL(sender.url || "");
     return url.origin === "https://www.crunchyroll.com" &&
-      /^\\/watch\\/[A-Za-z0-9_-]+/.test(url.pathname) &&
+      /^\/watch\/[A-Za-z0-9_-]+/.test(url.pathname) &&
       Number.isInteger(sender.tab?.id);
   } catch {
     return false;
