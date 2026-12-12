@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Watch Party · Reproductor local</title>
-  <link rel="stylesheet" href="player.css?v=player-grid-20261212">
+  <link rel="stylesheet" href="player.css?v=shared-chat-20261212">
+  <link rel="stylesheet" href="components.css?v=shared-chat-20261212">
 </head>
 <body>
   <header class="site-header">
@@ -33,15 +34,11 @@
   </section>
   <div class="app-shell">
     <main class="watch-layout">
-      <aside class="title-sidebar" aria-label="Catálogo">
+      <aside class="title-sidebar catalog-control-bar" aria-label="Catálogo">
         <div class="catalog-pickers">
           <div class="field">
-            <label id="season-picker-label" for="season-picker-trigger">Temporada</label>
-            <select id="season-picker" disabled hidden><option value="">Busca un anime</option></select>
-            <button id="season-picker-trigger" class="catalog-picker-trigger" type="button" role="combobox" aria-labelledby="season-picker-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="season-picker-options" disabled>
-              <span>Busca un anime</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-            </button>
-            <div id="season-picker-options" class="catalog-picker-options" role="listbox" aria-labelledby="season-picker-label" hidden></div>
+            <label id="season-picker-label" for="season-picker">Temporada</label>
+            <select id="season-picker" disabled><option value="">Busca un anime</option></select>
           </div>
           <div class="field">
             <div class="episode-list-heading">
@@ -54,12 +51,12 @@
           <button id="start" type="button" hidden>Reproducir episodio</button>
         </div>
       </aside>
-      <section class="live-room-window" aria-label="Sala compartida">
+      <section class="live-room-window watchparty-shell" aria-label="Sala compartida">
         <div class="room-window-topbar">
           <div class="room-window-heading"><span class="room-window-kicker">REPRODUCIENDO</span>
             <div class="now-playing-line"><p id="current-title" class="current-title">Elige un anime para ver sus episodios</p><p id="episode-current" class="episode-current" aria-live="polite"></p><span id="active-quality" class="active-quality" hidden></span></div>
           </div>
-          <div class="room-toolbar" aria-label="Estado de la sala"><span id="room-badge" class="room-badge" hidden></span><span id="room-code-display" class="room-code-display" hidden></span><button id="copy-room-link" class="copy-room-link" type="button" hidden>Copiar enlace</button><span id="room-connection-state" class="room-connection-state" data-state="idle">Sin sala</span></div>
+          <div class="room-toolbar" aria-label="Estado de la sala"><span id="room-badge" hidden aria-hidden="true"></span><span id="room-code-display" class="room-code-display" hidden></span><button id="copy-room-link" class="copy-room-link" type="button" hidden>Copiar enlace</button><span id="room-connection-state" class="room-connection-state" data-state="idle">Sin sala</span></div>
         </div>
         <div class="live-room-content">
           <section class="player-column" aria-label="Reproductor"><section class="player-stage" aria-label="Reproductor">
@@ -101,43 +98,7 @@
           </div>
           
         </div>
-        <div class="player-options-bar">
-          <button id="settings-toggle" class="track-settings-trigger settings-toggle" type="button" aria-label="Ajustes de audio, subtítulos y calidad" aria-controls="player-settings" aria-expanded="false">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.3 2 .9 2.1-1.1 2.8 2.8-1.1 2.1.9 2L23 11v4l-2.3.6-.9 2 1.1 2.1-2.8 2.8-2.1-1.1-2 .9L14 24h-4l-.6-2.3-2-.9-2.1 1.1-2.8-2.8 1.1-2.1-.9-2L0 15v-4l2.3-.6.9-2-1.1-2.1 2.8-2.8L7 4.6l2-.9L10 2zm2 6a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" transform="translate(1 -1) scale(.9)"/></svg>
-            <span>Pista · Subtítulos · Calidad</span>
-          </button>
-          <span id="sync-drift" class="connected-participants">Deriva —</span>
-        </div>
-        <div id="player-settings" class="player-settings" hidden>
-            <div class="settings-header">
-              <strong>Ajustes</strong>
-              <button id="settings-close" class="settings-close" type="button" aria-label="Cerrar ajustes">×</button>
-            </div>
-            <div class="settings-tabs" aria-label="Secciones de ajustes">
-              <button id="settings-tab-tracks" type="button" aria-pressed="true" aria-controls="settings-tracks">Idiomas</button>
-              <button id="settings-tab-quality" type="button" aria-pressed="false" aria-controls="settings-quality">Calidad</button>
-            </div>
-            <div id="settings-tracks" class="settings-content track-columns">
-              <div class="track-column">
-                <h3 id="audio-heading">Audio</h3>
-                <select id="audio-track" hidden disabled aria-hidden="true" tabindex="-1"><option>Primero carga un episodio</option></select>
-                <div id="audio-options" class="option-list" role="group" aria-labelledby="audio-heading"></div>
-              </div>
-              <div class="track-column">
-                <h3 id="text-heading">Subtítulos</h3>
-                <select id="text-track" hidden disabled aria-hidden="true" tabindex="-1"><option>Primero carga un episodio</option></select>
-                <div id="text-options" class="option-list" role="group" aria-labelledby="text-heading"></div>
-              </div>
-              <p id="track-status" class="supporting-text">Las pistas disponibles aparecerán al cargar el episodio.</p>
-            </div>
-            <div id="settings-quality" class="settings-content" hidden>
-              <h3 id="quality-heading">Calidad de video</h3>
-              <select id="quality-track" hidden disabled aria-hidden="true" tabindex="-1"><option value="max">Máxima disponible</option></select>
-              <div id="quality-options" class="option-list" role="group" aria-labelledby="quality-heading"></div>
-              <p id="quality-status" class="supporting-text">Las variantes aparecerán al cargar el episodio.</p>
-            </div>
-          </div>
-        <div class="playback-context">
+        <div class="player-options-bar" aria-label="Opciones de reproducción"><label class="track-select"><span>Audio</span><select id="audio-track" disabled><option>Primero carga un episodio</option></select></label><label class="track-select"><span>Subtítulos</span><select id="text-track" disabled><option>Primero carga un episodio</option></select></label><label class="track-select"><span>Calidad</span><select id="quality-track" disabled><option value="max">Máxima disponible</option></select></label><span id="track-status" class="visually-hidden" aria-live="polite">Las pistas disponibles aparecerán al cargar el episodio.</span><span id="quality-status" class="visually-hidden" aria-live="polite">Las variantes aparecerán al cargar el episodio.</span><span id="sync-drift" class="connected-participants">Deriva —</span></div><div class="playback-context">
           <p id="playback-state" class="playback-state" role="status" aria-live="polite">Preparado para reproducir</p>
         </div>
       </section>
@@ -145,7 +106,7 @@
           <aside class="chat-sidebar" aria-labelledby="chat-heading">
             <div class="chat-heading-row"><h2 id="chat-heading">Chat de sala</h2><span id="chat-participant-count" class="chat-participant-count">— conectados</span></div>
             <p id="chat-status" class="chat-status">Conectando a la sala…</p><div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
-            <form id="chat-form" class="chat-form" autocomplete="off"><label class="visually-hidden" for="chat-input">Escribir mensaje</label><input id="chat-input" type="text" maxlength="400" placeholder="Escribí un mensaje…" /><button type="submit" class="chat-send" aria-label="Enviar mensaje">↑</button></form>
+            <form id="chat-form" class="chat-form" autocomplete="off"><label class="visually-hidden" for="chat-input">Escribir mensaje</label><input id="chat-input" name="message" type="text" maxlength="400" placeholder="Escribí un mensaje…" enterkeyhint="send" required><button id="chat-send" type="submit" class="chat-send" aria-label="Enviar mensaje">↑</button></form>
           </aside>
         </div>
       </section>

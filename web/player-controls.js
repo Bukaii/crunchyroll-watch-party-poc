@@ -12,18 +12,6 @@
   const volume = document.querySelector('#volume');
   const volumePercent = document.querySelector('#volume-percent');
   const timeDisplay = document.querySelector('#time-display');
-  const settingsToggle = document.querySelector('#settings-toggle');
-  const settingsClose = document.querySelector('#settings-close');
-  const settings = document.querySelector('#player-settings');
-  const tracksTab = document.querySelector('#settings-tab-tracks');
-  const qualityTab = document.querySelector('#settings-tab-quality');
-  const tracksPanel = document.querySelector('#settings-tracks');
-  const qualityPanel = document.querySelector('#settings-quality');
-  const optionSources = [
-    [document.querySelector('#audio-track'), document.querySelector('#audio-options')],
-    [document.querySelector('#text-track'), document.querySelector('#text-options')],
-    [document.querySelector('#quality-track'), document.querySelector('#quality-options')],
-  ];
   const fullscreenToggle = document.querySelector('#fullscreen-toggle');
   const soloViewToggle = document.querySelector('#solo-view-toggle');
   let idleTimer = 0;
@@ -81,8 +69,6 @@
 
   function markMediaPending() {
     sourcePending = true;
-    settings.hidden = true;
-    settingsToggle.setAttribute('aria-expanded', 'false');
     syncPlayback();
   }
 
@@ -99,10 +85,9 @@
 
   function scheduleIdle(delay = 2800) {
     window.clearTimeout(idleTimer);
-    if (!settings.hidden) return;
     idleTimer = window.setTimeout(() => {
       const keyboardFocusedButton = controls.querySelector('button:focus-visible') || centerPlay.matches(':focus-visible');
-      if (settings.hidden && !keyboardFocusedButton) {
+      if (!keyboardFocusedButton) {
         controls.classList.add('is-idle');
         centerPlay.classList.add('is-idle');
         if (document.fullscreenElement === shell) shell.classList.add('cursor-idle');
@@ -139,51 +124,6 @@
     if (video.paused) {
       try { await video.play(); } catch { /* La POC muestra el error de carga en su diagnóstico. */ }
     } else video.pause();
-  }
-
-  function openSettings(open) {
-    settings.hidden = !open;
-    settingsToggle.setAttribute('aria-expanded', String(open));
-    if (open) revealControls();
-    else scheduleIdle();
-  }
-
-  function showSettingsSection(section) {
-    const quality = section === 'quality';
-    settings.dataset.section = quality ? 'quality' : 'tracks';
-    tracksPanel.hidden = quality;
-    qualityPanel.hidden = !quality;
-    tracksTab.setAttribute('aria-pressed', String(!quality));
-    qualityTab.setAttribute('aria-pressed', String(quality));
-  }
-
-  function renderOptions(select, list) {
-    const focusedValue = list.contains(document.activeElement) ? document.activeElement.dataset.value : null;
-    const items = [...select.options].map((option) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'option-row';
-      button.textContent = option.textContent;
-      button.dataset.value = option.value;
-      button.disabled = select.disabled || option.disabled;
-      button.setAttribute('aria-pressed', String(option.value === select.value && !select.disabled));
-      button.addEventListener('click', () => {
-        if (select.disabled) return;
-        select.value = option.value;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        renderOptions(select, list);
-      });
-      return button;
-    });
-    list.replaceChildren(...items);
-    if (focusedValue !== null) items.find((button) => button.dataset.value === focusedValue && !button.disabled)?.focus({ preventScroll: true });
-  }
-
-  for (const [select, list] of optionSources) {
-    const render = () => renderOptions(select, list);
-    new MutationObserver(render).observe(select, { childList: true, attributes: true, subtree: true });
-    select.addEventListener('change', render);
-    render();
   }
 
   async function toggleFullscreen() {
@@ -282,10 +222,6 @@
     video.muted = false;
     syncVolume();
   });
-  settingsToggle.addEventListener('click', () => openSettings(settings.hidden));
-  settingsClose.addEventListener('click', () => { openSettings(false); settingsToggle.focus(); });
-  tracksTab.addEventListener('click', () => showSettingsSection('tracks'));
-  qualityTab.addEventListener('click', () => showSettingsSection('quality'));
   fullscreenToggle.addEventListener('click', toggleFullscreen);
   soloViewToggle.addEventListener('click', () => {
     const enabled = document.body.classList.toggle('solo-view');
@@ -301,7 +237,6 @@
     revealControls();
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !settings.hidden) openSettings(false);
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest('input, textarea, select, button, a, [contenteditable="true"]')) return;
@@ -310,10 +245,6 @@
     seekBy(event.key === 'ArrowRight' ? 10 : -10);
     revealControls();
   });
-  document.addEventListener('pointerdown', (event) => {
-    if (!settings.hidden && !settings.contains(event.target) && !settingsToggle.contains(event.target)) openSettings(false);
-  });
-  showSettingsSection('tracks');
   shell.addEventListener('pointermove', revealControls);
   shell.addEventListener('pointerleave', () => scheduleIdle());
   shell.addEventListener('focusin', revealControls);

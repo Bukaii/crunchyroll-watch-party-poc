@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="index.css?v=dark-saas-20261212">
+  <link rel="stylesheet" href="index.css?v=shared-chat-20261212">
+  <link rel="stylesheet" href="components.css?v=shared-chat-20261212">
 </head>
 <body class="home-page">
   <header class="site-header">
@@ -47,7 +48,7 @@
 
         <div class="live-room-wrap" aria-label="Vista demostrativa de una sala en vivo">
           <div class="hero-glow"></div>
-          <div class="live-room-window">
+          <div class="live-room-window watchparty-shell">
             <div class="room-window-topbar">
               <div class="window-controls" aria-hidden="true"><i></i><i></i><i></i></div>
               <span class="window-title">watchparty. <span>/</span> sala compartida</span>
@@ -80,9 +81,9 @@
               <aside class="room-chat" aria-label="Chat de demostración">
                 <div class="chat-heading"><div><strong>Chat de sala</strong><span>Conversación contextual</span></div><span class="chat-online"><i></i> 2</span></div>
                 <div class="chat-messages">
-                  <div class="chat-message"><span class="chat-avatar avatar-one">LY</span><div><div class="message-meta"><b>lyan</b><time>14:21</time></div><p>Esperá, esta escena es buenísima.</p></div></div>
+                  <div class="chat-message external-message"><span class="chat-avatar avatar-one">LY</span><div><div class="message-meta"><b>lyan</b><time>14:21</time></div><p>Esperá, esta escena es buenísima.</p></div></div>
                   <div class="chat-message own-message"><span class="chat-avatar avatar-two">AK</span><div><div class="message-meta"><b>aki</b><time>14:21</time></div><p>Volvé dos segundos 👀</p></div></div>
-                  <div class="chat-message"><span class="chat-avatar avatar-one">LY</span><div><div class="message-meta"><b>lyan</b><time>14:22</time></div><p>Ahí va, estamos alineados.</p></div></div>
+                  <div class="chat-message external-message"><span class="chat-avatar avatar-one">LY</span><div><div class="message-meta"><b>lyan</b><time>14:22</time></div><p>Ahí va, estamos alineados.</p></div></div>
                 </div>
                 <div class="chat-compose"><span>Escribí un mensaje…</span><button type="button" aria-label="Enviar mensaje de demostración">↑</button></div>
               </aside>
@@ -120,9 +121,9 @@
           <div class="context-chat-ui room-chat">
             <div class="chat-heading"><div><strong>Chat de sala</strong><span>Conversación contextual</span></div><span class="chat-online"><i></i> 2</span></div>
             <div class="chat-messages">
-              <div class="chat-message"><span class="chat-avatar avatar-one">LY</span><div><div class="message-meta"><b>lyan</b><time>14:21</time></div><p>¿Vieron el detalle del fondo?</p></div></div>
-              <div class="chat-message"><span class="chat-avatar avatar-two">AK</span><div><div class="message-meta"><b>aki</b><time>14:21</time></div><p>Sí, quedó justo antes del corte.</p></div></div>
-              <div class="chat-message"><span class="chat-avatar avatar-one">LY</span><div><div class="message-meta"><b>lyan</b><time>14:22</time></div><p>Sincronizado. Seguimos.</p></div></div>
+              <div class="chat-message external-message"><span class="chat-avatar avatar-one">LY</span><div><div class="message-meta"><b>lyan</b><time>14:21</time></div><p>¿Vieron el detalle del fondo?</p></div></div>
+              <div class="chat-message own-message"><span class="chat-avatar avatar-two">AK</span><div><div class="message-meta"><b>aki</b><time>14:21</time></div><p>Sí, quedó justo antes del corte.</p></div></div>
+              <div class="chat-message external-message"><span class="chat-avatar avatar-one">LY</span><div><div class="message-meta"><b>lyan</b><time>14:22</time></div><p>Sincronizado. Seguimos.</p></div></div>
             </div>
             <div class="chat-compose"><span>Mensaje a la sala</span><button type="button" aria-label="Enviar mensaje de demostración">↑</button></div>
           </div>
