@@ -27,13 +27,11 @@ const poster = document.querySelector("#poster");
 const playerMeta = document.querySelector("#player-meta");
 const roomStatus = document.querySelector("#room-status");
 const roomCodeLabel = document.querySelector("#room-code");
-const openPlayer = document.querySelector("#open-player");
+const openPlayerButtons = [...document.querySelectorAll("[data-open-player]")];
 const roomBridgeStatus = document.querySelector("#room-bridge-status");
-const contextDescription = document.querySelector("#context-description");
-const crunchyrollLink = document.querySelector("#crunchyroll-link");
-const sessionSection = document.querySelector(".session-section");
-const playerSection = document.querySelector(".player-section");
-const roomSection = document.querySelector(".room-section");
+const crunchyrollContext = document.querySelector("#crunchyroll-context");
+const watchpartyContext = document.querySelector("#watchparty-context");
+const generalContext = document.querySelector("#general-context");
 let activeRoomCode = "";
 let activeContext = "general";
 let sessionExpiresAt = 0;
@@ -135,14 +133,12 @@ function detectContext(rawUrl) {
 function applyContext(context) {
   activeContext = context;
   document.body.dataset.context = context;
-  contextDescription.textContent = context === "crunchyroll" ? "Crunchyroll · sesión local y episodio detectado" : context === "watchparty" ? "Watch Party · sala y puente local" : "Página externa · estado local de sesión";
-  sessionSection.hidden = context === "watchparty";
-  playerSection.hidden = context !== "crunchyroll";
-  roomSection.hidden = context !== "watchparty";
-  crunchyrollLink.hidden = context !== "general";
+  crunchyrollContext.hidden = context !== "crunchyroll";
+  watchpartyContext.hidden = context !== "watchparty";
+  generalContext.hidden = context !== "general";
 }
 function updateSessionCountdown() {
-  if (activeContext !== "general" || !sessionExpiresAt) return;
+  if (!sessionExpiresAt) return;
   const remaining = (sessionExpiresAt - Date.now()) / 1000;
   if (remaining <= 0) {
     session.dataset.state = "error";
@@ -167,18 +163,20 @@ async function render() {
     activeRoomCode = linkedRoomCode || (context === "watchparty" ? pageRoomCode : "");
     const visibleRoomCode = activeRoomCode;
     roomCodeLabel.textContent = visibleRoomCode || "No hay una sala vinculada a esta sesión.";
-    roomStatus.textContent = room?.sessionVerified ? "Sesión local válida" : visibleRoomCode ? "Sala sin puente verificado" : "Sin sala";
-    roomStatus.dataset.state = room?.sessionVerified ? "ready" : visibleRoomCode ? "error" : "idle";
-    roomBridgeStatus.textContent = room?.sessionVerified && room?.licenseRelayReady ? "Sesión local válida · relay de licencias disponible" : room?.sessionVerified ? "Sesión local válida · relay no disponible" : "No hay una sesión local de sala válida.";
-    roomBridgeStatus.dataset.state = room?.sessionVerified && room?.licenseRelayReady ? "ready" : "error";
-    openPlayer.textContent = visibleRoomCode ? "Volver a la sala vinculada" : "Abrir reproductor Watch Party";
-    openPlayer.disabled = false;
+    roomStatus.textContent = visibleRoomCode ? "Sala detectada" : "Sin sala vinculada";
+    roomStatus.dataset.state = visibleRoomCode ? "ready" : "idle";
+    const localSessionReady = status.enabled !== false && Boolean(status.connected) && Number.isFinite(status.expiresInSeconds) && status.expiresInSeconds > 0;
+    roomBridgeStatus.textContent = localSessionReady
+      ? room?.licenseRelayReady ? "Sesión local activa · relay de licencias disponible para la sala." : "Sesión local activa · lista para respaldar la sala; relay pendiente de vinculación."
+      : "No hay una sesión activa. Abrí Crunchyroll para capturar o renovar la sesión.";
+    roomBridgeStatus.dataset.state = localSessionReady ? "ready" : "error";
+    openPlayerButtons.forEach((button) => { button.textContent = visibleRoomCode ? "Volver a la sala" : "Abrir Watch Party"; button.disabled = false; });
 
     const enabled = status.enabled !== false;
     toggle.disabled = false;
     toggle.setAttribute("aria-pressed", String(enabled));
     toggle.textContent = enabled ? "Desactivar" : "Activar";
-    forget.disabled = !enabled;
+    forget.disabled = false;
     if (status.connected && Number.isFinite(status.expiresInSeconds) && status.expiresInSeconds > 0) {
       const candidate = Date.now() + status.expiresInSeconds * 1000;
       if (!sessionExpiresAt || status.expirySource !== sessionExpirySource || lastReportedExpiresInSeconds === null || status.expiresInSeconds > lastReportedExpiresInSeconds + 90) { sessionExpiresAt = candidate; sessionExpirySource = status.expirySource || ""; }
@@ -192,12 +190,12 @@ async function render() {
     const tabId = activeTab?.id;
     const player = context === "crunchyroll" && Number.isInteger(tabId) ? await api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_STATUS", tabId }) : { ok: false };
     renderPlayer(player?.ok ? player.snapshot : null);
-    if (context === "general") updateSessionCountdown();
+    updateSessionCountdown();
   } catch {
-    toggle.disabled = true; forget.disabled = true; session.dataset.state = "error"; state.textContent = "Estado no disponible"; details.textContent = "No se pudo consultar la extensión."; roomBridgeStatus.textContent = "No se pudo consultar el estado de la sala."; roomBridgeStatus.dataset.state = "error"; clearPlayer();
+    toggle.disabled = true; forget.disabled = false; session.dataset.state = "error"; state.textContent = "Estado no disponible"; details.textContent = "No se pudo consultar la extensión."; roomBridgeStatus.textContent = "No se pudo consultar el estado de la sala."; roomBridgeStatus.dataset.state = "error"; clearPlayer();
   }
 }
-openPlayer.addEventListener("click", async () => {
+async function openWatchParty() {
   openPlayer.disabled = true;
   try {
     const target = new URL("https://bukaii.github.io/crunchyroll-watch-party-poc/player.html");
@@ -209,8 +207,9 @@ openPlayer.addEventListener("click", async () => {
     });
     if (existing?.id) { await api.tabs.update(existing.id,{active:true}); if(Number.isInteger(existing.windowId)) await api.windows.update(existing.windowId,{focused:true}); }
     else await api.tabs.create({url:target.href,active:true});
-  } finally { openPlayer.disabled = false; }
-});
+  } finally { openPlayerButtons.forEach((button) => { button.disabled = false; }); }
+}
+openPlayerButtons.forEach((button) => button.addEventListener("click", openWatchParty));
 
 forget.addEventListener("click", async () => {
   forget.disabled = true;
