@@ -9,11 +9,12 @@
     "48": "icons/watchparty-48.png",
     "128": "icons/watchparty-128.png"
   },
-  "minimum_chrome_version": "102",
+  "minimum_chrome_version": "114",
   "permissions": [
     "webRequest",
     "storage",
-    "alarms"
+    "alarms",
+    "sidePanel"
   ],
   "host_permissions": [
     "https://www.crunchyroll.com/*",
@@ -35,6 +36,15 @@
         "local-bridge.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.crunchyroll.com/watch/*"
+      ],
+      "js": [
+        "crunchyroll-monitor.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "action": {
@@ -42,7 +52,9 @@
       "16": "icons/watchparty-16.png",
       "32": "icons/watchparty-32.png"
     },
-    "default_title": "watchparty. — Estado de sesión",
-    "default_popup": "popup.html"
+    "default_title": "watchparty. — Estado de sesión"
+  },
+  "side_panel": {
+    "default_path": "sidebar/panel.html"
   }
 }
