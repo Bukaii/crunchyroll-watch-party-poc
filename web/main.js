@@ -39,8 +39,13 @@
 
   createButton.addEventListener('click', () => {
     const target = roomUrl(generateRoomCode());
-    const opened = window.open(target, '_blank', 'noopener');
-    if (!opened) window.location.assign(target);
+    const opened = window.open(target, '_blank');
+    if (opened) {
+      opened.opener = null;
+      return;
+    }
+    errorBox.textContent = 'El navegador bloqueó la ventana de la sala. Permití las ventanas emergentes para este sitio e intentá nuevamente.';
+    errorBox.hidden = false;
   });
 
   codeInput.addEventListener('input', () => {
