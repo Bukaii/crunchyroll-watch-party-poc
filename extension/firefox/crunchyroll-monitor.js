@@ -59,6 +59,14 @@
     publish(true);
   }
 
+  function stop() {
+    if (!started) return;
+    started = false;
+    detachVideo();
+    observer?.disconnect();
+    observer = null;
+  }
+
   function start() {
     if (started) return;
     started = true;
@@ -92,6 +100,7 @@
 
   api.runtime.onMessage.addListener((message) => {
     if (message?.type === "CR_NATIVE_PLAYER_START") void requestPermissionAndStart();
+    if (message?.type === "CR_NATIVE_PLAYER_STOP") stop();
   });
   void requestPermissionAndStart();
 })();
