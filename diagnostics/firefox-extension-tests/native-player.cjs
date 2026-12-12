@@ -32,10 +32,12 @@ async function main() {
   for (const browser of ["firefox", "chrome"]) {
     const root = path.join(__dirname, "..", "..", "extension", browser);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
+    assert.equal(manifest.version, "0.1.33", browser + ": both packages must expose the new local-test version");
     assert.equal("default_popup" in manifest.action, false, browser + ": toolbar action must open the sidebar");
     assert.ok(manifest.content_scripts.some((entry) =>
       entry.matches.includes("https://www.crunchyroll.com/watch/*") &&
       entry.js.includes("crunchyroll-monitor.js")), browser + ": monitor must be scoped to watch pages");
+    assert.ok(fs.readFileSync(path.join(root, "copy.js"), "utf8").includes("monitor local"), browser + ": activation disclosure must include native monitoring");
     assert.equal(fs.readFileSync(path.join(root, "crunchyroll-monitor.js"), "utf8"), source,
       browser + ": generated monitor must match shared source");
     for (const file of ["panel.html", "panel.css", "panel.js"]) {
