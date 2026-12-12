@@ -22,16 +22,6 @@
       </nav>
     </div>
   </header>
-  <section id="room-entry" class="room-entry" aria-label="Crear o unirse a una sala">
-    <div class="room-entry-copy"><span class="room-entry-label">WATCH PARTY</span><h2>Entrá a una sala compartida</h2><p>Creá una sala nueva o ingresá un código de seis caracteres.</p></div>
-    <button id="player-create-room" class="primary-action" type="button">Crear sala</button>
-    <form id="player-join-room-form" class="player-join-room-form" autocomplete="off">
-      <label class="visually-hidden" for="player-room-code">Código de sala</label>
-      <input id="player-room-code" class="room-code-input" type="text" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" placeholder="ABC123" spellcheck="false" required>
-      <button class="secondary-action" type="submit">Unirse</button>
-    </form>
-    <p id="player-room-error" class="room-error" role="alert" hidden></p>
-  </section>
   <div class="app-shell">
     <main class="watch-layout">
       <aside class="title-sidebar catalog-control-bar" aria-label="Catálogo">
