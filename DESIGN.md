@@ -118,3 +118,13 @@ El orden del documento es fijo:
 - Confirmar Firefox `sidebar_action`, Chrome `sidePanel`, apertura desde el icono, los tres contextos de pestaña, el contador de vigencia y paridad byte a byte de los paneles.
 - Confirmar que el background devuelve solo códigos de sala y que la UI no representa credenciales.
 - Ejecutar el workflow completo y los tests `.cjs` de extensiones y salas.
+
+
+### Ajustes de identidad y panel contextual (2026-12-12)
+
+- La marca tipográfica usa `<span class="brand-dot">.</span>` con `#f47521` en portada, reproductor y sidebar.
+- El encabezado `Reproduciendo` conserva el título de la serie. Las opciones del selector muestran títulos de temporada; si el proveedor devuelve el título de la serie como título de temporada, se presenta `Season N` sin alterar el ID de catálogo.
+- El sidebar mantiene una tarjeta global `SESIÓN` visible en los tres contextos. Activar/desactivar y limpiar datos no dependen de la pestaña activa.
+- La tarjeta contextual cambia entre Crunchyroll (episodio detectado y acceso a Watch Party), Watch Party (código y estado de sesión local/relay) y páginas externas (pasos y accesos directos). El contexto nunca oculta el estado global.
+- Las superficies de sesión y contexto usan `#101014`, borde `rgba(255,255,255,0.08)`, radio 10px y padding 12px; la cabecera del sidebar no añade espacio superior excesivo.
+- Firefox y Chrome consumen los mismos archivos HTML, CSS y JS generados desde `extension/shared/sidebar/`; no cambian contratos de autenticación, sala ni DRM.

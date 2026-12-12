@@ -2161,7 +2161,12 @@
       items = result.items;
     }
     selectedSeries = series;
-    cachedSeasons = items.map((season) => ({ id: season.id, title: season.title }));
+    const seriesTitleKey = String(series.title || '').trim().toLocaleLowerCase();
+    cachedSeasons = items.map((season, index) => {
+      const seasonTitle = String(season.title || '').trim();
+      const isSeriesTitle = !seasonTitle || seasonTitle.toLocaleLowerCase() === seriesTitleKey;
+      return { id: season.id, title: isSeriesTitle ? `Season ${index + 1}` : seasonTitle };
+    });
     if (!restore) cachedEpisodesBySeason = {};
     selectedEpisodeId = restore?.episodeId?.toUpperCase() || '';
     currentSeasonId = '';
@@ -2170,7 +2175,7 @@
     episodePicker.replaceChildren(new Option('Selecciona una temporada', ''));
     episodePicker.disabled = true;
     renderEpisodeNumbers();
-    seasonPicker.replaceChildren(new Option('Elige una temporada', ''), ...items.map((season) => new Option(season.title, season.id)));
+    seasonPicker.replaceChildren(new Option('Elige una temporada', ''), ...cachedSeasons.map((season) => new Option(season.title, season.id)));
     seasonPicker.disabled = !extensionAvailable || items.length === 0;
     const restoreEpisodeId = String(restore?.episodeId || '').toUpperCase();
     const cachedSeasonMatch = restoreEpisodeId

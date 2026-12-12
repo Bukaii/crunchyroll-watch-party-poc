@@ -670,3 +670,5 @@ body{background:var(--canvas);color:var(--text);font-family:"Plus Jakarta Sans",
 
 /* Separa el encabezado del catálogo de la fila numérica de episodios. */
 .episode-list-heading { margin-bottom: 3px; }
+
+.brand-name .brand-dot { color: #f47521; }
