@@ -165,6 +165,17 @@ El orden del documento es fijo:
 - `diagnostics/firefox-extension-tests/player-room-search-controls.cjs` verifica los contratos de inicialización sin sala, submit/Enter, envío de chat por WebSocket y presencia/listeners de controles.
 
 
+
+
+### Ajustes móviles de acciones y modo prueba (2026-12-12)
+
+- Por debajo de 768px, la acción del Hero se apila: crear sala ocupa el ancho completo y el formulario de código mantiene un campo grafito diferenciado junto a Unirse; por debajo de 360px, Unirse pasa a una fila completa.
+- El CTA inferior usa columna, separación de 12px, acción primaria a ancho completo y acción secundaria centrada; en escritorio conserva la alineación horizontal centrada.
+- El diagrama de privacidad pasa a flujo vertical en teléfono: navegador, conector descendente con «SOLO EVENTOS» y detalle de eventos, y WebSocket; ambos extremos ocupan el ancho disponible.
+- Solo vídeo permanece oculto hasta que `web/player-controls.js` detecta metadatos de un medio o una interfaz multimedia remota lista. El estado vacío no ofrece una acción sin efecto.
+- `mode=test` se inicializa desde `web/player-loader.js` sin cargar `web/player.js` ni requerir extensión. La selección de temporada renderiza la tira de episodios y carga el primer fragmento en el arranque; los medios y subtítulos se resuelven desde `document.baseURI` para conservar el prefijo de GitHub Pages.
+- Audio y Subtítulos permiten contraer su ancho y muestran elipsis para los textos de espera largos.
+
 ### Diseño responsive móvil y tablet (2026-12-12)
 
 - Las hojas de portada y reproductor definen tablet entre 768px y 1024px, y móvil por debajo de 768px; los cambios son compositivos y conservan la estructura e identidad existentes.
