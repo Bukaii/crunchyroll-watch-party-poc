@@ -29,6 +29,29 @@ function createVideo() {
 }
 
 async function main() {
+  for (const browser of ["firefox", "chrome"]) {
+    const root = path.join(__dirname, "..", "..", "extension", browser);
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
+    assert.equal("default_popup" in manifest.action, false, browser + ": toolbar action must open the sidebar");
+    assert.ok(manifest.content_scripts.some((entry) =>
+      entry.matches.includes("https://www.crunchyroll.com/watch/*") &&
+      entry.js.includes("crunchyroll-monitor.js")), browser + ": monitor must be scoped to watch pages");
+    assert.equal(fs.readFileSync(path.join(root, "crunchyroll-monitor.js"), "utf8"), source,
+      browser + ": generated monitor must match shared source");
+    for (const file of ["panel.html", "panel.css", "panel.js"]) {
+      assert.equal(fs.readFileSync(path.join(root, "sidebar", file), "utf8"),
+        fs.readFileSync(path.join(__dirname, "..", "..", "extension", "shared", "sidebar", file), "utf8"),
+        browser + ": generated sidebar " + file + " must match shared source");
+    }
+    if (browser === "firefox") {
+      assert.equal(manifest.sidebar_action.default_panel, "sidebar/panel.html");
+    } else {
+      assert.ok(manifest.permissions.includes("sidePanel"));
+      assert.equal(manifest.side_panel.default_path, "sidebar/panel.html");
+      assert.equal(manifest.minimum_chrome_version, "114");
+    }
+  }
+
   const messages = [];
   const events = new Map();
   const video = createVideo();
