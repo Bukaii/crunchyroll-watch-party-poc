@@ -27,7 +27,7 @@ for (const directory of targets) {
 
   if (browserName === "firefox") {
     manifest.sidebar_action = {
-      default_title: "watchparty.",
+      default_title: " ",
       default_panel: "sidebar/panel.html",
       open_at_install: false
     };

@@ -37,6 +37,8 @@ async function main() {
   let onMessage;
   let fetchCalls = 0;
   const browser = {
+    action: { onClicked: { addListener() {} } },
+    sidebarAction: { async toggle() {} },
     runtime: {
       id: "cache-test-extension",
       onMessage: { addListener(listener) { onMessage = listener; } },

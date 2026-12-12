@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Watch Party · Reproductor local</title>
-  <link rel="stylesheet" href="player.css?v=solo-view-20261211b">
+  <link rel="stylesheet" href="player.css?v=player-refresh-20261212">
 </head>
 <body>
   <header class="site-header">
@@ -16,6 +16,11 @@
         <input id="episode" type="search" maxlength="80" spellcheck="false" placeholder="Buscar anime o pegar ID de episodio" aria-controls="search-results" aria-expanded="false">
         <div id="search-results" class="search-results" role="listbox" aria-label="Resultados de Crunchyroll" hidden></div>
       </form>
+      <nav class="header-nav" aria-label="Navegación">
+        <a href="index.html">Inicio</a>
+        <a href="index.html#descargas">Extensión</a>
+        <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
     </div>
   </header>
   <div class="app-shell">
@@ -50,6 +55,10 @@
         </div>
       </aside>
       <section class="player-column" aria-label="Reproductor">
+        <div class="player-page-heading">
+          <div><p class="player-eyebrow">WATCH PARTY / SALA</p><h2>Reproductor compartido</h2></div>
+          <a href="index.html#como-funciona">Cómo funciona <span aria-hidden="true">↗</span></a>
+        </div>
         <section class="player-stage" aria-label="Reproductor">
         <div class="video-frame" id="player-shell">
           <video id="video" controls playsinline></video>

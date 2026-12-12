@@ -97,6 +97,9 @@ function makeHarness(browserName) {
   let startupListener = null;
   let createdAlarm = null;
   const api = {
+    action: { onClicked: { addListener() {} } },
+    sidebarAction: { async toggle() {} },
+    sidePanel: { async setPanelBehavior() {} },
     runtime: {
       id: "cache-test-extension",
       onMessage: { addListener() {} },
