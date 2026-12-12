@@ -1,5 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
-:root{color-scheme:dark;--canvas:#09090b;--surface:#101014;--raised:#15151b;--border:rgba(255,255,255,.08);--text:#f4f4f5;--muted:#a1a1aa;--subtle:#71717a;--accent:#f47521;--success:#9ccab5;--error:#f0a99d;font:13px/1.45 "Plus Jakarta Sans",sans-serif}
+:root{color-scheme:dark;--canvas:#09090b;--surface:#101014;--raised:#15151b;--border:rgba(255, 255, 255, 0.08);--text:#f4f4f5;--muted:#a1a1aa;--subtle:#71717a;--accent:#f47521;--success:#9ccab5;--error:#f0a99d;font:13px/1.45 "Plus Jakarta Sans",sans-serif}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{display:flex;min-width:260px;min-height:100vh;flex-direction:column;margin:0;padding:0 12px;background:var(--canvas);color:var(--text);font-family:"Plus Jakarta Sans",sans-serif}
 .topbar{display:flex;min-height:42px;flex:0 0 42px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
