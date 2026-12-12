@@ -1,95 +1,92 @@
 # DESIGN.md — watchparty.
 
-## Objetivo
+## Alcance de esta especificación
 
-Definir una experiencia coherente para tres superficies distintas: la página pública de presentación, el reproductor de salas y el panel lateral de la extensión. Cada superficie tiene una función y una jerarquía propias; no deben competir entre sí ni repetir títulos del navegador.
+Esta especificación reemplaza los criterios visuales anteriores de la portada pública `web/index.html`. Define una landing de producto Dark-Mode SaaS / Developer Tool, con una demostración de interfaz real y una jerarquía editorial compacta. Las referencias son patrones de composición, no identidades para copiar.
 
-## Auditoría anterior
+- **Layerwise:** hero centrado, producto visible desde el primer viewport y demostración de interfaz como foco.
+- **Tale.dev:** narrativa breve, FAQ editorial y uso contenido de superficies.
+- **Better Stack:** composición asimétrica, diagramas técnicos legibles y datos presentados como producto.
 
-- La portada solo mostraba crear sala y unirse con código; no explicaba qué era el proyecto, qué necesitaba cada participante ni dónde descargar la extensión.
-- La portada tenía una altura cercana al viewport y no ofrecía contenido útil después de las dos acciones.
-- No había navegación entre portada, reproductor, descargas, documentación y código fuente.
-- La página del reproductor concentraba todas las funciones, pero carecía de una navegación de producto que permitiera volver a la portada o consultar la instalación.
-- El nombre de marca se repetía en los metadatos del complemento y en el encabezado HTML del panel lateral.
-- Firefox añadía un título de sidebar independiente del encabezado tipográfico interno.
+El alcance del rediseño es `web/index.html`, `web/index.css` y el ajuste de publicación/validación de Pages necesario para servir la nueva hoja de estilos. No modificar el reproductor, los contratos de sala, el backend, las extensiones ni los flujos de autenticación/DRM.
 
-## Referencias web estudiadas
+## Identidad visual obligatoria
 
-Se revisaron más de tres sitios y patrones actuales de presentación de software:
+### Tipografía
 
-- **Raycast** ([sitio de producto](https://www.raycast.com/)): hero con una propuesta concreta, CTA de descarga, demostración visual del producto, bloques de funciones, showcase de extensiones y CTA final. Se toma la estructura narrativa y la demostración, no sus efectos ni su identidad.
-- **Linear** ([página principal](https://linear.app/homepage) y [proceso de rediseño](https://linear.app/now/behind-the-latest-design-refresh)): secciones de capacidades diferenciadas, copy breve y jerarquía que permite entender el producto sin convertir cada elemento en una tarjeta.
-- **Obsidian** ([descargas en español](https://obsidian.md/es/download)): accesos visibles y separados por plataforma, con enlaces directos a los canales de instalación.
-- **1Password** ([descarga de extensiones](https://1password.com/downloads/browser-extension)): página específica de extensiones con navegadores compatibles, descargas diferenciadas y explicación de funciones.
-- **Mozilla Add-ons** ([información de AMO](https://addons.mozilla.org/en-US/about)): contexto de qué es una extensión, descubrimiento y distribución mediante el catálogo del navegador.
-- **Chrome Web Store Help** ([instalación y permisos](https://support.google.com/chrome_webstore/answer/2664769)): pasos de instalación y claridad sobre permisos y control del usuario.
+- Fuente principal: **Plus Jakarta Sans**, pesos 400, 500, 600 y 700.
+- Titulares: `letter-spacing: -0.04em`.
+- **JetBrains Mono** se reserva exclusivamente para códigos de sala y métricas técnicas (tiempos, deriva, identificadores y valores de protocolo).
+- No usar monoespaciada en navegación, títulos, párrafos ni etiquetas editoriales.
+- Mantener fallback de sistema para ambas familias.
 
-### Decisiones derivadas
+### Paleta grafito
 
-- La portada necesita un hero que defina el producto, un acceso directo a las salas, una explicación de uso, capacidades, descargas por navegador y estado real del proyecto.
-- Las descargas deben indicar claramente si son paquetes publicados o instalación manual. No presentar Chrome como publicado en Web Store si no existe esa publicación.
-- El reproductor conserva el video como centro; la navegación se mantiene secundaria y no invade controles ni estados.
-- La extensión mantiene el panel compacto. El título generado por el navegador no debe duplicar la marca estilizada que ya está dentro del panel. En Firefox, el valor debe ser un espacio y no una cadena vacía: una cadena vacía vuelve a mostrar el nombre de la extensión como fallback.
+| Token | Valor | Uso |
+| --- | --- | --- |
+| Fondo base | `#09090b` | Lienzo principal |
+| Superficie elevada | `#101014` | Paneles y ventanas |
+| Superficie secundaria | `#15151b` | Controles, bloques internos y hover |
+| Borde | `1px solid rgba(255, 255, 255, 0.08)` | Separación de superficies |
+| Texto principal | `#f4f4f5` | Títulos y contenido principal |
+| Texto secundario | `#a1a1aa` | Descripciones y metadatos |
+| Acento | `#f47521` | Exclusivamente botones primarios e indicadores activos |
 
-## Portada web — `web/index.html` y `web/home.css`
+No usar el naranja para decorar subtítulos, iconos, bordes generales o elementos inactivos. Los estados técnicos adicionales deben mantener una codificación semántica discreta y no competir con el acento.
 
-### Orden de contenido
+## Reglas de composición
 
-1. Navegación: marca, anclas de explicación/descargas y enlace a GitHub.
-2. Hero: qué hace el proyecto, quién necesita una extensión y CTA hacia el flujo de sala.
-3. Acceso a salas: crear código o unirse con código.
-4. Cómo funciona: extensión y sesión propia, elección del episodio y código compartido.
-5. Funciones: reproductor, sincronización, chat y conexión mediante extensión.
-6. Descargas: Firefox XPI publicado en GitHub Releases y ZIP de código para instalación manual en Chrome.
-7. Estado y limitaciones: separar funciones implementadas, pruebas automatizadas y validación real pendiente.
-8. Footer: código, versiones, privacidad y aviso legal.
+### Regla anti-texto-plano
 
-### Criterios visuales
+Queda prohibido crear tarjetas o secciones que contengan solo un título y un párrafo. Cada módulo visual debe incluir una maqueta de UI real construida en HTML/CSS/SVG: ventanas con cabecera, controles de video, barras de sincronización, burbujas de chat, indicadores de sesión, diagramas de almacenamiento o insignias de navegador.
 
-- Fondo grafito, tipografía de sistema y naranja existente como acento.
-- Hero con jerarquía tipográfica clara y una ilustración HTML/CSS estática del producto; no depender de imágenes remotas.
-- Secciones largas con ritmo, separadores y superficies limitadas; no convertir cada párrafo en una tarjeta.
-- Los CTA deben llevar a acciones reales. El botón crear sala y el formulario de unión conservan los IDs y contratos que consume `web/main.js`.
-- Las tarjetas de descarga distinguen Firefox (XPI en Releases) de Chrome (ZIP del repositorio y carga manual).
-- El texto debe ser informativo y preciso: la sala no aloja episodios ni reemplaza Crunchyroll; cada participante utiliza su propia cuenta.
-- La portada debe tener scroll real y contenido sustantivo más allá del primer viewport.
+Las maquetas deben comunicar una función real del producto. No usar ilustraciones abstractas sin relación con la interfaz ni capturas remotas.
 
-## Reproductor — `web/player.html` y `web/player.css`
+### Prohibiciones
 
-- El video sigue siendo el elemento visual dominante.
-- La cabecera incorpora navegación secundaria a Inicio, Extensión y GitHub.
-- La búsqueda permanece en la cabecera y conserva su formulario, IDs y comportamiento.
-- La columna central recibe un encabezado discreto que identifica el contexto de sala.
-- Catálogo, episodios, chat, ajustes, registros y controles conservan sus IDs, eventos y estructura funcional.
-- En anchos menores, las columnas pasan a una secuencia vertical sin ocultar controles ni alterar la lógica del reproductor.
-- El modo Solo vídeo continúa ocultando cabecera, laterales y footer según las reglas existentes.
+- Prohibidas las grillas simétricas de tres tarjetas iguales.
+- Prohibidas las listas numeradas visuales `01 / 02 / 03`.
+- Prohibidas las tarjetas anidadas sin una necesidad funcional.
+- Prohibido el copy promocional que no describa una acción o un estado comprobable.
+- No convertir cada bloque en una tarjeta independiente: alternar superficies, líneas, espacios y composición editorial.
+- No inventar iconografía dentro de recuadros.
 
-## Panel lateral de la extensión
+## Estructura obligatoria de la portada
 
-- Encabezado interno tipográfico `watchparty.` y versión discreta.
-- La marca solo aparece en el encabezado estilizado del HTML.
-- El nombre de producto del manifiesto es descriptivo (`Watch Party para Crunchyroll`); el título del sidebar Firefox queda vacío para no duplicar la marca sobre el encabezado.
-- Sesión, acciones, reproductor, privacidad y footer mantienen la jerarquía compacta ya definida.
-- No se altera autenticación, renovación, relay de licencia/recursos, sincronización de progreso ni caché.
+El orden del documento es fijo:
 
-## Tokens y comportamiento
+1. **Navbar minimalista:** marca tipográfica `watchparty.` a la izquierda, enlaces discretos y píldora `POC · Firefox & Chrome` con punto naranja.
+2. **Hero centrado:** badge tipo píldora, titular compacto de dos líneas, subtítulo breve y barra de acción unificada. La barra contiene el botón `Crear sala`, el campo de código de seis caracteres y el botón `Unirse`. Debajo aparece una maqueta de sala en vivo, iluminada por un radial-gradient sutil. La ventana usa radio de 14px y borde de 1px; contiene reproductor a la izquierda, tiempo activo `00:14:22`, selector de pista/calidad, dos participantes sincronizados con deriva `0.04s` y chat a la derecha.
+3. **Arquitectura asimétrica:** fila superior 58%/42% para sincronización en tiempo real y chat contextual; fila inferior 42%/58% para privacidad de sesión e instalación. La sincronización muestra dos líneas de tiempo paralelas y el marcador alineado Play/Pause/Seek. El chat muestra mensajes reales en burbujas sin tarjetas anidadas. Privacidad muestra `storage.session` aislado del servidor WebSocket y deja claro que ni contraseña ni Bearer se comparten. Instalación incluye pestañas seleccionables Firefox (`.xpi`) y Chrome/Edge (MV3), con enlaces de descarga directa.
+4. **FAQ en dos columnas:** título fijo `Preguntas frecuentes` a la izquierda; acordeón nativo `<details>` a la derecha, con separadores finos. Debe explicar el alcance del modo espectador sin extensión y la caducidad de diez minutos.
+5. **Cierre y footer:** banner con luz radial superior y acción inmediata para crear/entrar a una sala. Footer con enlaces al repositorio y una marca de agua `watchparty.` muy tenue.
 
-- Fondo: grafito casi negro; superficie: variación leve del fondo.
-- Borde: gris de bajo contraste para separar grupos.
-- Texto primario: alto contraste; secundario: gris legible.
-- Acento: naranja existente de watchparty; estados positivos/errores usan sus colores semánticos.
-- Tipografía: system UI; números técnicos con cifras tabulares.
-- Radios discretos de 5–8 px en controles y superficies.
-- Transiciones cortas y respeto por `prefers-reduced-motion`.
-- No añadir frameworks, dependencias, fuentes ni recursos remotos.
-- Mantener el aviso de no afiliación en la portada y el reproductor.
+## Comportamiento y contratos
 
-## Validación
+- Conservar exactamente una instancia de `#create-room`, `#join-room-form`, `#room-code` y `#room-error`; `web/main.js` depende de esos selectores.
+- El código de sala admite seis caracteres; la normalización y navegación siguen delegadas a `web/main.js`.
+- Crear sala debe seguir abriendo `player.html?room=<código>`; unirse debe conservar el mismo contrato.
+- Las pestañas de navegador deben ser accesibles por teclado y exponer el enlace de descarga correspondiente.
+- FAQ mediante `<details>` nativo, sin dependencia JavaScript.
+- Las maquetas de reproducción son demostrativas; no deben afirmar que existe una sesión real, participantes reales o una deriva medida en vivo.
+- El modo espectador sin extensión debe describirse sin prometer reproducción multimedia: la presencia/chat pueden consultarse sin aportar una sesión; las operaciones de playback y relay que requieren Crunchyroll necesitan la extensión y sesión propia.
+- La sala permanece en memoria y caduca diez minutos después de quedar sin participantes. No describirlo como expiración de la cuenta o de credenciales.
+- Mantener el aviso de proyecto independiente y no afiliado ni respaldado por Crunchyroll.
+- No agregar frameworks ni dependencias JavaScript. Las familias tipográficas se cargan desde Google Fonts con fallback local.
 
-- `web/main.js` conserva los IDs `create-room`, `join-room-form`, `room-code` y `room-error`; solo hay una instancia de cada uno.
-- Los enlaces de descargas distinguen con precisión XPI de Firefox y ZIP para instalación manual en Chrome.
-- Los IDs y formularios del reproductor no cambian; solo se añade navegación y estructura visual.
-- El modo Solo vídeo sigue ocultando la interfaz completa.
-- Los dos manifiestos mantienen el mismo nombre de producto, tooltip y configuración de sidebar equivalente.
-- El panel lateral mantiene un solo encabezado visible de marca.
-- Ejecutar validaciones CJS y comprobar sintaxis/estructura estática; la prueba visual final requiere cargar la extensión y las páginas en los navegadores reales.
+## Implementación y publicación
+
+- `web/index.html` carga `web/index.css`; `home.css` deja de ser la hoja de estilos de la portada.
+- `.github/workflows/deploy-pages.yml` debe validar la existencia de `web/index.css` y copiarlo al artefacto de Pages junto a `web/index.html` y `web/main.js`.
+- No cambiar las rutas ni los assets del reproductor.
+- El diseño se valida en escritorio; no iniciar una adaptación móvil adicional sin solicitud. La estructura no debe impedir el reflow básico del contenido.
+
+## Validación visual y funcional
+
+- Confirmar orden de las cinco secciones, proporciones asimétricas 58/42 y 42/58, paleta, fuentes y radios especificados.
+- Confirmar que cada módulo contiene una maqueta de UI y no solo título/descripción.
+- Confirmar que no hay grillas de tres tarjetas iguales ni numeración 01/02/03.
+- Confirmar que los cuatro selectores consumidos por `main.js` existen una sola vez y conservan sus tipos.
+- Confirmar pestañas de instalación, enlaces Firefox XPI/Chrome ZIP, FAQ desplegable y aviso legal.
+- Ejecutar el job de validación de `.github/workflows/deploy-pages.yml`, que incluye sintaxis JavaScript, integridad de recursos, manifiestos, pruebas CJS y archivos estáticos.
+- La prueba de reproducción completa sigue requiriendo validación con navegadores y sesiones reales; una maqueta no constituye esa evidencia.
