@@ -20,7 +20,7 @@
   async function start() {
     try {
       if (testMode) {
-        await loadScript('player-test-mode.js');
+        await loadScript(new URL('player-test-mode.js?v=mobile-test-init-20261212', document.baseURI).href);
         return;
       }
 
@@ -28,7 +28,7 @@
         'https://cdnjs.cloudflare.com/ajax/libs/shaka-player/5.3.6/shaka-player.compiled.js',
         'sha384-jqzqM5YxxEU0mPasJt+9ftmh2tV/OXVjjuXGfFQE+yau20bBDqzIvf2cejbOf9K6'
       );
-      await loadScript('player.js?v=player-fixes-20261212');
+      await loadScript(new URL('player.js?v=mobile-test-init-20261212', document.baseURI).href);
 
       const query = params.get('q')?.slice(0, 80) || '';
       if (query) {
