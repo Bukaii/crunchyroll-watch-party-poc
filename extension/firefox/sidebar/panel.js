@@ -196,7 +196,7 @@ async function render() {
   }
 }
 async function openWatchParty() {
-  openPlayer.disabled = true;
+  openPlayerButtons.forEach((button) => { button.disabled = true; });
   try {
     const target = new URL("https://bukaii.github.io/crunchyroll-watch-party-poc/player.html");
     if (activeRoomCode) target.searchParams.set("room", activeRoomCode);
