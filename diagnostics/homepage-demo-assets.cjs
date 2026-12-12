@@ -30,8 +30,8 @@ const installSection = homepage.match(/<article[^>]*id="instalacion"[\s\S]*?<\/a
 assert.ok(installSection, "No se encontró la sección Instalá la extensión");
 assert.doesNotMatch(installSection, /<img\b/i, "Los logos de instalación no deben usar imágenes externas o rutas");
 assert.doesNotMatch(installSection, /assets\/icons\//i, "Los logos no deben depender de archivos de assets");
-const firefoxContainer = installSection.match(/<span class="browser-mark firefox-mark"[^>]*>([\\s\\S]*?)<\\/span>/);
-const chromeContainer = installSection.match(/<span class="browser-mark chrome-mark"[^>]*>([\\s\\S]*?)<\\/span>/);
+const firefoxContainer = installSection.match(/<span class="browser-mark firefox-mark"[^>]*>([\s\\S]*?)<\/span>/);
+const chromeContainer = installSection.match(/<span class="browser-mark chrome-mark"[^>]*>([\s\\S]*?)<\/span>/);
 assert.ok(firefoxContainer, "Falta el contenedor del logo Firefox");
 assert.ok(chromeContainer, "Falta el contenedor de los logos Chrome / Edge");
 
