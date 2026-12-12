@@ -43,3 +43,9 @@ footer { padding-top: 12px; }
 footer p { margin: 0 0 7px; }
 a { color: var(--muted); text-underline-offset: 3px; }
 a:hover { color: var(--text); }
+
+.info-details { margin: 12px 0 0; color: var(--muted); font-size: 11px; }
+.info-details summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
+.info-details summary::-webkit-details-marker { display: none; }
+.info-details[open] summary { color: var(--text); }
+.data-use { margin: 8px 0 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 3px; color: var(--muted); font-size: 11px; line-height: 1.45; }
