@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>watchparty.</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header><h1>watchparty<span>.</span></h1><span id="version" class="version"></span></header>
+  <section class="section" aria-labelledby="session-heading">
+    <h2 id="session-heading">Sesión de Crunchyroll</h2>
+    <div id="session" class="status" data-state="loading">
+      <span class="indicator" aria-hidden="true"></span>
+      <div><p id="state">Consultando estado…</p><p id="details">Cargando estado de sesión.</p></div>
+    </div>
+    <p class="credential-mode">Cuenta propia · credenciales locales</p>
+    <div class="actions">
+      <button id="toggle" type="button" aria-pressed="false" disabled>Activar</button>
+      <button id="forget" type="button" disabled>Borrar datos temporales</button>
+    </div>
+  </section>
+  <section class="section" aria-labelledby="native-heading">
+    <h2 id="native-heading">Crunchyroll nativo</h2>
+    <p id="player-state" class="player-state" data-state="idle">Buscando reproductor…</p>
+    <dl class="player-details">
+      <div><dt>Episodio</dt><dd id="episode">—</dd></div>
+      <div><dt>Reproducción</dt><dd id="playback">—</dd></div>
+      <div><dt>Posición</dt><dd id="position">—</dd></div>
+    </dl>
+    <p class="muted">El monitor solo observa el reproductor. No añade controles ni modifica la página.</p>
+  </section>
+  <section class="section">
+    <h2>Watch Party externo</h2>
+    <p class="muted">La modalidad externa continúa disponible desde la página de watchparty. Este panel no altera sus salas ni su reproducción.</p>
+  </section>
+  <footer>
+    <p>Proyecto independiente, sin afiliación ni respaldo de Crunchyroll.</p>
+    <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código fuente</a>
+  </footer>
+  <script src="panel.js"></script>
+</body>
+</html>
