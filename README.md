@@ -83,10 +83,10 @@ El backend de salas mantiene el estado en memoria y elimina las salas diez minut
 2. El reproductor solicita catálogo y datos de playback a través de la extensión.
 3. En la modalidad nativa, un monitor separado observa el elemento `video` de Crunchyroll y envía solo metadatos de reproducción al background de la extensión. No inserta controles, no modifica la página y no solicita credenciales ni recursos multimedia.
 4. El panel lateral consulta ese estado por pestaña. Esta fase no controla el reproductor ni sincroniza salas nativas.
-3. Shaka Player utiliza el CDM Widevine del navegador para el procesamiento DRM. El proyecto no extrae ni almacena claves DRM.
-4. Los participantes se conectan al servidor WebSocket con un código de sala. El servidor mantiene presencia, catálogo compartido, estado de reproducción y metadatos multimedia.
-5. Las solicitudes de licencia y recursos que requieren una sesión de Crunchyroll se retransmiten a un participante con extensión registrada. Cada participante necesita su propia extensión y sesión.
-6. El progreso de reproducción se sincroniza con la cuenta de Crunchyroll mediante la extensión, respetando los intervalos y límites implementados.
+5. Shaka Player utiliza el CDM Widevine del navegador para el procesamiento DRM. El proyecto no extrae ni almacena claves DRM.
+6. Los participantes se conectan al servidor WebSocket con un código de sala. El servidor mantiene presencia, catálogo compartido, estado de reproducción y metadatos multimedia.
+7. Las solicitudes de licencia y recursos que requieren una sesión de Crunchyroll se retransmiten a un participante con extensión registrada. Cada participante necesita su propia extensión y sesión.
+8. El progreso de reproducción se sincroniza con la cuenta de Crunchyroll mediante la extensión, respetando los intervalos y límites implementados.
 
 ## Pruebas y validación
 
