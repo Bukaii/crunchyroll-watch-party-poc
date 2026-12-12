@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: Trigger context sync
         env:
-          AI_CONTEXT_HUB_TOKEN: \${{ secrets.AI_CONTEXT_HUB_TOKEN }}
+          AI_CONTEXT_HUB_TOKEN: ${{ secrets.AI_CONTEXT_HUB_TOKEN }}
         run: |
           if [ -z "$AI_CONTEXT_HUB_TOKEN" ]; then
             echo "AI_CONTEXT_HUB_TOKEN no está configurado; se omite el dispatch."
