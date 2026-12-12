@@ -32,6 +32,18 @@ for (const directory of targets) {
       open_at_install: false
     };
   } else if (browserName === "chrome") {
+    manifest.minimum_chrome_version = "114";
+    manifest.permissions = [...new Set([...(manifest.permissions || []), "sidePanel"])];
+    manifest.side_panel = { default_path: "sidebar/panel.html" };
+  }
+
+  if (browserName === "firefox") {
+    manifest.sidebar_action = {
+      default_title: "watchparty.",
+      default_panel: "sidebar/panel.html",
+      open_at_install: false
+    };
+  } else if (browserName === "chrome") {
     manifest.permissions = [...new Set([...(manifest.permissions || []), "sidePanel"])];
     manifest.side_panel = { default_path: "sidebar/panel.html" };
   }
