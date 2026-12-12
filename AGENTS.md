@@ -76,6 +76,13 @@ $ErrorActionPreference='Stop'; $js=@(Get-ChildItem web -File -Filter *.js)+@(Get
 - En `extension/firefox/background.js` y `extension/chrome/background.js`, extrae los hosts CDN de toda respuesta `MANIFEST`; no dependas de sufijos `.mpd`/`.m3u8`, porque Crunchyroll puede servir rutas sin extensión.
 - En `extension/<navegador>/local-bridge.js`, la respuesta `*_RESULT` debe conservar el `requestId` local de `window.postMessage`; si el background devuelve otro `requestId` de WebSocket, muévelo a `providerRequestId` y nunca sobrescribas el correlador local.
 
+## Flujo obligatorio de Git y Pull Requests
+- Está prohibido hacer commits directos a `main` cuando el agente edite archivos mediante la API de GitHub; toda modificación debe entrar mediante un Pull Request.
+- En cada tarea o turno que modifique archivos mediante la API de GitHub, crea automáticamente desde `main` una rama temporal `feat/<tema>`, `fix/<tema>` o `chore/<tema>`; realiza todos los commits exclusivamente allí (agrúpalos en un único commit cuando exista subida en lote).
+- Abre un Pull Request de esa rama hacia `main`, con título y resumen claros; completa el ciclo sin esperar intervención manual cuando los controles del repositorio lo permitan.
+- Fusiona obligatoriamente el Pull Request con `merge_method: "squash"` para dejar un único commit limpio en `main`; verifica que GitHub confirme el merge antes de continuar.
+- Elimina inmediatamente la rama temporal después de confirmar el merge; si el merge falla o no está permitido, conserva la rama y reporta el bloqueo sin escribir directamente en `main`.
+
 ## Protocolo para expandir este AGENTS.md
 - Expande estas instrucciones solo si el usuario aprueba un cambio de etapa, cambia un contrato técnico del puente/playback o se añade un test permanente.
 - Escribe cada regla nueva como viñeta imperativa de máximo 2 líneas, con ruta exacta y condición verificable; mantén este archivo por debajo de 120 líneas.
