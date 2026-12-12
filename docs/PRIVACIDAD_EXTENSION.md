@@ -14,6 +14,10 @@ La implementación actual conserva temporalmente credenciales Bearer y Basic en 
 
 La extensión procesa identificadores de episodios, metadatos de catálogo, manifiestos, URLs de recursos, rangos HTTP, subtítulos, desafíos de licencia Widevine y respuestas binarias de licencia. El CDM Widevine del navegador procesa la licencia. El proyecto no implementa extracción de claves DRM ni descifrado del video.
 
+Cuando el complemento está activado y se abre una página de episodio de Crunchyroll, un monitor local observa el título del documento, el identificador del episodio de la ruta y propiedades del elemento de video: posición, duración, estado de reproducción, velocidad y dimensiones. Estos datos permiten mostrar el estado del reproductor en el panel lateral. El monitor no lee URLs multimedia, encabezados, cookies, tokens ni datos de licencia. No controla el reproductor ni modifica la página.
+
+El snapshot se mantiene temporalmente en el almacenamiento de sesión del navegador, asociado a la pestaña activa. No se envía al servidor WebSocket ni a otros participantes. La observación comienza solo después de que el usuario activa el complemento. Al limpiar los datos temporales, desactivar el complemento o abandonar la página, el snapshot se elimina.
+
 La actividad de reproducción necesaria para sincronizar el progreso se envía a la cuenta de Crunchyroll del propio usuario. Esto puede actualizar la posición y el estado de finalización del episodio en esa cuenta.
 
 ## Datos que circulan por una sala
@@ -47,7 +51,7 @@ No se describe en el código inspeccionado un servicio de analítica o publicida
 - La caché multimedia local conserva bytes originales de manifiestos y segmentos cifrados ya solicitados por el reproductor. Está limitada por sesión de reproducción, episodio, URL y rango, con TTL de 5 minutos, máximo de 256 MB y 256 entradas.
 - La caché local se purga mediante una alarma periódica, al iniciar la extensión y al borrar datos. Las alarmas pueden retrasarse mientras el equipo está suspendido.
 - Las solicitudes de recursos de sala desactivan expresamente esa caché local y devuelven los bytes al flujo de relay.
-- La extensión se instala desactivada. El aviso de uso de datos aparece antes de activar el complemento.
+- La extensión se instala desactivada. El aviso de uso de datos aparece antes de activar el complemento e informa también del monitor local del reproductor.
 - Pausar y borrar datos temporales elimina las credenciales y los datos temporales que administra la extensión, además de desactivar el complemento. No cierra la sesión oficial de Crunchyroll ni revoca tokens en los servidores de Crunchyroll.
 
 El almacenamiento de sesión reduce la persistencia frente al almacenamiento permanente, pero no convierte las credenciales en datos inocuos: otros componentes con privilegios suficientes dentro del navegador o del perfil podrían acceder a ellas.
