@@ -38,8 +38,8 @@ for (const selector of [".player-controls", ".player-icon-button", ".volume-rang
   assert.ok(css.includes(selector), "original player control styling must remain: " + selector);
 }
 assert.ok(css.includes("visibility: hidden"), "idle controls must leave the hit-testing and accessibility tree");
-assert.ok(controls.includes("controls.classList.toggle('is-idle', idle)"));
-assert.ok(controls.includes("soloViewToggle.classList.toggle('is-idle', idle)"));
+assert.ok(controls.includes("controls.classList.add('is-idle')"));
+assert.ok(controls.includes("soloViewToggle.classList.add('is-idle')"));
 assert.ok(controls.includes("if (keyboardFocusedButton) return;"), "focused controls must not disappear");
 for (const listener of ["playToggle.addEventListener('click'", "muteToggle.addEventListener('click'",
   "fullscreenToggle.addEventListener('click'", "soloViewToggle.addEventListener('click'"]) {

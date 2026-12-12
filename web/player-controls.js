@@ -96,9 +96,15 @@
       const keyboardFocusedButton = controls.querySelector('button:focus-visible') || centerPlay.matches(':focus-visible');
       if (keyboardFocusedButton) return;
       const idle = isPlaybackActive();
-      controls.classList.toggle('is-idle', idle);
-      centerPlay.classList.toggle('is-idle', idle);
-      soloViewToggle.classList.toggle('is-idle', idle);
+      if (idle) {
+        controls.classList.add('is-idle');
+        centerPlay.classList.add('is-idle');
+        soloViewToggle.classList.add('is-idle');
+      } else {
+        controls.classList.remove('is-idle');
+        centerPlay.classList.remove('is-idle');
+        soloViewToggle.classList.remove('is-idle');
+      }
       if (document.fullscreenElement === shell) shell.classList.toggle('cursor-idle', idle);
     }, delay);
   }
