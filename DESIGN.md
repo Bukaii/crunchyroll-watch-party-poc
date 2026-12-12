@@ -153,3 +153,13 @@ El orden del documento es fijo:
 - La cabecera muestra únicamente `#room-code-display`, sin la píldora duplicada «SALA».
 - Temporada y episodios se agrupan en una barra grafito de 1280px; el selector nativo y la tira horizontal comparten altura de 36px y estado activo naranja discreto.
 - El workflow de Pages valida y copia `web/components.css` al artefacto publicado; ningún recurso CSS importado queda fuera del despliegue.
+
+
+### Recuperación de interfaz del reproductor (2026-12-12)
+
+- `web/player.html` mantiene visible el espacio de trabajo al abrirse sin `?room=`; la ausencia de sala limita únicamente las operaciones que requieren WebSocket/relay, nunca detiene la inicialización del buscador, catálogo, chat o reproductor.
+- La búsqueda superior es una acción local: el submit y Enter cancelan la navegación nativa y ejecutan el mismo flujo de búsqueda. No se reemplaza la URL ni se reconstruyen sus parámetros durante la búsqueda o la selección de episodios; el parámetro `room` y los demás parámetros permanecen intactos.
+- No se muestra una tarjeta de entrada a sala encima del reproductor. La creación/unión de salas se inicia desde la portada; el reproductor conserva el código/estado de sala cuando corresponde.
+- Los controles personalizados del video son los definidos por `#player-controls` y `web/player-controls.js`: Play/Pause, seek ±10s, volumen/mute con porcentaje, tiempo, fullscreen y Solo vídeo auto-ocultable. No sustituirlos por controles nativos ni por una barra simplificada.
+- Los selectores Audio, Subtítulos y Calidad y el indicador Deriva permanecen debajo del video; no reintroducir el panel flotante de Ajustes.
+- `diagnostics/firefox-extension-tests/player-room-search-controls.cjs` verifica los contratos de inicialización sin sala, submit/Enter, envío de chat por WebSocket y presencia/listeners de controles.
