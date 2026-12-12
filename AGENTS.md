@@ -36,8 +36,9 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - Conserva el aviso de proyecto independiente y no afiliado ni respaldado por Crunchyroll en `README.md`, `web/player.html` y ambos `extension/*/popup.html`.
 - La licencia MIT cubre únicamente el código y la documentación originales del repositorio, no marcas, servicios, contenido ni dependencias de terceros.
 
-## Criterio visual de esta etapa
-- Consulta `DESIGN.md` antes de modificar la UI de la extensión y mantenlo actualizado con la auditoría, decisiones y criterios verificables de cada rediseño.
+## Criterio visual obligatorio
+- Lee `DESIGN.md` completo antes de modificar cualquier UI de `web/` o `extension/`; sus decisiones aprobadas son obligatorias y no se pueden reinterpretar.
+- Actualiza `DESIGN.md` cuando el usuario apruebe nuevas decisiones visuales; verifica sus prohibiciones y criterios antes de entregar.
 - El video es el centro de la página. Las herramientas de carga y diagnóstico deben quedar subordinadas a él.
 - La marca es tipográfica mientras no exista una identidad diseñada. Evita iconos inventados dentro de recuadros y lemas sin función.
 - Presenta estados técnicos en filas legibles con texto de estado. No conviertas cada paso en una tarjeta ni anides paneles solo para crear profundidad.
