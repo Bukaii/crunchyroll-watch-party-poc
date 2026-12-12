@@ -25,7 +25,7 @@ assert.match(mobile, /\.room-action-bar\s*>\s*\.primary-action\s*\{[^}]*width:\s
 assert.match(mobile, /\.room-code-input\s*\{[^}]*min-height:\s*44px[^}]*border:\s*1px solid[^}]*border-radius:\s*6px[^}]*background:\s*var\(--surface-raised\)/s);
 assert.match(narrow, /\.join-action\s*\{[^}]*width:\s*100%/s);
 assert.match(mobile, /\.closing-actions\s*\{[^}]*align-items:\s*stretch[^}]*flex-direction:\s*column[^}]*gap:\s*12px/s);
-assert.match(mobile, /\.closing-actions\s+\.secondary-action\s*\{[^}]*align-self:\s*center[^}]*min-height:\s*44px/s);
+assert.match(mobile, /\\.closing-actions\\s+\\.secondary-action\\s*\\{[^}]*min-height:\\s*44px[^}]*align-self:\\s*center/s);
 assert.match(landingCss, /\.closing-actions\s*\{[^}]*align-items:\s*center/);
 assert.match(mobile, /\.privacy-diagram\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*align-items:\s*stretch[^}]*gap:\s*12px/s);
 assert.match(mobile, /\.diagram-connector\s+i\s*\{[^}]*width:\s*1px[^}]*height:\s*18px/s);
