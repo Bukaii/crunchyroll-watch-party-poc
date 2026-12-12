@@ -579,3 +579,5 @@ body{background:var(--canvas);color:var(--text);font-family:"Plus Jakarta Sans",
   .catalog-pickers { gap: 16px; }
   .episode-number-grid { gap: 8px; }
 }
+
+@media (max-width: 1080px) { .header-nav { display: flex; } }
