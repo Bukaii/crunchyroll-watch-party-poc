@@ -26,6 +26,15 @@ Cada participante utiliza su propia sesión de Crunchyroll. El servidor de sala 
 4. El reproductor recibe los resultados funcionales necesarios, pero no el encabezado Bearer capturado.
 5. La extensión puede renovar la autenticación mediante una pestaña oficial de Crunchyroll y también dispone de un flujo de renovación directa que reutiliza una credencial Basic observada y cookies adjuntadas por el navegador.
 
+## Panel lateral y reproductor nativo
+
+1. En una página `https://www.crunchyroll.com/watch/*`, el content script consulta al background si el complemento está activado.
+2. Si el usuario ya dio su consentimiento, el monitor observa el elemento `video` y publica únicamente el título, ID del episodio, posición, duración y estado básico de reproducción.
+3. El background valida el remitente y guarda el snapshot en `browser.storage.session` o `chrome.storage.session`, asociado al ID de la pestaña.
+4. El panel lateral consulta el snapshot de la pestaña activa y lo presenta. No hay conexión con el backend WebSocket para esta modalidad.
+
+El monitor no lee URLs multimedia, credenciales ni material DRM; no inicia solicitudes a Crunchyroll, no controla el reproductor y no inserta controles ni modifica el DOM. El snapshot se borra al limpiar los datos temporales, desactivar el complemento o abandonar la página.
+
 ## Sala y registro de extensión
 
 1. El reproductor conecta con el endpoint WebSocket configurado y se une a una sala mediante un código.
@@ -70,7 +79,7 @@ El flujo de recursos de sala llama a la descarga con localCache=false; por tanto
 | Dato | Ubicación | Persistencia observada |
 | --- | --- | --- |
 | Bearer y Basic | Almacenamiento de sesión del navegador | Temporal, asociado a la sesión del navegador |
-| Sesiones de playback y sala | Almacenamiento de sesión | Temporal; incluyen límites de antigüedad |
+| Sesiones de playback y sala | Almacenamiento de sesión | Temporal; incluyen límites de antigüedad |\n| Snapshot del reproductor nativo | Almacenamiento de sesión | Temporal, asociado a una pestaña; solo metadatos de reproducción |
 | Catálogo y búsquedas | Almacenamiento local | Caché local |
 | Manifiestos y segmentos solicitados localmente | CacheStorage del perfil | TTL de 5 minutos y límites de tamaño/entradas |
 | Salas y clientes | Memoria del backend | Durante la vida de la sala/conexión |
