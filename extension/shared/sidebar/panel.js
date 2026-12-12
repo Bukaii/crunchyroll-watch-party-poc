@@ -1,6 +1,6 @@
 "use strict";
 
-const api = globalThis.browser || globalThis.chrome;
+const api = globalThis.browser || globalThis.chrome;\nconst copy = globalThis.WATCHPARTY_COPY;\nfor (const element of document.querySelectorAll("[data-copy]")) {\n  const key = element.dataset.copy;\n  if (copy?.[key]) element.textContent = copy[key];\n}
 const session = document.querySelector("#session");
 const state = document.querySelector("#state");
 const details = document.querySelector("#details");
@@ -37,7 +37,7 @@ async function render() {
         : coolingDown ? `Solicitudes pausadas durante ${status.cooldownSeconds} s.`
           : status.reason === "stale" ? "Se intentará renovar al solicitar reproducción." : "La sesión se comprobará al solicitar reproducción.";
 
-    const tabId = tabs[0]?.id;
+    const tabId = tabs[0]?.id;\n    if (enabled && Number.isInteger(tabId)) {\n      await api.tabs.sendMessage(tabId, { type: "CR_NATIVE_PLAYER_START" }).catch(() => {});\n    }
     const player = Number.isInteger(tabId)
       ? await api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_STATUS", tabId })
       : { ok: false, reason: "no_active_tab" };
