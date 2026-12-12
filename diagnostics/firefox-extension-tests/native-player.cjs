@@ -58,6 +58,7 @@ async function main() {
   let monitorListener;
   const video = createVideo();
   const windowListeners = new Map();
+  const pageLocation = { pathname: "/watch/GXJHM3P9Q" };
   let observerCallback;
   const document = {
     readyState: "complete",
@@ -78,7 +79,7 @@ async function main() {
   const context = vm.createContext({
     document,
     window,
-    location: { pathname: "/watch/GXJHM3P9Q" },
+    location: pageLocation,
     MutationObserver,
     browser: { runtime: {
       sendMessage(message) {
@@ -110,6 +111,10 @@ async function main() {
   assert.equal(messages.at(-1).snapshot.title, "Demo Episode | Crunchyroll");
   assert.equal(messages.at(-1).snapshot.duration, 1440);
   assert.equal("currentSrc" in messages.at(-1).snapshot, false, "media URLs must not be collected");
+  pageLocation.pathname = "/watch/NEW_EPISODE/episode-title";
+  observerCallback();
+  await Promise.resolve();
+  assert.equal(messages.at(-1).snapshot.episodeId, "NEW_EPISODE", "SPA episode changes must refresh the snapshot");
 
   const count = messages.length;
   video.emit("timeupdate");
