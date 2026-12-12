@@ -430,8 +430,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
   .privacy-diagram {
     display: flex;
-    align-items: stretch;
     flex-direction: column;
+    align-items: stretch;
     gap: 12px;
   }
   .privacy-browser,
