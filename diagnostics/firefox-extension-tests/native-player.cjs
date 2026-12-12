@@ -70,6 +70,7 @@ async function main() {
   };
   const window = {
     addEventListener(name, listener) { windowListeners.set(name, listener); },
+    removeEventListener(name, listener) { if (windowListeners.get(name) === listener) windowListeners.delete(name); },
   };
   class MutationObserver {
     constructor(callback) { observerCallback = callback; }
