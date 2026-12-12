@@ -6,7 +6,8 @@
   const EVENT_NAMES = ["loadedmetadata", "durationchange", "timeupdate", "play", "playing", "pause", "waiting", "seeking", "seeked", "ended", "ratechange"];
   let video = null;
   let observer = null;
-  let lastFingerprint = "";\n  let started = false;
+  let lastFingerprint = "";
+  let started = false;
 
   function episodeIdFromLocation() {
     return location.pathname.match(EPISODE_PATH)?.[1] || "";
@@ -59,6 +60,8 @@
   }
 
   function start() {
+    if (started) return;
+    started = true;
     attachVideo();
     if (typeof MutationObserver === "function" && document.documentElement) {
       observer = new MutationObserver(attachVideo);
@@ -73,9 +76,22 @@
     }, { once: true });
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start, { once: true });
-  } else {
-    start();
+  async function requestPermissionAndStart() {
+    try {
+      const permission = await api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_MONITOR_PERMISSION" });
+      if (!permission?.enabled) return;
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", start, { once: true });
+      } else {
+        start();
+      }
+    } catch {
+      // No se inicia la observación si el background no confirma la activación.
+    }
   }
+
+  api.runtime.onMessage.addListener((message) => {
+    if (message?.type === "CR_NATIVE_PLAYER_START") void requestPermissionAndStart();
+  });
+  void requestPermissionAndStart();
 })();
