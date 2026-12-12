@@ -94,8 +94,9 @@ El orden del documento es fijo:
 ## Aplicación al reproductor
 
 - `web/player.html` y `web/player.css` reutilizan la paleta grafito, Plus Jakarta Sans (400/500/600/700), JetBrains Mono para códigos/métricas, radios de 10–14px y bordes de 1px.
-- La navegación superior contiene únicamente la marca, la búsqueda de anime/ID y el enlace discreto «Inicio». El código de sala, la copia del enlace y el estado de conexión se agrupan en la cabecera del chat. El video ocupa el área principal en 16:9; el chat queda a la derecha en escritorio y debajo en móvil.
-- El bloque de metadatos presenta «Reproduciendo» como etiqueta y, debajo, el título de la serie junto al episodio activo en una sola línea. No repite el código de sala fuera del chat.
+- La navegación superior contiene únicamente la marca, la búsqueda de anime/ID y el enlace discreto «Inicio». La cabecera del marco unificado agrupa el código de sala, la copia del enlace y el estado de conexión a la derecha; el título y episodio quedan a la izquierda.
+- El marco ocupa hasta 1280px. En escritorio usa dos columnas paralelas: video flexible y chat de 340px, estiradas a la misma altura. Por debajo de 960px, el chat pasa debajo del video.
+- El bloque de metadatos muestra una sola etiqueta «REPRODUCIENDO» y debajo el título de la serie junto al episodio activo. El código de sala no aparece junto al título.
 - Los selectores de temporada y episodios comparten línea de etiquetas y línea base de controles de 38 px. El contador queda junto a «Episodios» y la selección numérica se presenta en una fila horizontal desplazable, sin una segunda fila de título del episodio.
 - Sin `?room=XXXXXX` se muestran los controles para crear o unirse; con un código válido se ocultan. Se conserva el contrato `player.html?room=<código>`.
 - No renombrar ni eliminar IDs, atributos ARIA, controles Shaka, selectores de pistas, subtítulos WebVTT, chat ni registro técnico consumidos por `web/player.js`.
@@ -133,8 +134,11 @@ El orden del documento es fijo:
 ### Marco unificado de sala y chat (2026-12-12)
 
 - `web/player.html` envuelve reproductor y chat en `.live-room-window`: superficie `#101014`, radio 14px y borde `rgba(255,255,255,0.08)`, con separador vertical de 1px entre columnas.
-- La cabecera conserva los IDs de metadatos y sala: serie/episodio a la izquierda; código JetBrains Mono, copia del enlace y estado real de conexión a la derecha.
-- El video permanece como foco principal. Los controles Shaka y el panel de pistas conservan sus IDs; audio, subtítulos y calidad siguen gobernados por `player-controls.js` y `player.js`.
-- El chat real y la maqueta secundaria comparten mensajes sin burbujas anidadas, avatar circular, metadatos compactos e input grafito con flecha. El contador de participantes solo debe mostrar una cantidad cuando exista una fuente real de presencia.
+- El marco y el contenedor de catálogo usan ancho máximo de 1280px y margen automático. `.live-room-content` usa `minmax(0, 1fr) 340px` con `align-items: stretch`; el chat y el video empiezan a la misma altura y comparten la altura de la fila.
+- Por debajo de 960px, el chat se apila debajo del video. No se aplica un alto fijo a la columna de chat en escritorio.
+- La cabecera muestra una sola etiqueta `REPRODUCIENDO` y debajo título/episodio; el código de sala, copia del enlace y estado quedan agrupados a la derecha.
+- El registro técnico es hermano del marco, debajo de este, y conserva `#status` y `#copy-logs`; no participa de la altura de la grilla video/chat.
+- Los controles Shaka y el panel de pistas conservan sus IDs; audio, subtítulos y calidad siguen gobernados por `player-controls.js` y `player.js`.
+- El chat real y la maqueta secundaria comparten mensajes sin burbujas anidadas, avatar circular, metadatos compactos e input grafito con flecha. El contador de participantes solo muestra cantidades recibidas de una fuente real.
 - Solo vídeo oculta el marco y la conversación sin cambiar la instancia Shaka ni los controles de reproducción.
 - No se modifican contratos WebSocket, sala, relay, autenticación ni DRM.
