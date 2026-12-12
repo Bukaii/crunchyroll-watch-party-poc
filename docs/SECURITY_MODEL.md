@@ -27,9 +27,9 @@ La extensión observa un conjunto reducido de solicitudes de Crunchyroll y conse
 
 ### Panel lateral y monitor nativo
 
-El panel lateral es una página interna de la extensión y consulta al background mediante mensajes con remitente validado. El monitor se ejecuta únicamente en páginas de episodio `https://www.crunchyroll.com/watch/*` y no comienza a observar el reproductor hasta que el usuario activa el complemento.
+El panel lateral es una página interna de la extensión y consulta al background mediante mensajes con remitente validado. El monitor se ejecuta únicamente en páginas de episodio con o sin prefijo de idioma, por ejemplo `/watch/ID/slug` o `/es-419/watch/ID/slug` y no comienza a observar el reproductor hasta que el usuario activa el complemento.
 
-El monitor lee el título del documento, el identificador del episodio derivado de la ruta y propiedades estándar del elemento `video` (posición, duración, estado, velocidad y dimensiones). No lee `currentSrc`, encabezados, cookies, tokens ni datos de licencia; tampoco inserta elementos, modifica estilos o controla la reproducción. El background valida el origen, la ruta y la pestaña remitente, normaliza los valores y conserva el último estado en `storage.session`. Los metadatos no se envían al servidor WebSocket ni a otros participantes.
+El monitor lee el título del documento, el identificador del episodio derivado de la ruta y propiedades estándar del elemento `video` (posición, duración, estado, velocidad, dimensiones y portada declarada). La URL de portada solo se acepta por HTTPS desde dominios de Crunchyroll y se usa en el panel local. No lee `currentSrc`, encabezados, cookies, tokens ni datos de licencia; tampoco inserta elementos, modifica estilos o controla la reproducción. El background valida el origen, la ruta y la pestaña remitente, normaliza los valores y conserva el último estado en `storage.session`. Los metadatos no se envían al servidor WebSocket ni a otros participantes.
 
 ### Página del reproductor
 

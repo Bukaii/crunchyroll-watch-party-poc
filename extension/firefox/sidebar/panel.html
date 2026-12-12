@@ -7,41 +7,95 @@
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-  <header><h1>watchparty<span>.</span></h1><span id="version" class="version"></span></header>
-  <section class="section" aria-labelledby="session-heading">
-    <h2 id="session-heading">Sesión de Crunchyroll</h2>
-    <div id="session" class="status" data-state="loading">
-      <span class="indicator" aria-hidden="true"></span>
-      <div><p id="state">Consultando estado…</p><p id="details">Cargando estado de sesión.</p></div>
-    </div>
-    <p class="credential-mode" data-copy="credentialMode">Cuenta propia · credenciales locales</p>
-    <details class="info-details">
-      <summary>Información sobre el uso de datos</summary>
+  <header class="topbar">
+    <h1>watchparty<span>.</span></h1>
+    <span id="version" class="version"></span>
+  </header>
+
+  <main class="content">
+    <section class="session-section" aria-labelledby="session-heading">
+      <div class="section-heading">
+        <h2 id="session-heading">Sesión</h2>
+        <span class="session-indicator" id="session" data-state="loading">
+          <span class="indicator" aria-hidden="true"></span>
+          <span id="state" aria-live="polite">Consultando…</span>
+        </span>
+      </div>
+      <p id="details" class="session-detail">Comprobando credenciales</p>
+      <div class="actions">
+        <button id="toggle" class="button-primary" type="button" aria-pressed="false" disabled>Activar</button>
+        <button id="forget" class="button-secondary" type="button" disabled>Limpiar datos</button>
+      </div>
+    </section>
+
+    <section class="player-section" aria-labelledby="player-heading">
+      <div class="section-heading">
+        <h2 id="player-heading">Reproductor</h2>
+        <span id="player-state" class="player-state" data-state="idle" aria-live="polite">Sin reproductor</span>
+      </div>
+
+      <div class="player-card">
+        <div class="player-art" id="player-art" aria-hidden="true">
+          <svg class="player-fallback" viewBox="0 0 320 180" role="presentation">
+            <defs>
+              <linearGradient id="art-gradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#34313b"/>
+                <stop offset="1" stop-color="#171a24"/>
+              </linearGradient>
+              <linearGradient id="art-line" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#f47521" stop-opacity="0"/>
+                <stop offset=".55" stop-color="#f47521" stop-opacity=".9"/>
+                <stop offset="1" stop-color="#f47521" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <rect width="320" height="180" fill="url(#art-gradient)"/>
+            <circle cx="248" cy="34" r="82" fill="#f47521" opacity=".09"/>
+            <path d="M-12 150 105 28l76 72 52-47 105 103" fill="none" stroke="#77717e" stroke-opacity=".32" stroke-width="24"/>
+            <path d="M-8 164 111 48l69 65 53-48 105 103" fill="none" stroke="url(#art-line)" stroke-width="2"/>
+            <circle cx="160" cy="90" r="28" fill="#0d0e13" fill-opacity=".6" stroke="#ffffff" stroke-opacity=".22"/>
+            <path d="m154 77 20 13-20 13z" fill="#f4f1ee"/>
+            <path d="M24 155h272" stroke="#ffffff" stroke-opacity=".13"/>
+          </svg>
+          <img id="poster" alt="" hidden>
+        </div>
+
+        <div class="player-copy">
+          <p id="episode" class="episode-title">Abrí un episodio en Crunchyroll</p>
+          <p id="episode-id" class="episode-id"></p>
+        </div>
+
+        <div id="progress-area" class="progress-area" hidden>
+          <div id="progress-track" class="progress-track" role="progressbar" aria-label="Progreso del episodio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="progress-fill" class="progress-fill"></span>
+          </div>
+          <div class="progress-times">
+            <span id="position">00:00</span>
+            <span id="duration">00:00</span>
+          </div>
+        </div>
+
+        <div id="player-meta" class="player-meta" hidden>
+          <span id="resolution">—</span>
+          <span id="playback">—</span>
+        </div>
+      </div>
+    </section>
+
+    <details class="privacy-details">
+      <summary>
+        <span class="privacy-icon" aria-hidden="true">i</span>
+        <span>Privacidad y uso de datos</span>
+        <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </summary>
       <p class="data-use" data-copy="dataUseNotice"></p>
     </details>
-    <div class="actions">
-      <button id="toggle" type="button" aria-pressed="false" disabled>Activar</button>
-      <button id="forget" type="button" disabled>Borrar datos temporales</button>
-    </div>
-  </section>
-  <section class="section" aria-labelledby="native-heading">
-    <h2 id="native-heading">Crunchyroll nativo</h2>
-    <p id="player-state" class="player-state" data-state="idle">Buscando reproductor…</p>
-    <dl class="player-details">
-      <div><dt>Episodio</dt><dd id="episode">—</dd></div>
-      <div><dt>Reproducción</dt><dd id="playback">—</dd></div>
-      <div><dt>Posición</dt><dd id="position">—</dd></div>
-    </dl>
-    <p class="muted">El monitor solo observa el reproductor. No añade controles ni modifica la página.</p>
-  </section>
-  <section class="section">
-    <h2>Watch Party externo</h2>
-    <p class="muted">La modalidad externa continúa disponible desde la página de watchparty. Este panel no altera sus salas ni su reproducción.</p>
-  </section>
-  <footer>
-    <p>Proyecto independiente, sin afiliación ni respaldo de Crunchyroll.</p>
+  </main>
+
+  <footer class="footer">
+    <span>Proyecto independiente, sin afiliación ni respaldo de Crunchyroll.</span>
     <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código fuente</a>
   </footer>
+
   <script src="../copy.js"></script>
   <script src="panel.js"></script>
 </body>
