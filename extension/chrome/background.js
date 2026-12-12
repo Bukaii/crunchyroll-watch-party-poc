@@ -1735,7 +1735,11 @@ async function sidebarRoomStatus() {
       validSessionKey(value.sessionKey) && Number.isFinite(value.linkedAt);
   }).map(([, value]) => ({ roomCode: value.roomCode, linkedAt: value.linkedAt }))
     .sort((a, b) => b.linkedAt - a.linkedAt);
-  return { roomCode: rooms[0]?.roomCode || "" };
+  for (const room of rooms) {
+    const linked = await roomLinkedPlayback(room.roomCode);
+    if (linked?.ok) return { roomCode: room.roomCode, sessionVerified: true, licenseRelayReady: true };
+  }
+  return { roomCode: "", sessionVerified: false, licenseRelayReady: false };
 }
 
 async function currentStatus() {

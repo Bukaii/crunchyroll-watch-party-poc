@@ -106,7 +106,8 @@
         controls.classList.add('is-idle');
         centerPlay.classList.add('is-idle');
         if (document.fullscreenElement === shell) shell.classList.add('cursor-idle');
-        if (document.body.classList.contains('solo-view')) soloViewToggle.classList.add('is-idle');
+        if (!video.paused && !video.ended) soloViewToggle.classList.add('is-idle');
+        else soloViewToggle.classList.remove('is-idle');
       }
     }, delay);
   }
@@ -232,8 +233,8 @@
   window.setInterval(() => {
     if (roomInterfaceReady && roomPlaybackState === 'playing') syncTime();
   }, 250);
-  video.addEventListener('play', syncPlayback);
-  video.addEventListener('pause', syncPlayback);
+  video.addEventListener('play', () => { soloViewToggle.classList.remove('is-idle'); syncPlayback(); });
+  video.addEventListener('pause', () => { soloViewToggle.classList.remove('is-idle'); syncPlayback(); });
   video.addEventListener('ended', syncPlayback);
   video.addEventListener('loadstart', markMediaPending);
   video.addEventListener('emptied', markMediaPending);
@@ -314,7 +315,7 @@
   });
   showSettingsSection('tracks');
   shell.addEventListener('pointermove', revealControls);
-  shell.addEventListener('pointerleave', () => scheduleIdle(900));
+  shell.addEventListener('pointerleave', () => scheduleIdle());
   shell.addEventListener('focusin', revealControls);
 
   video.removeAttribute('controls');

@@ -28,7 +28,17 @@ const playerMeta = document.querySelector("#player-meta");
 const roomStatus = document.querySelector("#room-status");
 const roomCodeLabel = document.querySelector("#room-code");
 const openPlayer = document.querySelector("#open-player");
+const roomBridgeStatus = document.querySelector("#room-bridge-status");
+const contextDescription = document.querySelector("#context-description");
+const crunchyrollLink = document.querySelector("#crunchyroll-link");
+const sessionSection = document.querySelector(".session-section");
+const playerSection = document.querySelector(".player-section");
+const roomSection = document.querySelector(".room-section");
 let activeRoomCode = "";
+let activeContext = "general";
+let sessionExpiresAt = 0;
+let sessionExpirySource = "";
+let lastReportedExpiresInSeconds = null;
 
 document.querySelector("#version").textContent = `v${api.runtime.getManifest().version}`;
 
@@ -113,52 +123,80 @@ function renderPlayer(snapshot) {
   }
 }
 
+function detectContext(rawUrl) {
+  let url;
+  try { url = new URL(rawUrl || ""); } catch { return "general"; }
+  const host = url.hostname.toLowerCase();
+  if (host === "crunchyroll.com" || host.endsWith(".crunchyroll.com")) return "crunchyroll";
+  const githubPlayer = host === "bukaii.github.io" && url.pathname.startsWith("/crunchyroll-watch-party-poc/");
+  const localPlayer = ["localhost", "127.0.0.1"].includes(host) && url.pathname === "/player.html";
+  return githubPlayer || localPlayer ? "watchparty" : "general";
+}
+function applyContext(context) {
+  activeContext = context;
+  document.body.dataset.context = context;
+  contextDescription.textContent = context === "crunchyroll" ? "Crunchyroll · sesión local y episodio detectado" : context === "watchparty" ? "Watch Party · sala y puente local" : "Página externa · estado local de sesión";
+  sessionSection.hidden = context === "watchparty";
+  playerSection.hidden = context !== "crunchyroll";
+  roomSection.hidden = context !== "watchparty";
+  crunchyrollLink.hidden = context !== "general";
+}
+function updateSessionCountdown() {
+  if (activeContext !== "general" || !sessionExpiresAt) return;
+  const remaining = (sessionExpiresAt - Date.now()) / 1000;
+  if (remaining <= 0) {
+    session.dataset.state = "error";
+    state.textContent = "Sesión expirada";
+    details.textContent = "Abrí Crunchyroll para renovar la sesión.";
+    return;
+  }
+  details.textContent = formatRemaining(remaining);
+}
 async function render() {
   try {
     const [status, tabs, room] = await Promise.all([
       api.runtime.sendMessage({ type: "CR_LOCAL_BRIDGE_STATUS" }),
-      api.tabs.query({ active: true, lastFocusedWindow: true }),
+      api.tabs.query({ active: true, currentWindow: true }),
       api.runtime.sendMessage({ type: "CR_SIDEBAR_ROOM_STATUS" }),
     ]);
-    activeRoomCode = /^[A-Z0-9]{6}$/.test(room?.roomCode || "") ? room.roomCode : "";
-    roomCodeLabel.textContent = activeRoomCode || "No hay una sala vinculada a esta sesión.";
-    roomStatus.textContent = activeRoomCode ? "Sala disponible" : "Sin sala";
-    roomStatus.dataset.state = activeRoomCode ? "ready" : "idle";
-    openPlayer.textContent = activeRoomCode ? "Volver al reproductor compartido" : "Abrir reproductor compartido";
+    const activeTab = tabs[0];
+    const context = detectContext(activeTab?.url || activeTab?.pendingUrl);
+    applyContext(context);
+    const linkedRoomCode = /^[A-Z0-9]{6}$/.test(room?.roomCode || "") ? room.roomCode : "";
+    const pageRoomCode = (() => { try { const code = (new URL(activeTab?.url || activeTab?.pendingUrl || "")).searchParams.get("room")?.toUpperCase() || ""; return /^[A-Z0-9]{6}$/.test(code) ? code : ""; } catch { return ""; } })();
+    activeRoomCode = linkedRoomCode || (context === "watchparty" ? pageRoomCode : "");
+    const visibleRoomCode = activeRoomCode;
+    roomCodeLabel.textContent = visibleRoomCode || "No hay una sala vinculada a esta sesión.";
+    roomStatus.textContent = room?.sessionVerified ? "Sesión local válida" : visibleRoomCode ? "Sala sin puente verificado" : "Sin sala";
+    roomStatus.dataset.state = room?.sessionVerified ? "ready" : visibleRoomCode ? "error" : "idle";
+    roomBridgeStatus.textContent = room?.sessionVerified && room?.licenseRelayReady ? "Sesión local válida · relay de licencias disponible" : room?.sessionVerified ? "Sesión local válida · relay no disponible" : "No hay una sesión local de sala válida.";
+    roomBridgeStatus.dataset.state = room?.sessionVerified && room?.licenseRelayReady ? "ready" : "error";
+    openPlayer.textContent = visibleRoomCode ? "Volver a la sala vinculada" : "Abrir reproductor Watch Party";
     openPlayer.disabled = false;
+
     const enabled = status.enabled !== false;
     toggle.disabled = false;
     toggle.setAttribute("aria-pressed", String(enabled));
     toggle.textContent = enabled ? "Desactivar" : "Activar";
     forget.disabled = !enabled;
-    session.dataset.state = !enabled ? "idle"
-      : status.cooldownSeconds > 0 || status.reason === "stale" ? "error"
-        : status.connected ? "ready" : "idle";
-    state.textContent = !enabled ? "Desactivada"
-      : status.cooldownSeconds > 0 ? "Límite temporal"
-        : status.connected ? "Sesión activa"
-          : status.reason === "stale" ? "Renovación pendiente" : "Sin credenciales";
-    details.textContent = !enabled ? "Activá la extensión para usar tu sesión."
-      : status.cooldownSeconds > 0 ? `Reintento en ${status.cooldownSeconds} s`
-        : status.connected ? formatRemaining(status.expiresInSeconds)
-          : status.reason === "stale" ? "Se renovará al iniciar la reproducción."
-            : "Se comprobará al iniciar la reproducción.";
-
-    const tabId = tabs[0]?.id;
-    const player = Number.isInteger(tabId)
-      ? await api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_STATUS", tabId })
-      : { ok: false };
+    if (status.connected && Number.isFinite(status.expiresInSeconds) && status.expiresInSeconds > 0) {
+      const candidate = Date.now() + status.expiresInSeconds * 1000;
+      if (!sessionExpiresAt || status.expirySource !== sessionExpirySource || lastReportedExpiresInSeconds === null || status.expiresInSeconds > lastReportedExpiresInSeconds + 90) { sessionExpiresAt = candidate; sessionExpirySource = status.expirySource || ""; }
+      lastReportedExpiresInSeconds = status.expiresInSeconds;
+    } else { sessionExpiresAt = 0; sessionExpirySource = ""; lastReportedExpiresInSeconds = null; }
+    const remainingSeconds = sessionExpiresAt > 0 ? (sessionExpiresAt - Date.now()) / 1000 : status.expiresInSeconds;
+    const sessionExpired = Boolean(status.connected && sessionExpiresAt > 0 && remainingSeconds <= 0);
+    session.dataset.state = !enabled ? "idle" : sessionExpired || status.cooldownSeconds > 0 || status.reason === "stale" ? "error" : status.connected ? "ready" : "idle";
+    state.textContent = !enabled ? "Desactivada" : sessionExpired ? "Sesión expirada" : status.cooldownSeconds > 0 ? "Límite temporal" : status.connected ? "Sesión activa" : status.reason === "stale" ? "Renovación pendiente" : "Sin credenciales";
+    details.textContent = !enabled ? "Activá la extensión para usar tu sesión." : sessionExpired ? "Abrí Crunchyroll para renovar la sesión." : status.cooldownSeconds > 0 ? `Reintento en ${status.cooldownSeconds} s` : status.connected ? formatRemaining(remainingSeconds) : status.reason === "stale" ? "La sesión necesita renovarse." : "No hay una sesión válida guardada.";
+    const tabId = activeTab?.id;
+    const player = context === "crunchyroll" && Number.isInteger(tabId) ? await api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_STATUS", tabId }) : { ok: false };
     renderPlayer(player?.ok ? player.snapshot : null);
+    if (context === "general") updateSessionCountdown();
   } catch {
-    toggle.disabled = true;
-    forget.disabled = true;
-    session.dataset.state = "error";
-    state.textContent = "Estado no disponible";
-    details.textContent = "No se pudo consultar la extensión.";
-    clearPlayer();
+    toggle.disabled = true; forget.disabled = true; session.dataset.state = "error"; state.textContent = "Estado no disponible"; details.textContent = "No se pudo consultar la extensión."; roomBridgeStatus.textContent = "No se pudo consultar el estado de la sala."; roomBridgeStatus.dataset.state = "error"; clearPlayer();
   }
 }
-
 openPlayer.addEventListener("click", async () => {
   openPlayer.disabled = true;
   try {
@@ -205,7 +243,10 @@ toggle.addEventListener("click", async () => {
 });
 
 void render();
+api.tabs.onActivated?.addListener(() => { void render(); });
+api.tabs.onUpdated?.addListener((tabId, changeInfo, tab) => { if (tab?.active && (changeInfo.url || changeInfo.status === "complete")) void render(); });
+const countdownTimer = window.setInterval(updateSessionCountdown, 60_000);
 const refreshTimer = window.setInterval(() => {
   if (!document.hidden) void render();
 }, 1200);
-window.addEventListener("pagehide", () => window.clearInterval(refreshTimer));
+window.addEventListener("pagehide", () => { window.clearInterval(refreshTimer); window.clearInterval(countdownTimer); });

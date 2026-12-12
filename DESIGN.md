@@ -106,13 +106,15 @@ El orden del documento es fijo:
 - Firefox usa `sidebar_action.default_panel = "sidebar/panel.html"` y abre/alternar desde `browser.sidebarAction.toggle()`.
 - Chrome/Edge MV3 requiere `sidePanel`, `side_panel.default_path = "sidebar/panel.html"` y `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`. La versión mínima de Chrome es 116.
 - `extension/shared/sidebar/` es la fuente común; `extension/shared/build-copy.cjs` genera los tres archivos de panel en ambas variantes.
-- El panel recibe únicamente el código vinculado mediante `CR_SIDEBAR_ROOM_STATUS`; el background nunca devuelve valores de almacenamiento, `sessionKey`, Bearer, cookies ni credenciales.
-- Se conservan los controles rápidos para activar/desactivar y limpiar datos. El botón del reproductor reutiliza una pestaña de sala coincidente o abre la página compartida.
+- El panel adapta la vista a la pestaña activa: Crunchyroll muestra sesión y episodio detectado; Watch Party muestra la sala y el estado booleano del puente; páginas externas muestran el estado de sesión y accesos rápidos.
+- `CR_SIDEBAR_ROOM_STATUS` devuelve únicamente el código y booleanos derivados de la validez de la sesión local y la disponibilidad del relay; nunca devuelve `sessionKey`, Bearer, cookies, credenciales ni datos de licencia.
+- El contador de vigencia usa una fecha límite local derivada de `expiresInSeconds` y se actualiza mientras el panel permanece abierto. Los cambios de pestaña y URL actualizan el contexto sin recargar el panel.
+- Se conservan los controles rápidos para activar/desactivar y limpiar datos en Crunchyroll. El botón del reproductor reutiliza la sala vinculada o abre la página compartida; la vista externa incluye acceso a Crunchyroll para renovar la sesión.
 
 ## Validación del sistema compartido
 
 - Confirmar tokens, tipografías, radios y bordes en reproductor y sidebar.
 - Confirmar selectores de Shaka, controles, subtítulos, chat y logs; probar sin sala y con `?room=XXXXXX`.
-- Confirmar Firefox `sidebar_action`, Chrome `sidePanel`, apertura desde el icono y paridad byte a byte de los paneles.
+- Confirmar Firefox `sidebar_action`, Chrome `sidePanel`, apertura desde el icono, los tres contextos de pestaña, el contador de vigencia y paridad byte a byte de los paneles.
 - Confirmar que el background devuelve solo códigos de sala y que la UI no representa credenciales.
 - Ejecutar el workflow completo y los tests `.cjs` de extensiones y salas.
