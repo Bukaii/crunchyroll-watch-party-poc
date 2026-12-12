@@ -67,7 +67,7 @@
     window.addEventListener("popstate", () => publish(true));
     window.addEventListener("hashchange", () => publish(true));
     window.addEventListener("pagehide", () => {
-      void chrome.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_CLEAR" }).catch(() => {});
+      void api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_CLEAR" }).catch(() => {});
       detachVideo();
       observer?.disconnect();
     }, { once: true });
