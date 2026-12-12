@@ -37,7 +37,7 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - La licencia MIT cubre únicamente el código y la documentación originales del repositorio, no marcas, servicios, contenido ni dependencias de terceros.
 
 ## Criterio visual de esta etapa
-- Consulta `DESIGN.md` antes de modificar la UI de la extensión y mantenlo actualizado con la auditoría, decisiones y criterios verificables de cada rediseño.
+- Consulta [`DESIGN.md`](DESIGN.md) antes de modificar la UI de la extensión y mantenlo actualizado con la auditoría, decisiones y criterios verificables de cada rediseño.
 - El video es el centro de la página. Las herramientas de carga y diagnóstico deben quedar subordinadas a él.
 - La marca es tipográfica mientras no exista una identidad diseñada. Evita iconos inventados dentro de recuadros y lemas sin función.
 - Presenta estados técnicos en filas legibles con texto de estado. No conviertas cada paso en una tarjeta ni anides paneles solo para crear profundidad.
@@ -80,7 +80,7 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - Si el PR está abierto, no fusionado, fusionado con otra estrategia, o la rama todavía existe, **la tarea NO está terminada**: continúa el flujo para corregirlo si es seguro; de lo contrario, informa únicamente que quedó bloqueada/incompleta y qué condición falta. Nunca declares éxito parcial como entrega final.
 - No abandones ni dejes para después el borrado de la rama. No respondas con un resumen de trabajo completado, no cierres el turno como exitoso y no consideres entregada la modificación hasta haber verificado todas las condiciones anteriores.
 - Agrupa los cambios en un único commit cuando exista una subida en lote; conserva la rama y reporta el bloqueo si el merge falla o no está permitido.
- 
+
 ## Protocolo para expandir este AGENTS.md
 - Expande estas instrucciones solo si el usuario aprueba un cambio de etapa, cambia un contrato técnico del puente/playback o se añade un test permanente.
 - Escribe cada regla nueva como viñeta imperativa de máximo 2 líneas, con ruta exacta y condición verificable; mantén este archivo por debajo de 120 líneas.

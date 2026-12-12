@@ -47,7 +47,7 @@ jobs:
             node "$test_file"
           done
           test -f web/index.html
-          test -f web/home.css
+          test -f web/index.css
           test -f web/main.js
           test -f web/player.html
           test -f web/player.js
@@ -74,7 +74,7 @@ jobs:
       - name: Preparar sitio estático
         run: |
           mkdir -p _site/assets
-          cp web/index.html web/home.css web/main.js web/player.html web/player-loader.js web/player-test-mode.js web/player.js web/player.css web/player-controls.js _site/
+          cp web/index.html web/index.css web/main.js web/player.html web/player-loader.js web/player-test-mode.js web/player.js web/player.css web/player-controls.js _site/
           cp -R web/assets/lab _site/assets/lab
 
       - name: Configurar GitHub Pages
