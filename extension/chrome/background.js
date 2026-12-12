@@ -1811,6 +1811,11 @@ async function handleRuntimeMessage(message, sender) {
       ? { ok: true, snapshot: stored.snapshot }
       : { ok: false, reason: "player_not_detected" };
   }
+  if (message.type === "CR_NATIVE_PLAYER_MONITOR_PERMISSION") {
+    if (!isCrunchyrollMonitorSender(sender)) return undefined;
+    await extensionStateReady;
+    return { enabled: extensionEnabled };
+  }
   if (message.type === "CR_NATIVE_PLAYER_UPDATE" || message.type === "CR_NATIVE_PLAYER_CLEAR") {
     if (!isCrunchyrollMonitorSender(sender)) return undefined;
     await extensionStateReady;
