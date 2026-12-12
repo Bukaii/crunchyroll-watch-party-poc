@@ -117,3 +117,19 @@ button{border-radius:9px;font-family:"Plus Jakarta Sans",sans-serif}.button-prim
 .room-section{padding:17px 0 18px;border-bottom:1px solid var(--border)}.room-status{color:var(--muted);font-size:11px}.room-status[data-state=ready]{color:var(--text)}
 .room-code{margin:9px 0 12px;color:var(--text);font-size:13px;font-weight:600;letter-spacing:.08em}.room-open-button{width:100%;min-height:38px}
 .privacy-details,.footer{border-color:var(--border)}.footer{font-family:"Plus Jakarta Sans",sans-serif}
+
+
+/* Contexto de la pestaña activa: mantener una sola vista funcional visible. */
+.context-description { margin: 10px 0 0; color: var(--muted); font-size: 10px; }
+body[data-context="watchparty"] .session-section,
+body[data-context="watchparty"] .player-section,
+body[data-context="general"] .room-section,
+body[data-context="general"] .player-section,
+body[data-context="crunchyroll"] .room-section { display: none; }
+body[data-context="general"] .session-section { padding-bottom: 14px; border-bottom: 0; }
+body[data-context="general"] .session-section .actions { display: none; }
+.room-bridge-status { margin: 8px 0 13px; color: var(--muted); font-size: 11px; }
+.room-bridge-status[data-state="ready"] { color: var(--success); }
+.room-bridge-status[data-state="error"] { color: var(--error); }
+.crunchyroll-link { display: block; margin: 4px 0 18px; color: var(--muted); font-size: 11px; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.crunchyroll-link:hover { color: var(--text); }

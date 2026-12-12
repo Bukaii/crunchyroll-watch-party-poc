@@ -11,6 +11,7 @@
     <h1>watchparty<span>.</span></h1>
     <span id="version" class="version"></span>
   </header>
+  <p id="context-description" class="context-description">Consultando la pestaña activa…</p>
 
   <main class="content">
     <section class="session-section" aria-labelledby="session-heading">
@@ -31,8 +32,11 @@
     <section class="room-section" aria-labelledby="room-heading">
       <div class="section-heading"><h2 id="room-heading">Sala vinculada</h2><span id="room-status" class="room-status" data-state="idle">Sin sala</span></div>
       <p id="room-code" class="room-code">No hay una sala vinculada a esta sesión.</p>
-      <button id="open-player" class="button-secondary room-open-button" type="button">Abrir reproductor compartido</button>
+      <p id="room-bridge-status" class="room-bridge-status" data-state="idle">Sin sesión de sala verificada.</p>
+      <button id="open-player" class="button-secondary room-open-button" type="button">Abrir reproductor Watch Party</button>
     </section>
+
+    <a id="crunchyroll-link" class="crunchyroll-link" href="https://www.crunchyroll.com/" target="_blank" rel="noopener noreferrer" hidden>Abrir Crunchyroll para renovar sesión</a>
 
     <section class="player-section" aria-labelledby="player-heading">
       <div class="section-heading">
