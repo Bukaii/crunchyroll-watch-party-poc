@@ -581,3 +581,5 @@ body{background:var(--canvas);color:var(--text);font-family:"Plus Jakarta Sans",
 }
 
 @media (max-width: 1080px) { .header-nav { display: flex; } }
+
+/* Mantiene el enlace Inicio visible en tablet y escritorio compacto. */
