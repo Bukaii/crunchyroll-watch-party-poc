@@ -72,6 +72,11 @@ async function render() {
 
 forget.addEventListener("click", async () => {
   forget.disabled = true;
+  const tabs = await api.tabs.query({ active: true, lastFocusedWindow: true });
+  const tabId = tabs[0]?.id;
+  if (Number.isInteger(tabId)) {
+    await api.tabs.sendMessage(tabId, { type: "CR_NATIVE_PLAYER_STOP" }).catch(() => {});
+  }
   await api.runtime.sendMessage({ type: "CR_LOCAL_BRIDGE_FORGET" });
   await render();
 });
@@ -83,12 +88,11 @@ toggle.addEventListener("click", async () => {
       type: "CR_LOCAL_BRIDGE_SET_ENABLED",
       enabled: enabling,
     });
-    if (enabling && result?.enabled) {
-      const tabs = await api.tabs.query({ active: true, lastFocusedWindow: true });
-      const tabId = tabs[0]?.id;
-      if (Number.isInteger(tabId)) {
-        await api.tabs.sendMessage(tabId, { type: "CR_NATIVE_PLAYER_START" }).catch(() => {});
-      }
+    const tabs = await api.tabs.query({ active: true, lastFocusedWindow: true });
+    const tabId = tabs[0]?.id;
+    if (Number.isInteger(tabId)) {
+      const command = enabling && result?.enabled ? "CR_NATIVE_PLAYER_START" : "CR_NATIVE_PLAYER_STOP";
+      await api.tabs.sendMessage(tabId, { type: command }).catch(() => {});
     }
   } finally {
     await render();
