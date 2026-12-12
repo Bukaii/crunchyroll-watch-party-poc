@@ -8,3 +8,9 @@ El complemento inyecta el puente solo en estos reproductores:
 - GitHub Pages: <https://bukaii.github.io/crunchyroll-watch-party-poc/player.html>.
 
 Para desarrollo, carga temporalmente `manifest.json` desde `about:debugging#/runtime/this-firefox`; esa instalación se elimina al cerrar Firefox y hay que cargarla de nuevo al reiniciar. El permiso de GitHub Pages queda limitado a la página anterior; el resto de las rutas de ese dominio no recibe el puente.
+
+## Panel lateral y detección nativa
+
+El botón de la extensión abre el panel lateral `sidebar/panel.html`. Desde allí se puede consultar el estado de sesión, activar o pausar el complemento y borrar los datos temporales. El panel también muestra información de solo lectura del reproductor detectado en una página `https://www.crunchyroll.com/watch/*`.
+
+El monitor observa el elemento de video y sus eventos; no inserta controles ni modifica la página. Solo conserva en `browser.storage.session` el estado mínimo del reproductor asociado a la pestaña. La detección requiere que el complemento esté activado. La compatibilidad con el reproductor real debe validarse en Firefox; la detección no implica sincronización ni control remoto.
