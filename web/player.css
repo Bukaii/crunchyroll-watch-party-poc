@@ -774,7 +774,7 @@ body.solo-view .live-room-window{display:contents;border:0;background:transparen
   align-items: center;
   gap: 12px;
   min-height: 18px;
-  margin: 0 0 8px;
+  margin: 0;
 }
 .app-shell .catalog-control-bar .episode-list-heading label {
   margin: 0;
@@ -796,6 +796,7 @@ body.solo-view .live-room-window{display:contents;border:0;background:transparen
   overflow-x: auto;
   overflow-y: hidden;
   padding: 0 0 4px;
+  margin-bottom: -4px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
@@ -958,6 +959,7 @@ body.solo-view .live-room-window{display:contents;border:0;background:transparen
     height: auto;
     min-height: 42px;
     padding-bottom: 6px;
+    margin-bottom: 0;
   }
   .app-shell .catalog-control-bar #episode-picker-options .episode-number-option {
     width: 42px; min-width: 42px; height: 42px; min-height: 42px; flex: 0 0 42px;
