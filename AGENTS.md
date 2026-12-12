@@ -81,7 +81,8 @@ $ErrorActionPreference='Stop'; $js=@(Get-ChildItem web -File -Filter *.js)+@(Get
 - En cada tarea o turno que modifique archivos mediante la API de GitHub, crea automáticamente desde `main` una rama temporal `feat/<tema>`, `fix/<tema>` o `chore/<tema>`; realiza todos los commits exclusivamente allí (agrúpalos en un único commit cuando exista subida en lote).
 - Abre un Pull Request de esa rama hacia `main`, con título y resumen claros; completa el ciclo sin esperar intervención manual cuando los controles del repositorio lo permitan.
 - Fusiona obligatoriamente el Pull Request con `merge_method: "squash"` para dejar un único commit limpio en `main`; verifica que GitHub confirme el merge antes de continuar.
-- Elimina inmediatamente la rama temporal después de confirmar el merge; si el merge falla o no está permitido, conserva la rama y reporta el bloqueo sin escribir directamente en `main`.
+- Tras confirmar el `squash` merge, elimina inmediatamente la referencia remota `heads/<rama-temporal>` mediante la herramienta de GitHub para borrar referencias/ramas (`delete_reference` o equivalente); verifica que la referencia ya no exista antes de cerrar la tarea.
+- Si el merge falla o no está permitido, conserva la rama y reporta el bloqueo sin escribir directamente en `main`.
 
 ## Protocolo para expandir este AGENTS.md
 - Expande estas instrucciones solo si el usuario aprueba un cambio de etapa, cambia un contrato técnico del puente/playback o se añade un test permanente.
