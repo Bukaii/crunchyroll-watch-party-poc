@@ -26,6 +26,8 @@
   const qualityStatus = document.querySelector('#quality-status');
   const appShell = document.querySelector('.app-shell');
   const chatStatus = document.querySelector('#chat-status');
+  const chatParticipantCount = document.querySelector('#chat-participant-count');
+  const syncDrift = document.querySelector('#sync-drift');
   const chatLog = document.querySelector('#chat-log');
   const chatForm = document.querySelector('#chat-form');
   const chatInput = document.querySelector('#chat-input');
@@ -310,20 +312,31 @@
 
   function setChatState(message) {
     if (chatStatus) chatStatus.textContent = message;
+    if (chatParticipantCount) chatParticipantCount.textContent = `${roomUsers} conectado${roomUsers === 1 ? '' : 's'}`;
   }
 
   function appendChatMessage(text, self = false, clientId = '') {
     if (!chatLog) return;
     const item = document.createElement('article');
     item.className = `chat-message${self ? ' self' : ''}`;
-    const meta = document.createElement('span');
-    meta.className = 'chat-meta';
+    const avatar = document.createElement('span');
+    avatar.className = `chat-avatar${self ? ' avatar-self' : ''}`;
     const author = self ? 'Tú' : clientId ? `Usuario ${clientId.slice(0, 6)}` : 'Sala';
-    meta.textContent = `${author} · ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
-    const body = document.createElement('span');
+    avatar.textContent = self ? 'TÚ' : clientId ? clientId.slice(0, 2).toUpperCase() : 'WP';
+    avatar.setAttribute('aria-hidden', 'true');
+    const content = document.createElement('div');
+    const meta = document.createElement('div');
+    meta.className = 'message-meta';
+    const name = document.createElement('b');
+    name.textContent = author;
+    const time = document.createElement('time');
+    time.textContent = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    meta.append(name, time);
+    const body = document.createElement('p');
     body.className = 'chat-text';
     body.textContent = text;
-    item.append(meta, body);
+    content.append(meta, body);
+    item.append(avatar, content);
     chatLog.append(item);
     chatLog.scrollTop = chatLog.scrollHeight;
   }
@@ -578,6 +591,9 @@
     if (!playback) return;
     roomLatestPlayback = playback;
     const target = computeRoomPlayhead(playback, serverTime);
+    if (syncDrift) syncDrift.textContent = Number.isFinite(target) && Number.isFinite(video.currentTime)
+      ? `Deriva ${Math.abs(video.currentTime - target).toFixed(2)}s`
+      : 'Deriva —';
     window.dispatchEvent(new CustomEvent('watchparty:playback-update', {
       detail: {
         playhead: target,
@@ -638,7 +654,7 @@
   function updateRoomProviderPresence(count) {
     roomExtensionVerifiedUsers = Number.isFinite(count) ? Math.max(0, count) : 0;
     if (roomExtensionVerifiedUsers > 0) {
-      setChatState(`Conectado · ${roomUsers} participante(s)`);
+      setChatState('Conectado');
       if (!extensionAvailable && roomPlaybackLoaded && video.currentSrc && roomLatestPlayback?.state === 'playing' && video.paused) {
         status('Participante con extensión verificada; sesión DRM disponible. Reanudando reproducción.', { level: 'SUCCESS', category: 'SALA', event: 'DRM_PROVIDER_READY' });
         void video.play().catch(() => { });
@@ -1358,6 +1374,12 @@
     if (qualitySelect.selectedIndex < 0) qualitySelect.value = 'max';
     qualitySelect.disabled = choices.length === 0;
     const active = variants.find((track) => track.active);
+    const qualityIndicator = document.querySelector('#active-quality');
+    if (qualityIndicator) {
+      const height = video.videoHeight || active?.height || 0;
+      qualityIndicator.textContent = height ? `${height}P` : '';
+      qualityIndicator.hidden = !height;
+    }
     const stats = player.getStats();
     const actual = video.videoWidth && video.videoHeight ? `${video.videoWidth}×${video.videoHeight}` : 'aún sin fotogramas';
     const selected = active ? `${active.width}×${active.height}` : 'sin variante activa';
