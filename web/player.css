@@ -768,3 +768,106 @@ body.solo-view .live-room-window{display:contents;border:0;background:transparen
   .chat-sidebar { padding: 14px 12px 12px; }
   .log-panel { margin-top: 10px; }
 }
+
+/* Alineación del reproductor con la cabecera. */
+.site-header > .header-inner {
+  width: 100%;
+  max-width: 1680px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+.site-header .header-search {
+  height: 38px;
+  min-height: 38px;
+}
+.app-shell {
+  width: 100%;
+  max-width: 1680px;
+  margin-inline: auto;
+  padding: 22px 24px 38px;
+}
+.live-room-window {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+.app-shell .catalog-control-bar {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+.app-shell .catalog-control-bar .catalog-pickers {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: end;
+}
+.app-shell .catalog-control-bar .field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.app-shell .catalog-control-bar .episode-list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 18px;
+  margin: 0 0 8px;
+}
+.app-shell .catalog-control-bar .episode-list-heading label {
+  margin: 0;
+}
+.app-shell .catalog-control-bar #season-picker {
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+}
+.app-shell .catalog-control-bar #episode-picker-options {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  min-height: 38px;
+  max-height: none;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 0 2px;
+  scrollbar-width: thin;
+}
+.app-shell .catalog-control-bar #episode-picker-options .episode-number-option {
+  display: grid;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 8px;
+  background: #15151b;
+  color: var(--muted);
+}
+.app-shell .catalog-control-bar #episode-picker-options .episode-number-option[aria-selected="true"] {
+  border-color: #f47521;
+  background: rgba(244,117,33,0.14);
+  color: var(--text);
+}
+
+/* La barra inferior y el acceso Solo vídeo comparten estado y transición. */
+.player-controls,
+.solo-view-button,
+.center-play {
+  transition: opacity .16s ease, visibility .16s ease;
+}
+.player-controls.is-idle,
+.solo-view-button.is-idle,
+.center-play.is-idle {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}

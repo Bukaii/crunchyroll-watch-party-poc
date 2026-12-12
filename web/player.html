@@ -26,17 +26,17 @@
     <main class="watch-layout">
       <aside class="title-sidebar catalog-control-bar" aria-label="Catálogo">
         <div class="catalog-pickers">
-          <div class="field">
+          <div class="field season-field">
             <label id="season-picker-label" for="season-picker">Temporada</label>
             <select id="season-picker" disabled><option value="">Busca un anime</option></select>
           </div>
-          <div class="field">
-            <div class="episode-list-heading">
+          <div class="field episodes-field">
+            <div class="episode-list-heading episode-list-header">
               <label id="episode-picker-label" for="episode-picker">Episodios</label>
               <span id="episode-list-count" class="episode-list-count"></span>
             </div>
             <select id="episode-picker" disabled hidden><option value="">Selecciona una temporada</option></select>
-            <div id="episode-picker-options" class="episode-number-grid" role="listbox" aria-labelledby="episode-picker-label" aria-disabled="true"></div>
+            <div id="episode-picker-options" class="episode-number-grid episode-number-strip" role="listbox" aria-labelledby="episode-picker-label" aria-disabled="true"></div>
           </div>
           <button id="start" type="button" hidden>Reproducir episodio</button>
         </div>

@@ -37,13 +37,25 @@ for (const selector of [".player-controls", ".player-icon-button", ".volume-rang
   ".volume-percent", ".time-display", ".solo-view-button.is-idle"]) {
   assert.ok(css.includes(selector), "original player control styling must remain: " + selector);
 }
+assert.ok(css.includes("visibility: hidden"), "idle controls must leave the hit-testing and accessibility tree");
+assert.ok(controls.includes("controls.classList.toggle('is-idle', idle)"));
+assert.ok(controls.includes("soloViewToggle.classList.toggle('is-idle', idle)"));
+assert.ok(controls.includes("if (keyboardFocusedButton) return;"), "focused controls must not disappear");
 for (const listener of ["playToggle.addEventListener('click'", "muteToggle.addEventListener('click'",
   "fullscreenToggle.addEventListener('click'", "soloViewToggle.addEventListener('click'"]) {
   assert.ok(controls.includes(listener), "missing player control listener: " + listener);
 }
 
-assert.match(js, /chatForm\?\.addEventListener\('submit',\s*\(event\)\s*=>\s*\{\s*event\.preventDefault\(\);/);
+for (const id of ["chat-status", "chat-participant-count", "chat-log", "chat-form", "chat-input", "chat-send"]) {
+  assert.equal((html.match(new RegExp('id="' + id + '"', "g")) || []).length, 1,
+    "chat element must exist exactly once: " + id);
+}
+assert.match(js, /chatForm.addEventListener('submit',s*(event)s*=>s*{s*event.preventDefault();/);
+assert.match(js, /chatInput.addEventListener('keydown',s*(event)s*=>s*{[^]*?event.preventDefault();s*chatForm.requestSubmit(chatSend);/);
+assert.match(js, /chatSend.addEventListener('click',s*(event)s*=>s*{s*event.preventDefault();s*chatForm.requestSubmit(chatSend);/);
 assert.ok(js.includes("roomSocketSend({ type: 'CHAT_MESSAGE', text })"));
+assert.ok(js.includes("ROOM_WS_ENDPOINT_MISSING"), "production must not point WebSocket traffic at GitHub Pages");
+assert.ok(!js.includes("wss://bukaii.github.io/watchparty/ws"));
 assert.ok(js.includes("roomSocket.send(JSON.stringify(payload))"),
   "chat messages must be sent through the room WebSocket");
 
