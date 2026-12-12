@@ -36,6 +36,48 @@ const MEDIA_RESOURCE_CACHE_MAX_BYTES = 256 * 1024 * 1024;
 const MEDIA_RESOURCE_CACHE_MAX_ENTRIES = 256;
 const MEDIA_RESOURCE_CACHE_CLEANUP_ALARM = "watchparty-media-cache-cleanup";
 const MEDIA_RESOURCE_CACHE_CLEANUP_INTERVAL_MINUTES = 1;
+const NATIVE_PLAYER_STATE_KEY = "nativeCrunchyrollPlayerSnapshot";
+
+function isSidebarSender(sender) {
+  try {
+    return sender.id === browser.runtime.id &&
+      new URL(sender.url || "").pathname.endsWith("/sidebar/panel.html");
+  } catch {
+    return false;
+  }
+}
+
+function isCrunchyrollMonitorSender(sender) {
+  try {
+    const url = new URL(sender.url || "");
+    return url.origin === "https://www.crunchyroll.com" &&
+      /^\\/watch\\/[A-Za-z0-9_-]+/.test(url.pathname) &&
+      Number.isInteger(sender.tab?.id);
+  } catch {
+    return false;
+  }
+}
+
+function normalizeNativePlayerSnapshot(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const finite = (item, fallback = 0) => Number.isFinite(Number(item)) ? Number(item) : fallback;
+  const episodeId = typeof value.episodeId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value.episodeId)
+    ? value.episodeId : "";
+  return {
+    episodeId,
+    title: typeof value.title === "string" ? value.title.slice(0, 240) : "",
+    paused: value.paused === true,
+    ended: value.ended === true,
+    currentTime: Math.max(0, finite(value.currentTime)),
+    duration: Math.max(0, finite(value.duration)),
+    playbackRate: Math.min(16, Math.max(0.1, finite(value.playbackRate, 1))),
+    readyState: Math.min(4, Math.max(0, Math.floor(finite(value.readyState)))),
+    width: Math.min(16384, Math.max(0, Math.floor(finite(value.width)))),
+    height: Math.min(16384, Math.max(0, Math.floor(finite(value.height)))),
+    observedAt: Math.max(0, finite(value.observedAt, Date.now())),
+  };
+}
+
 const LICENSE_URL = "https://cr-license-proxy.prd.crunchyrollsvc.com/v1/license/widevine";
 const TOKEN_URL = "https://www.crunchyroll.com/auth/v1/token";
 const LOCAL_ORIGINS = new Set([
@@ -131,6 +173,10 @@ function isPopupSender(sender) {
     return false;
   }
 }
+browser.action.onClicked.addListener(() => {
+  void browser.sidebarAction.toggle();
+});
+
 
 function tokenExpiresAt(authorization) {
   try {
@@ -1755,6 +1801,37 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
   }
   if (isPopupSender(sender) && message.type === "CR_LOCAL_BRIDGE_FORGET") {
     return forgetStoredState();
+  }
+  if (isSidebarSender(sender) && message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
+  if (isSidebarSender(sender) && message.type === "CR_LOCAL_BRIDGE_SET_ENABLED") {
+    return setExtensionEnabled(message.enabled);
+  }
+  if (isSidebarSender(sender) && message.type === "CR_LOCAL_BRIDGE_FORGET") {
+    return forgetStoredState();
+  }
+  if (isSidebarSender(sender) && message.type === "CR_NATIVE_PLAYER_STATUS") {
+    if (!Number.isInteger(message.tabId)) return { ok: false, reason: "invalid_tab" };
+    const values = await browser.storage.session.get(NATIVE_PLAYER_STATE_KEY);
+    const stored = values[NATIVE_PLAYER_STATE_KEY];
+    return stored?.tabId === message.tabId
+      ? { ok: true, snapshot: stored.snapshot }
+      : { ok: false, reason: "player_not_detected" };
+  }
+  if (message.type === "CR_NATIVE_PLAYER_UPDATE" || message.type === "CR_NATIVE_PLAYER_CLEAR") {
+    if (!isCrunchyrollMonitorSender(sender)) return undefined;
+    await extensionStateReady;
+    if (!extensionEnabled) return { ok: false, reason: "extension_disabled" };
+    if (message.type === "CR_NATIVE_PLAYER_CLEAR") {
+      const values = await browser.storage.session.get(NATIVE_PLAYER_STATE_KEY);
+      if (values[NATIVE_PLAYER_STATE_KEY]?.tabId === sender.tab.id) {
+        await browser.storage.session.remove(NATIVE_PLAYER_STATE_KEY);
+      }
+      return { ok: true };
+    }
+    const snapshot = normalizeNativePlayerSnapshot(message.snapshot);
+    if (!snapshot) return { ok: false, reason: "invalid_snapshot" };
+    await browser.storage.session.set({ [NATIVE_PLAYER_STATE_KEY]: { tabId: sender.tab.id, snapshot } });
+    return { ok: true };
   }
   if (!isPlayerPageSender(sender)) return undefined;
   if (message.type === "CR_LOCAL_BRIDGE_STATUS") return currentStatus();
