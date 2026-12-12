@@ -2,7 +2,7 @@
 
 (() => {
   const EPISODE_PATH = /^\/watch\/([A-Za-z0-9_-]+)/;
-  const EVENT_NAMES = ["loadedmetadata", "durationchange", "play", "playing", "pause", "waiting", "seeking", "seeked", "ended", "ratechange"];
+  const EVENT_NAMES = ["loadedmetadata", "durationchange", "timeupdate", "play", "playing", "pause", "waiting", "seeking", "seeked", "ended", "ratechange"];
   let video = null;
   let observer = null;
   let lastFingerprint = "";
@@ -34,7 +34,8 @@
   function publish(force = false) {
     const value = snapshot();
     if (!value) return;
-    const fingerprint = JSON.stringify({ ...value, currentTime: Math.floor(value.currentTime) });
+    const { observedAt, ...stableValue } = value;
+    const fingerprint = JSON.stringify({ ...stableValue, currentTime: Math.floor(value.currentTime) });
     if (!force && fingerprint === lastFingerprint) return;
     lastFingerprint = fingerprint;
     void chrome.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_UPDATE", snapshot: value }).catch(() => {});
@@ -62,6 +63,8 @@
       observer = new MutationObserver(attachVideo);
       observer.observe(document.documentElement, { childList: true, subtree: true });
     }
+    window.addEventListener("popstate", () => publish(true));
+    window.addEventListener("hashchange", () => publish(true));
     window.addEventListener("pagehide", () => {
       detachVideo();
       observer?.disconnect();
