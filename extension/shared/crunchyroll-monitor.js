@@ -43,6 +43,10 @@
     void api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_UPDATE", snapshot: value }).catch(() => {});
   }
 
+  function handleNavigation() {
+    publish();
+  }
+
   function detachVideo() {
     if (!video) return;
     for (const name of EVENT_NAMES) video.removeEventListener(name, publish);
@@ -72,6 +76,8 @@
     detachVideo();
     observer?.disconnect();
     observer = null;
+    window.removeEventListener("popstate", handleNavigation);
+    window.removeEventListener("hashchange", handleNavigation);
   }
 
   function start() {
@@ -82,8 +88,8 @@
       observer = new MutationObserver(attachVideo);
       observer.observe(document.documentElement, { childList: true, subtree: true });
     }
-    window.addEventListener("popstate", () => publish(true));
-    window.addEventListener("hashchange", () => publish(true));
+    window.addEventListener("popstate", handleNavigation);
+    window.addEventListener("hashchange", handleNavigation);
     window.addEventListener("pagehide", () => {
       void api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_CLEAR" }).catch(() => {});
       detachVideo();
