@@ -25,6 +25,12 @@ La extensión tiene permisos para observar solicitudes web, mantener almacenamie
 
 La extensión observa un conjunto reducido de solicitudes de Crunchyroll y conserva temporalmente credenciales de autenticación en almacenamiento de sesión. Firefox y Chrome implementan el mismo flujo funcional general mediante APIs y ciclos de vida distintos.
 
+### Panel lateral y monitor nativo
+
+El panel lateral es una página interna de la extensión y consulta al background mediante mensajes con remitente validado. El monitor se ejecuta únicamente en páginas de episodio `https://www.crunchyroll.com/watch/*` y no comienza a observar el reproductor hasta que el usuario activa el complemento.
+
+El monitor lee el título del documento, el identificador del episodio derivado de la ruta y propiedades estándar del elemento `video` (posición, duración, estado, velocidad y dimensiones). No lee `currentSrc`, encabezados, cookies, tokens ni datos de licencia; tampoco inserta elementos, modifica estilos o controla la reproducción. El background valida el origen, la ruta y la pestaña remitente, normaliza los valores y conserva el último estado en `storage.session`. Los metadatos no se envían al servidor WebSocket ni a otros participantes.
+
 ### Página del reproductor
 
 La página se comunica con la extensión mediante mensajes locales window.postMessage. El puente limita orígenes, rutas y tipos de mensaje. La página no recibe directamente el encabezado Bearer capturado; solicita operaciones al background mediante mensajes definidos.
@@ -47,7 +53,7 @@ Crunchyroll recibe solicitudes autenticadas de catálogo, playback, progreso, re
 
 - Captura de encabezados limitada a rutas concretas de www.crunchyroll.com, pestañas con tabId válido y extensión activada.
 - Validación de formato del encabezado Bearer antes de almacenarlo.
-- Uso de storage.session para credenciales temporales.
+- Uso de storage.session para credenciales temporales y el snapshot efímero del reproductor nativo.\n- Monitor nativo limitado a páginas de episodio, activado solo tras el consentimiento y validado por origen/ruta/pestaña en el background.
 - Comprobación de expiración y antigüedad de tokens antes de utilizarlos.
 - Validación de remitente, origen y ruta para mensajes del reproductor.
 - Validación de hosts y rutas de recursos, métodos HTTP y tipos de encabezado permitidos.
