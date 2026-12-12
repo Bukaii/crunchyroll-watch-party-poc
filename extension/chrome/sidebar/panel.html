@@ -14,7 +14,11 @@
       <span class="indicator" aria-hidden="true"></span>
       <div><p id="state">Consultando estado…</p><p id="details">Cargando estado de sesión.</p></div>
     </div>
-    <p class="credential-mode">Cuenta propia · credenciales locales</p>
+    <p class="credential-mode" data-copy="credentialMode">Cuenta propia · credenciales locales</p>
+    <details class="info-details">
+      <summary>Información sobre el uso de datos</summary>
+      <p class="data-use" data-copy="dataUseNotice"></p>
+    </details>
     <div class="actions">
       <button id="toggle" type="button" aria-pressed="false" disabled>Activar</button>
       <button id="forget" type="button" disabled>Borrar datos temporales</button>
@@ -38,6 +42,6 @@
     <p>Proyecto independiente, sin afiliación ni respaldo de Crunchyroll.</p>
     <a href="https://github.com/Bukaii/crunchyroll-watch-party-poc" target="_blank" rel="noopener noreferrer">Código fuente</a>
   </footer>
-  <script src="panel.js"></script>
+  <script src="../copy.js"></script>\n  <script src="panel.js"></script>
 </body>
 </html>
