@@ -27,6 +27,7 @@
   const chatLog = document.querySelector('#chat-log');
   const chatForm = document.querySelector('#chat-form');
   const chatInput = document.querySelector('#chat-input');
+  const chatSend = document.querySelector('#chat-send');
   let sessionKey = '';
   let player = null;
   let currentEpisodeId = '';
@@ -259,11 +260,12 @@
     const params = new URLSearchParams(window.location.search);
     const explicit = params.get('ws') || window.WATCHPARTY_WS_URL || '';
     const localHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-    const defaultUrl = localHost
-      ? 'ws://127.0.0.1:8787/watchparty/ws'
-      : (window.location.protocol === 'https:'
-        ? 'wss://bukaii.github.io/watchparty/ws'
-        : 'ws://127.0.0.1:8787/watchparty/ws');
+    const defaultUrl = localHost ? 'ws://127.0.0.1:8787/watchparty/ws' : '';
+    if (!explicit && !defaultUrl) {
+      const error = new Error('No hay un servidor WebSocket de producción configurado. Define ?ws=wss://... o window.WATCHPARTY_WS_URL.');
+      error.code = 'ROOM_WS_ENDPOINT_MISSING';
+      throw error;
+    }
     const candidate = explicit || defaultUrl;
     const parsed = new URL(candidate, window.location.href);
     if (!['ws:', 'wss:'].includes(parsed.protocol)) throw new Error('El endpoint de sala debe usar ws:// o wss://.');
@@ -275,8 +277,17 @@
 
   function roomSocketSend(payload) {
     if (!roomSocketConnected || !roomSocket || roomSocket.readyState !== WebSocket.OPEN) return false;
-    roomSocket.send(JSON.stringify(payload));
-    return true;
+    try {
+      roomSocket.send(JSON.stringify(payload));
+      return true;
+    } catch (error) {
+      roomSocketConnected = false;
+      status('No se pudo enviar un mensaje al servidor de sala.', {
+        level: 'ERROR', category: 'CONEXIÓN', event: 'WEBSOCKET_SEND_FAILED',
+        details: { errorName: error?.name || 'Error' },
+      });
+      return false;
+    }
   }
 
   function computeRoomPlayhead(playback, serverTime = Date.now()) {
@@ -707,6 +718,13 @@
       status('Conexión con el servidor de sala iniciada.', { category: 'CONEXIÓN', event: 'WEBSOCKET_CONNECTING' });
       socket = new WebSocket(endpoint);
     } catch (error) {
+      if (error?.code === 'ROOM_WS_ENDPOINT_MISSING') {
+        status('No hay un endpoint WebSocket de producción configurado; la sala no puede conectarse desde este entorno.', {
+          level: 'ERROR', category: 'CONEXIÓN', event: 'WEBSOCKET_ENDPOINT_MISSING',
+        });
+        setChatState('Servidor de sala no configurado · falta ?ws=wss://…');
+        return;
+      }
       status('No se pudo crear la conexión WebSocket de la sala: ' + (error?.message || error), { level: 'ERROR', category: 'CONEXIÓN', event: 'WEBSOCKET_CREATE_FAILED' });
       setChatState('Error de configuración · revisa el Registro técnico.');
       roomSocketReconnectTimer = window.setTimeout(connectRoomSocket, 5000);
@@ -726,7 +744,14 @@
     });
     socket.addEventListener('message', (event) => {
       if (roomSocket !== socket) return;
-      try { handleRoomSocketMessage(JSON.parse(event.data)); } catch { }
+      try {
+        handleRoomSocketMessage(JSON.parse(event.data));
+      } catch (error) {
+        status('Se recibió un mensaje WebSocket inválido y fue descartado.', {
+          level: 'WARNING', category: 'CONEXIÓN', event: 'WEBSOCKET_MESSAGE_INVALID',
+          details: { errorName: error?.name || 'Error' },
+        });
+      }
     });
     socket.addEventListener('close', () => {
       if (roomSocket !== socket) return;
@@ -790,18 +815,36 @@
     }
   }, 2000);
 
-  const chatSend = document.querySelector('#chat-send');
-  chatSend?.addEventListener('click', (event) => { event.preventDefault(); chatForm?.requestSubmit(); });
-  chatForm?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const text = String(chatInput?.value || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 400);
-    if (!text) return;
-    if (!roomSocketSend({ type: 'CHAT_MESSAGE', text })) {
-      setChatState('Chat desconectado · mensaje no enviado.');
-      return;
-    }
-    if (chatInput) chatInput.value = '';
-  });
+  if (!chatForm || !chatInput || !chatSend) {
+    status('No se pudo inicializar el chat: faltan elementos requeridos en player.html.', {
+      level: 'ERROR', category: 'SALA', event: 'CHAT_DOM_BINDING_MISSING',
+      details: { form: Boolean(chatForm), input: Boolean(chatInput), sendButton: Boolean(chatSend) },
+    });
+  } else {
+    chatForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const text = String(chatInput.value || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 400);
+      if (!text) return;
+      if (!roomSocketSend({ type: 'CHAT_MESSAGE', text })) {
+        setChatState('Sin conexión · mensaje no enviado; el texto se conserva.');
+        status('El mensaje no se envió porque el WebSocket no está abierto; el texto permanece en el campo.', {
+          level: 'WARNING', category: 'SALA', event: 'CHAT_MESSAGE_NOT_SENT',
+        });
+        return;
+      }
+      chatInput.value = '';
+    });
+    chatInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      chatForm.requestSubmit(chatSend);
+    });
+    chatSend.addEventListener('click', (event) => {
+      event.preventDefault();
+      chatForm.requestSubmit(chatSend);
+    });
+    chatSend.setAttribute('aria-label', 'Enviar mensaje a la sala');
+  }
 
   function collectRoomQualityMetadata() {
     let variants = [];
@@ -2611,7 +2654,6 @@
     });
   }
   connectRoomSocket();
-  chatForm?.querySelector('button[type="submit"]')?.setAttribute('aria-label', 'Enviar mensaje a la sala');
   window.setInterval(() => {
     if (roomSocketConnected) roomSocketSend({ type: 'ROOM_PING' });
   }, 60000);

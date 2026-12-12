@@ -83,17 +83,29 @@
     if (video.volume > 0) lastVolume = video.volume;
   }
 
+  function isPlaybackActive() {
+    const mediaReady = !sourcePending && video.readyState >= HTMLMediaElement.HAVE_METADATA && video.videoWidth > 0;
+    return mediaReady
+      ? !video.paused && !video.ended
+      : roomInterfaceReady && roomPlaybackState === 'playing';
+  }
+
   function scheduleIdle(delay = 2800) {
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => {
       const keyboardFocusedButton = controls.querySelector('button:focus-visible') || centerPlay.matches(':focus-visible');
-      if (!keyboardFocusedButton) {
+      if (keyboardFocusedButton) return;
+      const idle = isPlaybackActive();
+      if (idle) {
         controls.classList.add('is-idle');
         centerPlay.classList.add('is-idle');
-        if (document.fullscreenElement === shell) shell.classList.add('cursor-idle');
-        if (!video.paused && !video.ended) soloViewToggle.classList.add('is-idle');
-        else soloViewToggle.classList.remove('is-idle');
+        soloViewToggle.classList.add('is-idle');
+      } else {
+        controls.classList.remove('is-idle');
+        centerPlay.classList.remove('is-idle');
+        soloViewToggle.classList.remove('is-idle');
       }
+      if (document.fullscreenElement === shell) shell.classList.toggle('cursor-idle', idle);
     }, delay);
   }
 
