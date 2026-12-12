@@ -1,6 +1,7 @@
 "use strict";
 
 (() => {
+  const api = globalThis.browser || globalThis.chrome;
   const EPISODE_PATH = /^\/watch\/([A-Za-z0-9_-]+)/;
   const EVENT_NAMES = ["loadedmetadata", "durationchange", "timeupdate", "play", "playing", "pause", "waiting", "seeking", "seeked", "ended", "ratechange"];
   let video = null;
@@ -38,7 +39,7 @@
     const fingerprint = JSON.stringify({ ...stableValue, currentTime: Math.floor(value.currentTime) });
     if (!force && fingerprint === lastFingerprint) return;
     lastFingerprint = fingerprint;
-    void chrome.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_UPDATE", snapshot: value }).catch(() => {});
+    void api.runtime.sendMessage({ type: "CR_NATIVE_PLAYER_UPDATE", snapshot: value }).catch(() => {});
   }
 
   function detachVideo() {
