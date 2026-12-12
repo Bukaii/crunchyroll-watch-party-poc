@@ -20,6 +20,7 @@ assert.ok(js.includes("api.tabs.onUpdated"));
 assert.ok(js.includes("sessionExpiresAt"));
 assert.ok(js.includes("lastReportedExpiresInSeconds"));
 assert.ok(js.includes("Sesión local activa"));
+assert.ok(js.includes("Sesión inactiva"));
 assert.ok(js.includes("forget.disabled = false"));
 assert.ok(js.includes("localSessionReady"));
 assert.ok(!js.includes("activeContext !== \"general\""));
