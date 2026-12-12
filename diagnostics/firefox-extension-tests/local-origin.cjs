@@ -25,6 +25,9 @@ async function ping(bridgeSource, apiName, pageUrl, messageOrigin = new URL(page
 
 function senderAllowed(backgroundSource, apiName, pageUrl) {
   const api = {
+    action: { onClicked: { addListener() {} } },
+    sidebarAction: { async toggle() {} },
+    sidePanel: { async setPanelBehavior() {} },
     webRequest: { onBeforeSendHeaders: { addListener() {} } },
     runtime: { onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
     storage: {

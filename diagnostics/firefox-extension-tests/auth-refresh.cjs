@@ -21,6 +21,8 @@ function harness(directStatus) {
   let openedTabs = 0;
   let directCalls = 0;
   const browser = {
+    action: { onClicked: { addListener() {} } },
+    sidebarAction: { async toggle() {} },
     webRequest: { onBeforeSendHeaders: { addListener: (fn) => { onHeaders = fn; } } },
     runtime: { onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
     storage: {

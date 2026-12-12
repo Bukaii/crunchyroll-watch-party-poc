@@ -4,7 +4,7 @@ Los nombres de los workflows siguen dos grupos: `CI` para validación/despliegue
 
 ## Workflows
 
-- **CI | Validar y desplegar GitHub Pages** — `.github/workflows/deploy-pages.yml`: valida JavaScript, manifiestos y pruebas; después construye y despliega el reproductor.
+- **CI | Validar y desplegar GitHub Pages** — `.github/workflows/deploy-pages.yml`: valida JavaScript, manifiestos y pruebas; después construye y despliega el reproductor. El disparador manual puede validar otras ramas, pero el despliegue solo se ejecuta cuando la referencia es `main`.
 - **Release | Enviar versiones de Firefox a Mozilla AMO** — `.github/workflows/publish-firefox-amo.yml`: envía en orden la siguiente versión que AMO todavía no recibió, usando el código del commit que la introdujo.
 - **Release | Publicar versiones aprobadas en GitHub** — `.github/workflows/publish-github-release.yml`: consulta el historial público de AMO y crea o completa las publicaciones de GitHub con el XPI firmado de cada versión aprobada.
 

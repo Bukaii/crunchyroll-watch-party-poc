@@ -65,6 +65,7 @@ async function main() {
     }
     if (browser === "firefox") {
       assert.equal(manifest.sidebar_action.default_panel, "sidebar/panel.html");
+      assert.equal(manifest.sidebar_action.default_title, " ", "Firefox must not render a duplicate browser sidebar title");
     } else {
       assert.ok(manifest.permissions.includes("sidePanel"));
       assert.equal(manifest.side_panel.default_path, "sidebar/panel.html");
@@ -122,8 +123,7 @@ async function main() {
   assert.equal(observerCallback, undefined, "monitor must not observe before explicit activation");
   monitorEnabled = true;
   monitorListener({ type: "CR_NATIVE_PLAYER_START" });
-  await Promise.resolve();
-  await Promise.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(typeof observerCallback, "function", "monitor must observe player replacement after activation");
   video.emit("loadedmetadata");
   await Promise.resolve();

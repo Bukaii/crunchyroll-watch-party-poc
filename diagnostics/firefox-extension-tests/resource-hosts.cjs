@@ -28,6 +28,9 @@ function makeHarness(browserName) {
     async remove(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) delete values[key]; },
   };
   const api = {
+    action: { onClicked: { addListener() {} } },
+    sidebarAction: { async toggle() {} },
+    sidePanel: { async setPanelBehavior() {} },
     webRequest: { onBeforeSendHeaders: { addListener() {} } },
     runtime: { onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
     storage: { session: storage, local: storage },
