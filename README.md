@@ -118,7 +118,6 @@ Los disparadores, intervalos, secretos y condiciones de publicación están docu
 - Los destinos de red y permisos de las extensiones se limitan a los servicios de Crunchyroll, licencias, CDN y recursos necesarios para el playback.
 - Consulta [docs/PRIVACIDAD_EXTENSION.md](docs/PRIVACIDAD_EXTENSION.md) y [docs/LOGGING.md](docs/LOGGING.md) para los detalles.
 
-
 ### Seguridad, privacidad y auditoría
 
 La implementación procesa temporalmente credenciales de sesión de Crunchyroll para realizar solicitudes de catálogo, playback, recursos y licencias. Los detalles técnicos, límites, destinatarios y riesgos conocidos están documentados aquí:
@@ -130,6 +129,20 @@ La implementación procesa temporalmente credenciales de sesión de Crunchyroll 
 - [Política de privacidad](docs/PRIVACIDAD_EXTENSION.md): datos procesados, destinatarios y controles disponibles.
 
 La auditoría es una revisión estática del código del repositorio; no constituye una prueba de penetración, una certificación ni una validación de seguridad de Crunchyroll. Las funciones de autenticación, licencias y relay se mantienen documentadas mientras se evalúan sus dependencias y alternativas. No se han retirado como parte de esta revisión.
+
+## Flujo de contribución y Pull Requests
+
+Cada tarea debe realizarse mediante **una única rama temporal y un único Pull Request hacia `main`**:
+
+1. Actualizá la referencia de `main` y creá una sola rama `feat/<tema>`, `fix/<tema>` o `chore/<tema>`.
+2. Abrí un único Pull Request hacia `main`. No edites `main` directamente.
+3. Si aparecen errores, fallan los checks, hay conflictos o hacen falta ajustes, agregá commits a esa misma rama y actualizá el mismo PR con `git push`. Está prohibido cerrar ese PR para abrir otro por la misma tarea.
+4. Mantené el PR abierto hasta que todos los checks de CI y las validaciones locales exigidas por `AGENTS.md` estén aprobados. No declares una validación ejecutada si no la corriste.
+5. Si `main` avanza durante la tarea, integrá `origin/main` en la misma rama (mediante merge o rebase) y actualizá el mismo PR. Nunca crees una segunda rama o un segundo PR para continuar esa tarea.
+6. Fusioná exclusivamente mediante **Squash merge**, para consolidar los cambios de la rama en un único commit de `main`. No uses merge commit ni rebase como estrategia de fusión.
+7. Después del merge, verificá que el PR esté cerrado y fusionado, y eliminá la rama temporal tanto del remoto como del entorno local.
+
+No se considera terminada la tarea mientras el PR siga abierto, los checks requeridos estén fallando o la rama temporal continúe existiendo.
 
 ## Licencia y marcas
 
