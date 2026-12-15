@@ -2,6 +2,25 @@
 
 Lee este archivo completo y cumple todas sus reglas antes de analizar, planificar o modificar cualquier código o archivo del repositorio.
 
+## REGLA PRIORITARIA E INNEGOCIABLE: COMMITS, UN SOLO PR Y CERO RAMAS ABIERTAS
+
+Estas reglas tienen prioridad sobre cualquier otra instrucción de este archivo. No improvises otro flujo.
+
+1. **PRIMERO LOS COMMITS; EL PR SE CREA DESPUÉS.** Antes de abrir un PR, termina la implementación solicitada, revisa el diff y registra el trabajo mediante commits en una única rama temporal creada desde `main` actualizado. No abras PR como primer paso ni uses PR para cada intento.
+2. **PROHIBIDO hacer commits directamente en `main`.** Todos los commits de implementación y corrección van a la misma rama temporal. Nunca uses `main` como rama de trabajo.
+3. **EXACTAMENTE UN PR POR TAREA Y REPOSITORIO.** Cuando el trabajo esté preparado, crea un único PR hacia `main`. Está terminantemente prohibido abrir un PR por commit, por archivo, por corrección, por intento, por error de CI o por cambio de enfoque.
+4. **LOS COMMITS NO CREAN PR NUEVOS.** Después del primer PR, cada ajuste se registra con uno o más commits adicionales en la misma rama y actualiza ese mismo PR. No cierres, reemplaces, dupliques ni recrees el PR.
+5. **NUNCA MULTIPLIQUES RAMAS NI PR.** Antes de crear un PR, comprueba que no exista ya uno para la tarea. Si ya existe, reutilízalo. No crees ramas alternativas para evitar errores, conflictos, checks o revisiones.
+6. **LA ENTREGA SIEMPRE TERMINA EN `main`.** Fusiona el único PR mediante Squash Merge cuando el trabajo esté listo. Los tests, CI, lint, revisiones y checks se ejecutan e informan, pero sus fallos o estados pendientes no autorizan a dejar un PR abierto ni a abandonar la fusión.
+7. Si la fusión normal está bloqueada, resuelve conflictos o utiliza la vía autorizada de bypass/admin. Si no es posible fusionar el PR, integra en `main` el contenido completo y exacto de la rama mediante una operación equivalente que preserve todos los cambios; luego cierra el PR como fusionado cuando GitHub lo permita. Nunca descartes commits para forzar la limpieza.
+8. **PROHIBIDO TERMINAR CON PR ABIERTOS.** Antes de responder, todos los PR creados para la tarea deben estar cerrados como fusionados. Cero excepciones por checks pendientes, fallidos, revisiones, conflictos o falta de tiempo.
+9. **PROHIBIDO TERMINAR CON RAMAS TEMPORALES.** Después de verificar que el trabajo está integrado en `main`, elimina la rama temporal remota y la local. No elimines ramas antes de preservar e integrar todos sus commits.
+10. Si por error se abrieron varios PR o ramas, detén la creación de nuevos. Reúne todos los cambios únicos en una sola rama/PR, intégralos en `main`, fusiona/cierra todos los PR restantes sin perder trabajo y elimina todas las ramas temporales. No abandones commits exclusivos de una rama.
+11. **NO SE PERMITE DECLARAR FINALIZADA LA TAREA** hasta verificar por GitHub que los cambios están en `main`, que no queda ningún PR abierto de la tarea y que no existen sus ramas temporales remotas. Si se clonó el repositorio, verifica también las ramas locales.
+12. Si se trabajó mediante API sin clonar, indica que no se crearon ramas locales; no inventes una verificación local.
+
+**Secuencia obligatoria:** actualizar `main` → crear una única rama → implementar todo el alcance → revisar diff → hacer commits en esa rama → crear un único PR → corregir mediante commits en esa misma rama/PR → fusionar → borrar la rama → verificar cero PR y ramas temporales → responder.
+
 ## Estructura y alcance
 - Mantén la POC de reproducción en `web/`, un directorio por navegador dentro de `extension/`, las pruebas de desarrollo aisladas de los paquetes instalables y la evidencia histórica en `docs/`.
 - El alcance actual incluye `Salas Sincronizadas / Watch Party` por fases: backend en tiempo real, puente de extensión y UI sincronizada.
@@ -71,21 +90,6 @@ Lee este archivo completo y cumple todas sus reglas antes de analizar, planifica
 - Todo cambio en mensajes, manejo de `429`/`4294`, guardado de progreso o permisos en `extension/firefox/` debe replicarse en `extension/chrome/` (Manifest V3) o documentar explícitamente en qué difiere y por qué en `extension/chrome/README.md`.
 - En `extension/firefox/background.js` y `extension/chrome/background.js`, extrae los hosts CDN de toda respuesta `MANIFEST`; no dependas de sufijos `.mpd`/`.m3u8`, porque Crunchyroll puede servir rutas sin extensión.
 - En `extension/<navegador>/local-bridge.js`, la respuesta `*_RESULT` debe conservar el `requestId` local de `window.postMessage`; si el background devuelve otro `requestId` de WebSocket, muévelo a `providerRequestId` y nunca sobrescribas el correlador local.
-
-## Flujo obligatorio de Git y Pull Requests — fusión y limpieza obligatorias
-- Durante la tarea, usa como máximo una rama temporal y un único PR hacia main. Corrige siempre sobre esa misma rama y PR; no abras duplicados.
-- **Condición absoluta de salida: nunca termines una tarea con un PR abierto ni con ramas temporales remotas o locales.** Antes de responder, todos los PR creados para la tarea deben estar fusionados y cerrados, y todas sus ramas temporales deben estar eliminadas.
-- **La fusión es obligatoria aunque fallen, estén pendientes o no se hayan ejecutado tests, CI, revisiones o checks.** Esos resultados se informan, pero no son motivo para dejar el PR abierto ni para posponer la fusión.
-- Cuando el trabajo solicitado esté implementado, integra el PR en main mediante Squash Merge. No esperes aprobaciones o checks que no sean imprescindibles para ejecutar la operación.
-- Si GitHub bloquea la fusión por protección de rama o checks requeridos, intenta la vía autorizada de bypass/admin. Si no está disponible, integra los mismos commits en main mediante la operación de merge de rama o un commit equivalente, preservando exactamente el trabajo; después verifica que el PR quede cerrado como fusionado.
-- Si hay conflictos, resuélvelos conservando los cambios de la tarea y vuelve a intentar la fusión. No cierres el PR sin fusionar ni borres commits para conseguir que desaparezca de la lista.
-- Si todavía falta implementación, continúa trabajando hasta completar el alcance solicitado y fusionarlo. No declares la tarea terminada ni abandones el flujo dejando un PR o una rama abierta.
-- No uses fallos de tests, CI, lint, revisión o despliegue como excusa para descartar el trabajo, cerrar sin merge o dejar recursos abiertos. Registra los fallos con precisión y, aun así, integra el trabajo.
-- Después de confirmar que los cambios están en main, elimina la rama temporal remota y cualquier rama temporal local creada para la tarea.
-- Si por error se crearon PR o ramas duplicados, integra primero todos los cambios únicos en el PR principal; luego asegúrate de que ningún PR quede abierto y elimina todas las ramas temporales.
-- **Verificación obligatoria antes de responder:** comprueba por GitHub que los PR de la tarea estén cerrados y fusionados, que los cambios estén en main y que las ramas temporales remotas no existan. Comprueba también las ramas locales si se clonó el repositorio.
-- Si una operación falla, sigue resolviendo el problema por otra vía que preserve e integre el trabajo. Nunca presentes una tarea como finalizada mientras exista un PR abierto o una rama temporal pendiente.
-- Si trabajaste mediante la API de GitHub sin clonar, aclara que no creaste ramas locales; no afirmes haber comprobado ramas locales inexistentes.
 
 ## Protocolo para expandir este AGENTS.md
 - Expande estas instrucciones solo si el usuario aprueba un cambio de etapa, cambia un contrato técnico del puente/playback o se añade un test permanente.
