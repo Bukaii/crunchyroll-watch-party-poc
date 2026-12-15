@@ -2,24 +2,24 @@
 
 Lee este archivo completo y cumple todas sus reglas antes de analizar, planificar o modificar cualquier código o archivo del repositorio.
 
-## REGLA PRIORITARIA E INNEGOCIABLE: COMMITS, UN SOLO PR Y CERO RAMAS ABIERTAS
+## REGLA PRIORITARIA E INNEGOCIABLE: UN PR OBLIGATORIO, SIN DUPLICADOS Y SIN RAMAS ABIERTAS AL FINAL
 
-Estas reglas tienen prioridad sobre cualquier otra instrucción de este archivo. No improvises otro flujo.
+Estas reglas tienen prioridad sobre cualquier otra instrucción de este archivo. **Crear un Pull Request es obligatorio para todo cambio de implementación.** No confundas la prohibición de PR duplicados con una prohibición de usar PR.
 
-1. **PRIMERO LOS COMMITS; EL PR SE CREA DESPUÉS.** Antes de abrir un PR, termina la implementación solicitada, revisa el diff y registra el trabajo mediante commits en una única rama temporal creada desde `main` actualizado. No abras PR como primer paso ni uses PR para cada intento.
-2. **PROHIBIDO hacer commits directamente en `main`.** Todos los commits de implementación y corrección van a la misma rama temporal. Nunca uses `main` como rama de trabajo.
-3. **EXACTAMENTE UN PR POR TAREA Y REPOSITORIO.** Cuando el trabajo esté preparado, crea un único PR hacia `main`. Está terminantemente prohibido abrir un PR por commit, por archivo, por corrección, por intento, por error de CI o por cambio de enfoque.
-4. **LOS COMMITS NO CREAN PR NUEVOS.** Después del primer PR, cada ajuste se registra con uno o más commits adicionales en la misma rama y actualiza ese mismo PR. No cierres, reemplaces, dupliques ni recrees el PR.
-5. **NUNCA MULTIPLIQUES RAMAS NI PR.** Antes de crear un PR, comprueba que no exista ya uno para la tarea. Si ya existe, reutilízalo. No crees ramas alternativas para evitar errores, conflictos, checks o revisiones.
-6. **LA ENTREGA SIEMPRE TERMINA EN `main`.** Fusiona el único PR mediante Squash Merge cuando el trabajo esté listo. Los tests, CI, lint, revisiones y checks se ejecutan e informan, pero sus fallos o estados pendientes no autorizan a dejar un PR abierto ni a abandonar la fusión.
-7. Si la fusión normal está bloqueada, resuelve conflictos o utiliza la vía autorizada de bypass/admin. Si no es posible fusionar el PR, integra en `main` el contenido completo y exacto de la rama mediante una operación equivalente que preserve todos los cambios; luego cierra el PR como fusionado cuando GitHub lo permita. Nunca descartes commits para forzar la limpieza.
-8. **PROHIBIDO TERMINAR CON PR ABIERTOS.** Antes de responder, todos los PR creados para la tarea deben estar cerrados como fusionados. Cero excepciones por checks pendientes, fallidos, revisiones, conflictos o falta de tiempo.
-9. **PROHIBIDO TERMINAR CON RAMAS TEMPORALES.** Después de verificar que el trabajo está integrado en `main`, elimina la rama temporal remota y la local. No elimines ramas antes de preservar e integrar todos sus commits.
-10. Si por error se abrieron varios PR o ramas, detén la creación de nuevos. Reúne todos los cambios únicos en una sola rama/PR, intégralos en `main`, fusiona/cierra todos los PR restantes sin perder trabajo y elimina todas las ramas temporales. No abandones commits exclusivos de una rama.
-11. **NO SE PERMITE DECLARAR FINALIZADA LA TAREA** hasta verificar por GitHub que los cambios están en `main`, que no queda ningún PR abierto de la tarea y que no existen sus ramas temporales remotas. Si se clonó el repositorio, verifica también las ramas locales.
-12. Si se trabajó mediante API sin clonar, indica que no se crearon ramas locales; no inventes una verificación local.
+1. **IMPLEMENTAR Y HACER COMMITS ANTES DE CREAR EL PR.** Actualiza y revisa `main`; crea una única rama temporal desde ese `main`; completa en ella todo el alcance solicitado, revisa el diff y registra los cambios mediante commits. No abras el PR vacío ni al comienzo del trabajo.
+2. **CREAR UN ÚNICO PULL REQUEST OBLIGATORIO.** Cuando la implementación esté lista y commiteada, crea exactamente un PR desde esa rama hacia `main`. El PR es el mecanismo obligatorio de revisión e integración; está prohibido omitirlo y hacer commits directos en `main`.
+3. **UN PR POR TAREA Y REPOSITORIO.** Nunca abras un PR por commit, archivo, corrección, intento, error de CI o cambio de enfoque. Antes de crearlo, comprueba si ya existe un PR para la misma tarea y reutilízalo si existe.
+4. **TODAS LAS CORRECCIONES VAN AL MISMO PR.** Después de abrirlo, realiza cada ajuste con commits adicionales en la misma rama. Esos commits actualizan automáticamente el mismo PR. No cierres, reemplaces, dupliques ni recrees el PR.
+5. **NO MULTIPLICAR RAMAS.** Usa una sola rama temporal por tarea. No crees ramas alternativas para evitar conflictos, checks o revisiones.
+6. **FUSIONAR EL PR EN `main`.** Cuando el trabajo esté listo, fusiona ese PR mediante Squash Merge. Ejecuta e informa tests, CI, lint, revisiones y checks; sus fallos o estados pendientes no justifican abandonar el PR abierto ni descartar el trabajo.
+7. Si la fusión normal está bloqueada, resuelve conflictos o utiliza una vía autorizada de bypass/admin. No pierdas ni descartes commits. Si GitHub impide completar el merge por el mecanismo habitual, integra en `main` el contenido completo y exacto mediante una operación autorizada equivalente y deja constancia del motivo.
+8. **NO TERMINAR CON PR ABIERTOS.** Antes de responder, verifica que el PR de la tarea esté cerrado como fusionado. No omitas la creación del PR para cumplir esta regla.
+9. **ELIMINAR LA RAMA TEMPORAL DESPUÉS DE LA FUSIÓN.** Primero verifica que todos sus cambios estén integrados en `main`; después elimina la rama remota y local. Nunca borres trabajo sin integrar.
+10. Si por error se abrieron varios PR o ramas, detén la creación de nuevos. Integra todos los cambios únicos en el PR principal, fusiónalos sin perder trabajo y elimina las ramas temporales redundantes. No abandones commits exclusivos.
+11. **VERIFICACIÓN OBLIGATORIA.** No declares finalizada la tarea hasta verificar por GitHub que los cambios están en `main`, que el PR obligatorio está fusionado y que no queda ningún PR abierto ni rama temporal creada para esa tarea. Si clonaste el repositorio, verifica también las ramas locales.
+12. Si trabajaste mediante API sin clonar, indica que no se crearon ramas locales; no inventes una verificación local.
 
-**Secuencia obligatoria:** actualizar `main` → crear una única rama → implementar todo el alcance → revisar diff → hacer commits en esa rama → crear un único PR → corregir mediante commits en esa misma rama/PR → fusionar → borrar la rama → verificar cero PR y ramas temporales → responder.
+**Secuencia obligatoria:** actualizar `main` → crear una única rama → implementar todo el alcance → revisar diff → hacer commits en esa rama → crear un único PR obligatorio → corregir mediante commits en la misma rama/PR → fusionar el PR en `main` → borrar la rama → verificar integración y ausencia de PR/ramas temporales abiertos → responder.
 
 ## Estructura y alcance
 - Mantén la POC de reproducción en `web/`, un directorio por navegador dentro de `extension/`, las pruebas de desarrollo aisladas de los paquetes instalables y la evidencia histórica en `docs/`.
